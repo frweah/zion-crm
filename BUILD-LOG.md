@@ -12398,3 +12398,195 @@ that gets the comments deleted. It strips comments now, and the fault runner
 proves a comment may still say it.
 
 11 of 11 cases held. 66 checks in prebuild.
+
+### What the suite said afterwards
+
+0407 went in once the code was live, and then the whole suite ran. Seven
+scripts failed on the engine and three on the clock. Two of the seven were
+real, and one of them withdrew something already reported to the owner.
+
+**A task's alert goes to the person it is on.** `verify_two_assignments` has
+held that since it was written, and it stopped. 0407 addressed an overdue
+task and a counselor follow-up to the roles that work the client, because
+the seven agreed columns carried a staff *name* and a name is not something
+to join staff on. 0408 gives the engine `whose`, the eighth column - the
+task's assignee, the logger of a follow-up, the billing seat for billing
+work, the job-search seat for job-search work - and the nightly addresses
+each alert exactly as it always did. The visibility change reported to the
+owner is withdrawn: nothing about who sees what moved. The shape was settled
+at seven columns to get an engine working, not to stop it carrying the one
+field an alert needs to reach a person.
+
+**Consent is asked of the consent.** `verify_record_centre` said a client
+with no texting consent recorded is raised, and it stopped. The engine took
+that from `client_threads_board` on the principle that a rule written once
+should not be written twice, and it was the wrong source: the board only
+sees a client it has something to show for, so a number living on the
+client's record that never reached `client_phones` was invisible to it. The
+practice's consent rule lives in `sms_consent_events`, and 0409 reads it
+there - no consent event at all, and some way to reach them. A client with
+no number is still not raised, because a line telling somebody to record
+consent for a client with no telephone is a line that teaches people to
+ignore the strip.
+
+The other five named things that are gone: `client_next_actions`,
+`authorization_ends_on`, the kinds `task_overdue` and `followup_due`, and a
+dedupe key whose second field used to be an authorization id. They say the
+same rules in the words that are true now, and `verify_clients_board` gained
+an assertion it could not make before - that the board's cell is one of the
+things the record lists and never a sentence of the board's own.
+
+165 of 168 pass. The three that do not send a text in their fixture and it
+was ten to midnight in Utah.
+
+### And one ruling left without a home
+
+`verify_one_meaning` holds the owner's audit of 25 September 2026: each
+figure said in the words it means - "not yet earned" for work still to do,
+"earned and not yet invoiced" for the record header's own unbilled figure,
+and a flat fee never told it is short of hours. That prose lived in
+`client_next_actions`.
+
+The engine shows the sentence the board and the bell already shared, and the
+money words cannot move into it: the Clients board renders what the engine
+returns, and that screen carries no money by a rule older than this one. So
+the ruling needs somewhere to live - the Billing section of the record is
+the obvious place, which is B3 - and that is the owner's call. Until then
+both scripts assert what is still true and raise a PENDING notice naming
+what is not, on every run, rather than dropping it quietly.
+
+### Three pushes for one phase, and the code was not the problem
+
+The engine built READY the first time. Both failures were in the checking
+machinery, and neither was visible from the machine they were written on.
+
+`scripts/smoke.mjs` read `lib/needs.ts` to learn which lists Home's counters
+opened, and `lib/needs.ts` is the file the engine replaced. ENOENT, in CI,
+against production, after the push - CLAUDE.md's warning about a check
+outside prebuild, arriving on time. It reads the vocabulary now.
+
+Then the rule written to stop that happening again - every file a script
+reads by name exists - failed the next production build, because
+`wait-for-deploy.mjs` reads `.env.local`, which is on the developer's
+machine and is not in the repository and never will be. A rule true where it
+is written and false where it runs, which is the same shape as the check
+that compared paths `path.join` spells differently on Linux. It asks about
+the trees the repository owns now, and it was proved both ways: with
+`.env.local` moved aside, and with a script reading a `lib/` file that is
+not there.
+
+## B1 — who pays is a row
+
+28 November 2026. The payer entity, the backfill, and nothing a person can
+see yet. Migration 0410, `verify_payers.sql`, 169 of 169 verify scripts, 7 of
+7 fault cases.
+
+### What was counted before anything was written
+
+Reported to the owner first, because the backfill changes existing data:
+
+| | |
+|---|---|
+| clients, not merged away | 84, of which 20 Active |
+| with a counselor | 67 — 17 have none |
+| with a billing office that resolves | 68 — 16 have none |
+| where the office comes from | 67 the counselor's, 1 the referring office |
+| authorizations | 180, all on a client that is still there |
+| distinct `funding_source` values | 1 — "Utah VR", for all 84 |
+
+So the backfill wrote 89 rank-1 State VR payer rows - the 84 live records and
+the 5 that have been merged away, because a record outlives the client it went
+into and a records request about one of them should still say who was paying -
+and stamped all 180 authorizations with their client's. `effective_from` is
+the day each client was created rather than the day of the migration, which
+would have claimed 89 payers started on one afternoon.
+
+### Why a table at all
+
+"Who pays" was three copies of one word and a join. The client carries
+`funding_source`, which says "Utah VR" for every one of the 84 and therefore
+says nothing; the authorization carries its own copy of the same word; and the
+office a bill actually goes to is worked out at read time by
+`client_billing_office`, from the client's counselor's office, else their
+referring office. There was nowhere that said *who the payer is*, and so
+nowhere to put a second one.
+
+`rank` is the order they are billed in and rank 1 gets the bill. A partial
+unique index allows exactly one *current* rank-1 row per client - current
+meaning `effective_to is null` - so the owner's assertion holds by
+construction rather than by convention, and a payer that ends is dated out
+rather than overwritten.
+
+Two triggers keep it true after the backfill. A new client arrives with their
+rank-1 State VR row, so the invariant does not become false the moment
+somebody adds a client. And an authorization inserted without a payer takes
+its client's current rank-1 one, so the column could be nullable and no
+deployed caller had to change - which is what lets this migration go in ahead
+of any code.
+
+### Which way the facts flow, and why that is temporary
+
+The counselor and the billing office are edited on the client's record today.
+So the payer row *follows* the client - the trigger keeps the current State VR
+row's counselor and office in step - rather than the other way round, because
+a copy that goes stale is exactly the two-truths problem this brief exists to
+end. B3 moves the editing into the Billing section and B5 takes the old route
+away; the trigger goes with it and the arrow turns round once there is one
+place.
+
+### Medicaid is in the vocabulary and refused elsewhere
+
+The four types are the owner's: State VR, Medicaid, Private, Other. 0226
+refuses an HCBS Medicaid *funding source* on a client, an authorization or a
+rate, and that refusal is untouched - it reads `funding_source` and does not
+read the payer. So a Medicaid payer row could be written today and an
+authorization under it would not be refused. That is a gap rather than a rule,
+and it is the owner's to settle when the first one is written; nothing to
+decide yet, because all 89 rows are State VR. `verify_payers` raises a
+`PENDING` notice the day that stops being true, rather than waiting to be
+remembered.
+
+### Two bugs, found by scripts about something else
+
+Neither was visible from the feature.
+
+**A merge cannot read a partial unique index.** `merge_clients` moves every
+row pointing at the merged-away record onto the one that is kept, and where a
+unique key would collide it drops the merged record's row first - the two say
+the same thing and the kept record's survives. It found those keys by asking
+the catalogue for every unique index on the table, *and only the ones with no
+predicate*, which was true of every unique index in this schema until 0410
+added two. So the first version of B1 broke every merge: the collision went
+unseen, the blind move raised `unique_violation`, and that is not one of the
+two errors the merge takes as an answer - so the whole merge failed rather
+than one table of it. Four scripts said so at once and not one of them is
+about payers: `verify_client_aliases`, `verify_client_corrections`,
+`verify_client_merge`, `verify_job_lead_status`. The index's predicate now
+comes out of the catalogue with it and is applied to both sides, so a
+collision among the rows a predicate admits is a collision like any other, and
+a payer that has been dated out moves across as the history it is.
+
+**Refiling onto the right person is not an error.** The first version of the
+authorization trigger saw a payer belonging to another client and refused the
+write. It could not tell "somebody named the wrong payer" from "this
+authorization has been moved to the person it is actually for", and the second
+is routine - `verify_filing_by_filename` caught it, a script about reading a
+name off a document. An authorization that changes client now takes its new
+client's payer with it. The refusal stays for the first case, where it is
+unreachable by anything deployed, because nothing live names the column.
+
+Both were proved the way the house prefers: the fault put back, the script
+watched failing, the fix watched making it pass. The seven standing fault
+cases are in the session's scratch and each one was confirmed to be caught -
+including two that at first were not, and said so: dropping one of the two
+unique indexes proved nothing because the other one covers rank 1 as well,
+and nulling an authorization's payer proved nothing because the trigger
+refills it on update too. A fault that never applied looks exactly like a
+check that cannot fail.
+
+### What it is not yet
+
+No screen changed. There is no insert, update or delete policy on `payers` for
+a signed-in person and no function to write one: the only writer is the
+trigger. The door a person uses arrives with the Billing section in B3, as a
+function, for the same reason every other write in this schema is one.

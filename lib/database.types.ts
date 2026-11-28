@@ -464,6 +464,7 @@ export type Database = {
           delivered_on: string | null;
           delivered_by: string | null;
           delivered_at: string | null;
+          payer_id: string | null;
         };
         Insert: {
           id?: string;
@@ -517,6 +518,7 @@ export type Database = {
           delivered_on?: string | null;
           delivered_by?: string | null;
           delivered_at?: string | null;
+          payer_id?: string | null;
         };
         Update: {
           id?: string;
@@ -570,6 +572,7 @@ export type Database = {
           delivered_on?: string | null;
           delivered_by?: string | null;
           delivered_at?: string | null;
+          payer_id?: string | null;
         };
         Relationships: [];
       };
@@ -4128,6 +4131,57 @@ export type Database = {
           clock_accounts_from?: string | null;
           sms_provider?: string;
           voice_mode?: string;
+        };
+        Relationships: [];
+      };
+      payers: {
+        Row: {
+          id: string;
+          client_id: string;
+          rank: number;
+          payer_type: string;
+          name: string;
+          bills_through: string;
+          reference: string;
+          effective_from: string;
+          effective_to: string | null;
+          billing_office_id: string | null;
+          counselor_id: string | null;
+          note: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          client_id: string;
+          rank?: number;
+          payer_type: string;
+          name: string;
+          bills_through?: string;
+          reference?: string;
+          effective_from?: string;
+          effective_to?: string | null;
+          billing_office_id?: string | null;
+          counselor_id?: string | null;
+          note?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          client_id?: string;
+          rank?: number;
+          payer_type?: string;
+          name?: string;
+          bills_through?: string;
+          reference?: string;
+          effective_from?: string;
+          effective_to?: string | null;
+          billing_office_id?: string | null;
+          counselor_id?: string | null;
+          note?: string;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };

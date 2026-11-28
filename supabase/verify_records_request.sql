@@ -120,7 +120,11 @@ declare
     -- (0344). A recording of a client talking about their own life is
     -- theirs, and so is a machine's transcript of it - including one nobody
     -- confirmed, because the practice holds it either way.
-    'recordings=recordings'
+    'recordings=recordings',
+    -- Who pays for them, in billing order, and which office the bills
+    -- go to (0410). Held because of this client, so it is theirs, and a
+    -- payer that has been dated out is disclosed with the current one.
+    'payers=who_pays'
   ];
 
   -- Tables carrying a client_id that are deliberately not in a bundle, each

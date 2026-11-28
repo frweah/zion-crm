@@ -438,6 +438,9 @@
       "select",
       "update"
     ],
+    "payers": [
+      "select"
+    ],
     "payments": [
       "select"
     ],
