@@ -14,6 +14,7 @@ import { SharedMailboxCard, type SharedMailboxRow } from "../../dashboard/shared
 import { WebChatSettingsForm, type WebChatSettings } from "./web-chat";
 import MailboxWatchSection from "./mailbox-watch";
 import { TelephonyForm, type TelephonyChoice } from "./telephony";
+import { MedicaidForm } from "./medicaid";
 import { ORG } from "@/lib/roles";
 
 /**
@@ -48,7 +49,7 @@ export default async function SystemPage({
     isAdmin ? supabase.from("staff").select("id, name").eq("active", true).eq("is_system", false).order("name") : Promise.resolve({ data: [] }),
     supabase
       .from("org_settings")
-      .select("web_chat_enabled, web_chat_takers, web_chat_open, web_chat_close, web_chat_days, web_chat_greeting, web_chat_promise, sms_provider, voice_mode")
+      .select("web_chat_enabled, web_chat_takers, web_chat_open, web_chat_close, web_chat_days, web_chat_greeting, web_chat_promise, sms_provider, voice_mode, medicaid_payers")
       .maybeSingle(),
     // Live is not a setting: it is whether anybody who takes chats has a
     // window open right now, inside the hours below.
@@ -121,8 +122,19 @@ export default async function SystemPage({
     number: ORG.clientPhone,
   };
 
+  /**
+   * Whether this CRM may hold a client paid for by Medicaid (owner, 28 Nov
+   * 2026). A refused read of org_settings arrives as an empty row, so the
+   * fallback is false for the same reason the gate in the database answers
+   * false when it cannot read the row: a read that fails is not an answer of
+   * yes, and the safe answer is the one that keeps Medicaid out.
+   */
+  const medicaidAllowed =
+    (webChat as { medicaid_payers?: boolean } | null)?.medicaid_payers === true;
+
   const toc: [string, string][] = [
     ["client-line", "Client line"],
+    ["medicaid", "Medicaid payers"],
     ["mailbox-watch", "Mailbox watch"],
     ["access-log", "Access log"],
   ];
@@ -152,6 +164,16 @@ export default async function SystemPage({
         <section id="client-line" className="page-section">
           <h2>Client line</h2>
           <TelephonyForm choice={telephony} />
+        </section>
+      )}
+
+      {/* The one gate on Medicaid work (owner, 28 Nov 2026). Here beside the
+          client line rather than on a settings page for the same reason: it
+          is not a preference, it is what this database is. */}
+      {isAdmin && (
+        <section id="medicaid" className="page-section">
+          <h2>Medicaid payers</h2>
+          <MedicaidForm allowed={medicaidAllowed} />
         </section>
       )}
 

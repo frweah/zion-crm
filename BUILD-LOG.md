@@ -12590,3 +12590,88 @@ No screen changed. There is no insert, update or delete policy on `payers` for
 a signed-in person and no function to write one: the only writer is the
 trigger. The door a person uses arrives with the Billing section in B3, as a
 function, for the same reason every other write in this schema is one.
+
+### Medicaid is one rule, read from the payer
+
+Settled by the owner on 28 November 2026, the day B1 went live, and built the
+same day. Migration 0411, a setting on Admin → System,
+`scripts/check-medicaid-gate.mjs` in prebuild, 169 of 169 verify scripts, 7 of
+7 fault cases on the check and 5 on the rule.
+
+B1 reported a gap and the ruling closed it: **the payer is the truth, not
+`funding_source`.** There is one rule - no Medicaid work in this CRM - it is
+written once, and it is read from the payer. Until Medicaid is deliberately
+switched on, a payer of type Medicaid is refused exactly as 0226 refused the
+funding source. When it is switched on, that refusal retires and the
+payer-type rule is the only gate.
+
+The switch is `Admin → System → Medicaid payers`, off by default.
+
+### Why the refusal had to come off the check constraints
+
+0226 is not a tidiness rule. The practice is a Medicaid / DSPD waiver provider
+and therefore a HIPAA covered entity; it is a hybrid entity, the waiver work
+is the covered component, its records live in CareSmartz360 under a business
+associate agreement, and this CRM is outside that component **only while no
+waiver client's record is kept here**. So the day that changes is a decision
+about what this database is, and it is the owner's to take on a screen with
+the sentence in front of him - not a migration somebody runs.
+
+A check constraint cannot read a setting, so three constraints that refuse a
+word could never retire on a switch. They are replaced by one trigger
+function, which all four tables holding the word call with the column, the
+word and the sentence a person reads - so the rule exists once and switching
+the setting retires all four together, which is what "written once" has to
+mean to be worth saying.
+
+Two things were kept rather than simplified. The vocabulary stays closed:
+'HCBS Medicaid' is added back to the list of words each column may hold and
+the trigger is what refuses it, because a column that would take any string
+at all is a looser rule than the one being replaced. And the refusal raises a
+**check violation** - the SQLSTATE the dropped constraints raised - so
+`verify_usor_funding_only`, which has caught this since October, caught it
+unchanged without being rewritten to expect a new error.
+
+The gate is granted to nobody with a session. It is a definer, because the
+triggers must see the row whatever the person asking may see, and a definer
+granted to `authenticated` has to check who is calling - which this one
+cannot, since the check it would make is `is_active_staff()` and inside a
+trigger there is no session to pass it, so the gate would answer no to
+everybody and refuse every write. Nothing with a session needs it: the
+triggers are definers themselves and the screen reads the column.
+`verify_portal_rls` asked that of the catalogue the moment the function
+existed, and was right to.
+
+### The check, and the three faults it let through at first
+
+`check-medicaid-gate` asks the half no SQL can see: that the gate is written
+once, that every table holding the word is wired to it, that no later
+migration quietly restates the old list, and that the screen the refusal
+names exists, reads the setting and renders the switch. The tables are read
+off `lib/database.types.ts` rather than from a list of four names, because a
+roster is the thing that goes stale - a fifth table with a `funding_source`
+column arrives at this check on its own.
+
+Three of its seven faults passed the first time, all three the same mistake -
+a question asked merely near the rule:
+
+- the gate's name was looked for in the whole migration, and that migration
+  also *defines* the gate, so a refusal that had stopped calling it still
+  matched its own `create` line. It reads that function's body now.
+- the page was searched for `medicaid_payers`, which the TypeScript cast
+  `{ medicaid_payers?: boolean }` answers while the column has been taken out
+  of the query. It reads the select list now.
+- the page was searched for `MedicaidForm`, which an unused `import` answers.
+  It looks for the JSX tag now.
+
+Each was found by putting the fault back and watching the check pass anyway,
+which is the only way any of the three would have been found.
+
+### What is deliberately not done
+
+Turning the switch on permits Medicaid in the database and on a payer row. It
+does not add 'HCBS Medicaid' to the three funding sources a screen offers,
+and it should not: the payer is the truth now, and `funding_source` is a
+legacy word that B3 and B5 deal with. The payer form arriving in B3 offers the
+four types with the Medicaid one gated by this setting, which is the place
+that choice belongs.

@@ -4069,6 +4069,7 @@ export type Database = {
           clock_accounts_from: string | null;
           sms_provider: string;
           voice_mode: string;
+          medicaid_payers: boolean;
         };
         Insert: {
           id?: boolean;
@@ -4100,6 +4101,7 @@ export type Database = {
           clock_accounts_from?: string | null;
           sms_provider?: string;
           voice_mode?: string;
+          medicaid_payers?: boolean;
         };
         Update: {
           id?: boolean;
@@ -4131,6 +4133,7 @@ export type Database = {
           clock_accounts_from?: string | null;
           sms_provider?: string;
           voice_mode?: string;
+          medicaid_payers?: boolean;
         };
         Relationships: [];
       };

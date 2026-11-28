@@ -87,13 +87,36 @@ begin
     raise notice 'ok  — and exactly one, which an index rather than a habit enforces';
   end if;
 
-  -- The backfill said State VR for all of them, and a Medicaid row would be
-  -- the decision 0410 names as still open rather than something it made.
-  select count(*) into v_n from public.payers where payer_type <> 'State VR';
-  if v_n > 0 then
-    raise notice 'PENDING  % payer row(s) are not State VR — 0226 refuses a Medicaid funding source and does not read the payer, so which of the two is the truth is now the owner''s to settle', v_n;
+  -- The switch that settles 0226, and where it stands (0411). Off is what
+  -- keeps this database outside the practice's covered component, so the
+  -- state of it is asserted rather than assumed.
+  if public.medicaid_payers_allowed() then
+    failures := failures || 'FAILED: Medicaid payers are switched on, so this CRM may hold waiver records'::text;
   else
-    raise notice 'ok  every payer on file is State VR, so 0226''s refusal and the payer cannot yet disagree';
+    raise notice 'ok  Medicaid payers are off, which is what keeps this database the USOR side';
+  end if;
+
+  select count(*) into v_n from public.payers where payer_type = 'Medicaid';
+  if v_n > 0 then
+    failures := failures || format('FAILED: %s Medicaid payer row(s) exist while the switch is off', v_n);
+  else
+    raise notice 'ok  — and no Medicaid payer is on file';
+  end if;
+
+  -- One gate, which means the three constraints 0226 wrote no longer carry
+  -- the refusal themselves. Asked of the catalogue, because a constraint that
+  -- still refused the word would be a second gate the switch cannot retire.
+  select count(*) into v_n
+    from pg_constraint
+   where conname in ('clients_funding_source_check',
+                     'authorizations_funding_source_check',
+                     'rate_schedule_funding_source_check')
+     and pg_get_constraintdef(oid) not like '%HCBS Medicaid%';
+  if v_n > 0 then
+    failures := failures || format(
+      'FAILED: %s funding-source constraint(s) still refuse Medicaid themselves, so the switch cannot retire the rule', v_n);
+  else
+    raise notice 'ok  the funding-source constraints hold the vocabulary and the gate holds the rule';
   end if;
 
   -- ── 3. nobody writes a payer directly ──────────────────────
@@ -212,6 +235,62 @@ begin
     failures := failures || 'FAILED: a payer was recorded as ending before it began'::text;
   exception when check_violation then
     raise notice 'ok  a payer cannot stop before it starts';
+  end;
+
+
+  -- ── 6b. Medicaid is refused while the switch is off ────────
+
+  /*
+   * The owner's ruling of 28 November 2026: the payer is the truth, not
+   * `funding_source`. One rule, written once, read from the payer - and when
+   * the switch goes on, 0226's refusal retires rather than becoming a second
+   * gate that disagrees with the first.
+   *
+   * Both halves are asked here, because a rule that is only ever tested in
+   * its refusing state is a rule nobody knows how to turn off.
+   */
+  begin
+    insert into public.payers (client_id, rank, payer_type, name)
+    values (v_client, 3, 'Medicaid', 'ZZ Waiver Payer');
+    failures := failures || 'FAILED: a Medicaid payer was recorded while the switch is off'::text;
+  exception when check_violation then
+    raise notice 'ok  a Medicaid payer is refused while the switch is off';
+  end;
+
+  begin
+    update public.clients set funding_source = 'HCBS Medicaid' where id = v_client;
+    failures := failures || 'FAILED: an HCBS Medicaid funding source was accepted while the switch is off'::text;
+  exception when check_violation then
+    raise notice 'ok  — and so is the word 0226 refused, by the same gate';
+  end;
+
+  update public.org_settings set medicaid_payers = true where id;
+
+  begin
+    insert into public.payers (client_id, rank, payer_type, name)
+    values (v_client, 3, 'Medicaid', 'ZZ Waiver Payer');
+    raise notice 'ok  with the switch on, a Medicaid payer is recorded';
+  exception when check_violation then
+    failures := failures || 'FAILED: a Medicaid payer is still refused with the switch on, so the switch does nothing'::text;
+  end;
+
+  begin
+    update public.clients set funding_source = 'HCBS Medicaid' where id = v_client;
+    raise notice 'ok  — and 0226''s refusal retires with it, rather than disagreeing';
+  exception when check_violation then
+    failures := failures || 'FAILED: the funding source is still refused with the switch on, so there are two gates'::text;
+  end;
+
+  update public.org_settings set medicaid_payers = false where id;
+  delete from public.payers where client_id = v_client and payer_type = 'Medicaid';
+  update public.clients set funding_source = 'Utah VR' where id = v_client;
+
+  begin
+    insert into public.payers (client_id, rank, payer_type, name)
+    values (v_client, 3, 'Medicaid', 'ZZ Waiver Payer Again');
+    failures := failures || 'FAILED: turning the switch back off did not put the refusal back'::text;
+  exception when check_violation then
+    raise notice 'ok  turning it back off puts the refusal back';
   end;
 
   -- ── 7. an authorization inherits, and cannot be misdirected ─
