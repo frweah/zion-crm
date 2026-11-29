@@ -211,36 +211,30 @@ export function WhereTheyAre({ clientId, jobs }: { clientId: string; jobs: JobSt
 }
 
 /**
- * The line under the header: who the client is to us, how to reach them, and
- * when somebody last did. The numbers and the people are edited on Profile;
- * this says what they are so that ringing somebody is not a tab away.
+ * How to reach them, and when somebody last did.
+ *
+ * It said four things until the rail arrived (B2): the counselor and the
+ * family contact are on the rail now, on every section rather than on this
+ * one, and saying them twice would have made the record longer than it was
+ * and settled nothing.
+ *
+ * What is left is the pair the rail cannot carry. The numbers come with the
+ * button that rings them and the consent on each - the rail is read-only by
+ * construction, so a control belongs here - and "last contact" is the one
+ * fact about this person that is about the practice rather than about them.
  */
 export function ContactStrip({
   clientId,
-  counselorName,
-  office,
   numbers,
-  contacts,
   lastContact,
 }: {
   clientId: string;
-  counselorName: string | null;
-  office: string | null;
   numbers: { phone: string; label: string; can_text: boolean | null; state: string | null; whose: string }[];
-  contacts: { name: string; relationship: string; phone: string | null; may_speak_for: boolean }[];
   lastContact: LastContact;
 }) {
   const mine = numbers.filter((n) => n.whose === "Client");
   return (
     <section className="card contact-strip" style={{ marginBottom: 14 }}>
-      <div>
-        <span className="tile-label">Counselor</span>
-        <div>
-          {counselorName || "not set"}
-          {office ? ` · ${office}` : ""}
-        </div>
-      </div>
-
       <div>
         <span className="tile-label">Phone</span>
         <div>
@@ -256,24 +250,6 @@ export function ContactStrip({
                 ) : (
                   <span className="chip bad">{n.state === "Withdrawn" ? "replied STOP" : "no consent"}</span>
                 )}
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div>
-        <span className="tile-label">Family contact</span>
-        <div>
-          {contacts.length === 0 ? (
-            <span className="lock">nobody recorded</span>
-          ) : (
-            contacts.slice(0, 2).map((c) => (
-              <div key={c.name}>
-                {c.name} <span className="lock">({c.relationship || "contact"})</span>
-                {c.phone ? ` · ${c.phone}` : ""}{" "}
-                {c.phone && <Dial phone={c.phone} label={`${c.name} (${c.relationship || "contact"})`} />}{" "}
-                {c.may_speak_for && <span className="chip ok">may speak for them</span>}
               </div>
             ))
           )}

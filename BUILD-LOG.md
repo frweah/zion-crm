@@ -12675,3 +12675,74 @@ and it should not: the payer is the truth now, and `funding_source` is a
 legacy word that B3 and B5 deal with. The payer form arriving in B3 offers the
 four types with the Medicaid one gated by this setting, which is the place
 that choice belongs.
+
+## B2 — the identity rail
+
+28 November 2026, per `docs/design/client-record/01-client-record-overview.png`.
+`app/(app)/clients/[id]/rail.tsx`, `scripts/check-client-rail.mjs` in prebuild,
+8 of 8 fault cases, 169 of 169 verify scripts. **The tabs are untouched**: the
+seven sections are still seven tabs, and the push that replaces them is
+announced to the owner first.
+
+### What it replaced
+
+Four lines across the top of every section. The name, the client number, the
+USOR id, the funding source, the stage, the job-search seat, the billing seat,
+the counselor, the billing office, whether they could be texted and what was
+unbilled - a sentence somebody had to read to the end of to find a phone
+number, redrawn seven times because it was in the header of all seven tabs.
+
+It is a column now, in the same place on every section, and **nothing in it is
+edited**. Every fact is read-only with a link to the one place it is edited,
+which is the rule the whole brief turns on. Until B3 moves those fields into
+their sections the links point at Profile, because that is where they are
+edited today; when the fields move, the links move and nothing else has to.
+
+What is left in the header is the billing seat and the unbilled figure, which
+cannot go on the rail: the rail is the shape the Clients board reads, and that
+board carries no money by a rule older than this one.
+
+### The address is deliberately not on it
+
+Reading a restricted detail is written to the access log on purpose - the same
+reason the intake is opened on request rather than with the tab. A rail that
+read it would have logged it on every section somebody opened, which turns the
+log into noise and would have told a client who asked that six people read
+their address in an afternoon. So the rail links to where it is read, and the
+reading is still somebody asking for it. `check-client-rail` asserts the rail
+never names that table.
+
+### Found by looking at it rather than by reading it
+
+The check passed and the screen said the counselor twice, a hand's width
+apart: Overview's own contact strip carried the counselor, the numbers, the
+family contact and the last contact, and the rail now carries two of those on
+every section. The point of the rail was never to add a column - it was to
+stop those facts being a four-line sentence - and if both survive the record is
+longer than it was and nothing has been decided.
+
+So the strip keeps the pair the rail cannot. The numbers come with the button
+that rings them, and that is a control, which the rail does not carry by
+construction; "last contact" is about the practice rather than about the
+person. The counselor and the family contact are gone from it, and the check
+grew a rule that says so.
+
+One overlap is left on purpose and is B3's to settle: the number is printed on
+the rail as a `tel:` link and again in Overview's call block, because those are
+two different things - dialling from your own phone, and ringing through the
+practice line so the call is logged.
+
+### The rule the check holds
+
+`check-client-rail` asks four things no SQL can see: the rail edits nothing -
+no form, no field, no action, and no server action imported; every fact on it
+that is edited somewhere links to that somewhere; it is drawn on every section
+rather than on the one it was written for; and nothing else on the record says
+the same facts beside it. The sections come from `lib/client-tabs.ts` rather
+than a number written here, so a section added without the shell fails rather
+than quietly losing the rail.
+
+Eight faults put back, eight caught - including one that was not at first: the
+"rail reads the restricted details" fault was written as a comment, and the
+check strips comments on purpose, so it proved nothing until it was written as
+code.

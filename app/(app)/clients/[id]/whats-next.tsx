@@ -42,60 +42,36 @@ export function WhatsNext({ items }: { items: NextStep[] }) {
 }
 
 /**
- * Where this client stands, in one line: who has them, who funds them, and
- * the two facts that decide what can be done today - whether they may be
- * texted, and what has been earned and not yet billed.
+ * What is owed on this record, beside the actions.
+ *
+ * This was a line of nine facts - the stage, the two seats, the counselor,
+ * the office, the texting state - and the rail says all of those now, once,
+ * on every section (B2). What is left is the figure, which cannot move to
+ * the rail: the rail is the shape the Clients board reads, and that board
+ * carries no money by a rule older than this one.
  */
 export function StatusLine({
-  stage,
-  assignedName,
   billingName,
-  counselorName,
-  billingOffice,
-  canText,
-  consentState,
   unbilled,
   clientId,
 }: {
-  stage: string;
-  assignedName: string | null;
   billingName: string | null;
-  counselorName: string | null;
-  billingOffice: string | null;
-  canText: boolean;
-  consentState: string | null;
   unbilled: number;
   clientId: string;
 }) {
-  const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n: number) =>
+    `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
     <span className="status-line">
-      <span className="chip gold">{stage}</span>{" "}
-      <span>Job search {assignedName ?? "nobody"}</span>
-      {" · "}
       <span>Billing {billingName ?? "nobody"}</span>
-      {" · "}
-      <span>Counselor {counselorName || "not set"}</span>
-      {billingOffice && (
-        <>
-          {" · "}
-          <span>Bills to {billingOffice}</span>
-        </>
-      )}
-      {" · "}
-      {canText ? (
-        <Link href={`/clients/${clientId}?tab=messages`} className="chip ok" style={{ textDecoration: "none" }}>
-          Can be texted
-        </Link>
-      ) : (
-        <Link href={`/clients/${clientId}?tab=profile#texting`} className="chip bad" style={{ textDecoration: "none" }}>
-          {consentState === "Withdrawn" ? "Replied STOP" : "No texting consent"}
-        </Link>
-      )}
       {unbilled > 0 && (
         <>
           {" · "}
-          <Link href={`/clients/${clientId}?tab=billing`} className="chip warn" style={{ textDecoration: "none" }}>
+          <Link
+            href={`/clients/${clientId}?tab=billing`}
+            className="chip warn"
+            style={{ textDecoration: "none" }}
+          >
             {money(unbilled)} unbilled
           </Link>
         </>

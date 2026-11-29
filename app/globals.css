@@ -3791,3 +3791,126 @@ table.board tr.sub:hover .pin-client { background: var(--accent-soft-hover); }
   font-size: var(--text-sm);
 }
 .board-columns label { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ── the client's identity rail (B2) ───────────────────────────
+   Who the person is, in the same place on every section of their record.
+   Read-only by design: every fact links to the one place it is edited, which
+   is why nothing in here is a control. */
+.record-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.record-main {
+  min-width: 0;
+}
+.rail {
+  position: sticky;
+  top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 14px;
+}
+.rail-who {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.rail-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.rail-name {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: 1.25;
+}
+.rail-seat {
+  margin: 2px 0 0;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+.rail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.rail-chips a {
+  text-decoration: none;
+}
+.rail-facts {
+  margin: 14px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.rail-facts div {
+  display: grid;
+  gap: 1px;
+}
+.rail-facts dt {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rail-facts dd {
+  margin: 0;
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+.rail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rail-people {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.rail-people ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-base);
+  display: grid;
+  gap: 2px;
+}
+.rail-people p {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.rail-do {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* On a narrow screen the rail is what you read first and then scroll past,
+   so it stacks above the record rather than squeezing beside it. */
+@media (max-width: 900px) {
+  .record-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail {
+    position: static;
+  }
+}

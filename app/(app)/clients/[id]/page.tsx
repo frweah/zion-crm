@@ -37,6 +37,7 @@ import {
 import { PaperworkStrip, type PaperworkRow } from "./paperwork-strip";
 import { formsLabel, periodLabel, type ItemRow } from "@/lib/billing-items";
 import { WhatsNext, StatusLine } from "./whats-next";
+import { ClientRail } from "./rail";
 import type { NextStep } from "@/lib/next-steps";
 import { ChatMentions, type Mention } from "./chat-mentions";
 import { COACHING_CODES, CAN_LOG_HOURS, isCoachingService } from "@/lib/constants";
@@ -122,7 +123,7 @@ export default async function ClientPage({
     supabase
     .from("clients")
     .select(
-      "id, name, client_no, agency_id, funding_source, gender, ce, phone, no_phone_reason, email, counselor_id, referring_office, caseload, unit, schedule, target_jobs, preferred_locations, job_search_email, assigned_staff_id, billing_staff_id, status, stage, wsa_tier, wsa_completed, wsa_submitted, wsa_paid, import_review",
+      "id, name, client_no, agency_id, funding_source, gender, ce, phone, no_phone_reason, email, counselor_id, referring_office, caseload, unit, schedule, target_jobs, preferred_locations, job_search_email, assigned_staff_id, billing_staff_id, status, stage, wsa_tier, wsa_completed, wsa_submitted, wsa_paid, import_review, created_at",
     )
     .eq("id", id)
     .maybeSingle(),
@@ -166,6 +167,7 @@ export default async function ClientPage({
     { data: consentRow },
     { data: economics },
     { data: authFiles },
+    { data: railContacts },
   ] = await Promise.all([
     supabase.rpc("next_steps", { p_scope: "client", p_person: me.id, p_client: id }),
     supabase
@@ -181,6 +183,14 @@ export default async function ClientPage({
     // Whether each authorization has its own PDF on the record, so the
     // billing panel can say what will actually go with the claim.
     supabase.from("attachments").select("auth_id").eq("client_id", id).not("auth_id", "is", null),
+    // Who else the practice tells about this person. On every section rather
+    // than on one, because the rail carries them on every section.
+    supabase
+      .from("client_contacts")
+      .select("name, relationship, receives_updates")
+      .eq("client_id", id)
+      .eq("active", true)
+      .order("created_at"),
   ]);
 
   // Opening a record puts it at the top of this person's recents, which is
@@ -264,6 +274,39 @@ export default async function ClientPage({
   const assignedName = client.assigned_staff_id ? staffName.get(client.assigned_staff_id) : undefined;
   const billingName = client.billing_staff_id ? staffName.get(client.billing_staff_id) : undefined;
 
+  /**
+   * The rail, and the shell every section is drawn in (B2).
+   *
+   * One shell for all seven sections rather than a layout file, because a
+   * layout would have to ask the database for the same facts a second time -
+   * and "can this person see the restricted details" answered in two places
+   * is the shape of bug this brief exists to remove.
+   */
+  const rail = (
+    <ClientRail
+      clientId={id}
+      name={detail.name}
+      clientNo={detail.client_no ?? null}
+      agencyId={detail.agency_id ?? ""}
+      status={detail.status}
+      stage={detail.stage}
+      assignedName={assignedName ?? null}
+      billingOffice={billingOfficeRow?.billing_office ?? null}
+      phone={detail.phone ?? ""}
+      noPhoneReason={detail.no_phone_reason ?? ""}
+      email={detail.email ?? ""}
+      counselorName={counselor?.name ?? null}
+      onFileSince={(client as { created_at?: string | null }).created_at ?? null}
+      contacts={(railContacts ?? []) as {
+        name: string;
+        relationship: string;
+        receives_updates: boolean;
+      }[]}
+      canText={Boolean(consentRow?.can_text)}
+      consentState={consentRow?.state ?? null}
+    />
+  );
+
   // The record's own tabs sit directly under its header; they are the only
   // tabs on this screen.
   const header = (
@@ -272,25 +315,20 @@ export default async function ClientPage({
         back={{ href: "/clients", label: "Clients" }}
         title={detail.name}
         status={detail.status !== "Active" ? detail.status : null}
-        identity={[
-          detail.client_no ? `Client #${detail.client_no}` : null,
-          detail.agency_id ? `USOR ID ${detail.agency_id}` : null,
-          detail.funding_source,
-        ]}
+        /**
+         * The name, the numbers, the seats, the counselor, the office and the
+         * texting state were four lines across the top of every section and
+         * are now the rail, said once. What is left here is who bills and what
+         * is owed - the one fact on the old line that is a figure rather than
+         * an identity, and the Clients board carries no money, so the rail is
+         * not where it goes.
+         */
         standing={
-          <>
-            <StatusLine
-              stage={detail.stage}
-              assignedName={assignedName ?? null}
-              billingName={billingName ?? null}
-              counselorName={counselor?.name ?? null}
-              billingOffice={billingOfficeRow?.billing_office ?? null}
-              canText={Boolean(consentRow?.can_text)}
-              consentState={consentRow?.state ?? null}
-              unbilled={unbilledTotal}
-              clientId={id}
-            />
-          </>
+          <StatusLine
+            billingName={billingName ?? null}
+            unbilled={unbilledTotal}
+            clientId={id}
+          />
         }
         actions={
           <RecordActions
@@ -322,6 +360,16 @@ export default async function ClientPage({
         ))}
       </nav>
     </>
+  );
+
+  const shell = (content: React.ReactNode) => (
+    <div className="record-shell">
+      {rail}
+      <div className="record-main">
+        {header}
+        {content}
+      </div>
+    </div>
   );
 
   // ── Send report, as a dialog over whichever tab is open ────
@@ -495,9 +543,8 @@ export default async function ClientPage({
       .limit(20);
 
     const next = String(window ?? new Date().toISOString());
-    return (
+    return shell(
       <>
-        {header}
         <TextThread
           clientId={id}
           clientName={detail.name}
@@ -586,7 +633,6 @@ export default async function ClientPage({
       { data: eventRows },
       { data: mailRows },
       { data: numberRows },
-      { data: contactRows },
     ] = await Promise.all([
       query,
       supabase
@@ -612,12 +658,6 @@ export default async function ClientPage({
         .from("sms_consent_numbers")
         .select("phone, label, whose, state, can_text")
         .eq("client_id", id),
-      supabase
-        .from("client_contacts")
-        .select("name, relationship, phone, may_speak_for")
-        .eq("client_id", id)
-        .eq("active", true)
-        .order("created_at"),
     ]);
 
     // The four the dashboard added, in their own round: the money comes from
@@ -649,19 +689,15 @@ export default async function ClientPage({
     }));
     const events = (eventRows ?? []) as EventRow[];
 
-    return (
+    return shell(
       <>
-        {header}
 
         {/* Who they are to us, and how to reach them. The numbers and the
             people are edited on Profile; this says what they are so that
             ringing somebody is not a tab away. */}
         <ContactStrip
           clientId={id}
-          counselorName={counselor?.name ?? null}
-          office={billingOfficeRow?.billing_office ?? null}
           numbers={(numberRows ?? []) as { phone: string; label: string; can_text: boolean | null; state: string | null; whose: string }[]}
-          contacts={(contactRows ?? []) as { name: string; relationship: string; phone: string | null; may_speak_for: boolean }[]}
           lastContact={lastContact}
         />
 
@@ -735,9 +771,8 @@ export default async function ClientPage({
       file: n.attachment_id ? (fileById.get(n.attachment_id) ?? null) : null,
     }));
 
-    return (
+    return shell(
       <>
-        {header}
         <NotesTab clientId={id} notes={notes} myName={me.name} templates={templates} stage={client.stage} />
         {overlay}
       </>
@@ -791,9 +826,8 @@ export default async function ClientPage({
     );
     const indicators = Object.fromEntries(indicatorPairs) as Record<string, HqiRow[]>;
 
-    return (
+    return shell(
       <>
-        {header}
         {/* What we have tried, then what came of it: one timeline of the job search. */}
         <JobsPanel
           clientId={id}
@@ -896,9 +930,8 @@ export default async function ClientPage({
       };
     });
 
-    return (
+    return shell(
       <>
-        {header}
 
         {!canBill && (
           <p className="lock">Read-only for your role. Admin and Billing act here.</p>
@@ -1046,9 +1079,8 @@ export default async function ClientPage({
       confirmed_at: (r.confirmed_at as string | null) ?? null,
     }));
 
-    return (
+    return shell(
       <>
-        {header}
 
         {/* ── the recordings, above the documents (item F) ────
             A recording waiting for somebody is a job of work, and the
@@ -1230,9 +1262,8 @@ export default async function ClientPage({
   const complete = paperwork.filter((p) => p.state === "Complete").length;
   const intake = openIntake ? ((((intakeResult.data ?? []) as unknown[])[0] ?? null) as IntakeRow | null) : null;
 
-  return (
+  return shell(
     <>
-      {header}
 
       {detail.import_review && (
         <div className="alert" style={{ marginBottom: 12 }}>
