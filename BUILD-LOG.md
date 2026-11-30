@@ -12923,3 +12923,73 @@ after this one, and Profile goes with the last of them.
 
 9 of 9 fault cases held on `check-one-place`, 6 of 6 on `check-client-rail`.
 **70 checks in prebuild.**
+
+## What the collapsed save emptied, put back (0413)
+
+29 November 2026, on the owner's instruction after the report.
+
+**Twenty-six values, nine clients, nine saves, two staff, 23 October to 6
+November.** Seven schedules, six target jobs, six WSA paid dates, three WSA
+tiers, three WSA completed dates, one WSA submitted. No caseload. Every one of
+them was emptied in a save that emptied two or more of the five at once, and
+twenty-four were in a save that also changed something else - the field the
+person had opened the card to change. **Not one was cleared on its own**,
+which is what says this was the bug rather than somebody's decision.
+
+### The migration carries no client data
+
+It reads the log. For each of the seven fields it takes the last change the
+log recorded, and where that change emptied a value which is **still** empty,
+it writes the value back - so a value somebody has typed since is left alone
+rather than overwritten by a stale copy, and no client, no id and no value is
+written into the repository. Asking the log rather than carrying a list is the
+same rule as everywhere else here: ask the rule, not the roster.
+
+Each write goes through the change log with
+`reason = 'restored after collapsed-save loss, 2026-11-29'`, so the record
+says what was put back and why, and the restore is as auditable as the loss.
+
+**It went in after 197a00b was live and green**, not before. On the code
+before it, the next Details save would have emptied them again.
+
+### What the verification asks
+
+`verify_restored_fields.sql`, and the second half matters as much as the
+first: a restore that put a value where it had never been, or over something
+somebody typed since, would be a second loss wearing the clothes of a fix.
+
+  1. **Nothing the log says was emptied is still empty** - asked as the rule
+     rather than as the number 26, which would pass the day somebody empties a
+     twenty-seventh.
+  2. The restore touched **only those seven fields**, and every one of its
+     writes filled an empty field rather than changing a full one.
+  3. **Every restored value is the one the log recorded before it went** - the
+     assertion a value put on the wrong client cannot survive.
+  4. The fault: empty one again, and rule 1 finds it.
+
+It was proved before it was applied, by running the migration and the
+verification inside one transaction and rolling it back: 26 restored, four
+assertions green, nothing kept.
+
+### The seventeen days the log does not cover
+
+The collapsing toggle landed on **5 October** (`55c7f9b`); the log's first
+client row is **22 October**. The same loss in between left no trace - except
+that the September import did, and the workbook it read is still on the
+owner's machine, so the question could be asked from the other end: which
+fields did the import fill that are empty now with no logged emptying?
+
+**None.** All 74 clients that carry a `legacy_id` matched the snapshot, and
+every one of their fields that the import filled and that is blank today is
+already in the 26. Fifteen of the 26 are import-era values; the other eleven
+were typed after it.
+
+What is left is **7 clients added after the import and before the log began**,
+with 44 blank field-slots among the seven fields and no earlier record of them
+anywhere in the database. They are named in the owner's file, and they close
+from intake paperwork or not at all. Eight more clients were added after the
+log began and are covered by it.
+
+The five other audit-shaped tables were checked and hold no client field
+values: `access_log`, `client_stage_history`, `job_status_history`,
+`staff_record_changes`, `contact_log`, `mail_log`.
