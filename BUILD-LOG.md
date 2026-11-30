@@ -13101,3 +13101,47 @@ address and the numbers, because that is where the approved mapping put it.
 Reading the Job search landing mock-up again, it belongs with the target jobs
 and the schedule: "Warehouse · days · bus ≤45 min" is one answer to one
 question. It is the owner's to move, so it has not been moved.
+
+## B3 — Reports, and where the looking is written down
+
+30 November 2026. The fourth section push.
+
+### Every report in one section
+
+Notes & documents carried a **Progress reports** block: a heading, the list of
+reports emailed to the counselor, a button to send one and a link to the
+Reports screen. So a person asking "has this month's report gone?" could
+answer it in two places, and the two lists were not the same list - the one on
+Documents reads the contact log ("a report was emailed, by whom, when"), and
+the one on Reports reads what the scheduler drafted, confirmed and signed.
+
+They are one section now. **Sent to the counselor** sits under the weeks and
+above the months, and the Send report button is there with it. Notes &
+documents keeps the filing cabinet: the recordings, the USOR forms and the
+files.
+
+The dialog came with it, which meant `ReportTab` had to stop taking a tab key.
+It takes **the href it was opened from** - a section of the record on one
+screen, a page of its own on the other - and composes its own links with
+`URLSearchParams`, because `check-nav` refuses a `&` appended to something
+that may carry no query. That rule is there because eighty rows of the
+document queue once answered 404 for exactly that reason, and it caught this
+within a minute of the change.
+
+### Where somebody will work
+
+`preferred_locations` - "Will work in" - moved from the identity sheet to Job
+search, on the owner's instruction of 30 November. An address is where
+somebody lives; this is how far they will travel for work, which is the same
+question as what work they want and when they can do it. The Job search board
+draws all four under "Looking for".
+
+### A note about the dev server, not the code
+
+The Reports section threw `Cannot read properties of undefined (reading
+'call')` in the browser while this was being looked at, pointing at the rail's
+dial button. It was the service worker and a cleared `.next` serving chunks
+from different builds: the same URL answered 200 with the whole page through
+`curl`, and a reload with the worker unregistered drew it correctly. It is the
+third time this session that the service worker has made a working page look
+broken, and it is in the memory notes for this repository now.

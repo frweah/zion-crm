@@ -474,7 +474,6 @@ export default async function ClientPage({
                 no_phone_reason: detail.no_phone_reason ?? "",
                 email: detail.email ?? "",
                 unit: detail.unit ?? "",
-                preferred_locations: detail.preferred_locations ?? "",
                 job_search_email: detail.job_search_email ?? "",
               }}
               canEdit={canEditDetails}
@@ -590,7 +589,7 @@ export default async function ClientPage({
           </div>
           <ReportTab
             clientId={id}
-            returnTab={tab}
+            base={`/clients/${id}?tab=${tab}`}
             clientName={detail.name}
             kind={kind}
             preset={preset.key}
@@ -1039,6 +1038,7 @@ export default async function ClientPage({
         <JobSearchPreferences
           clientId={id}
           targetJobs={detail.target_jobs ?? ""}
+          preferredLocations={detail.preferred_locations ?? ""}
           schedule={detail.schedule ?? ""}
           assignedStaffId={detail.assigned_staff_id ?? null}
           staff={staff.map((s) => ({ id: s.id, name: s.name }))}
@@ -1204,7 +1204,6 @@ export default async function ClientPage({
       { data: fileCategories },
       { data: formRows },
       { data: authRows },
-      { data: reportRows },
       { data: recordingRows },
       { data: noteRows },
       { data: noteTemplateRows },
@@ -1231,13 +1230,6 @@ export default async function ClientPage({
         .eq("client_id", id)
         .order("created_at", { ascending: false }),
       supabase.from("authorizations").select("id, number, service_type, status").eq("client_id", id).order("number"),
-      supabase
-        .from("contact_log")
-        .select("id, date, topic, outcome, staff_id")
-        .eq("client_id", id)
-        .eq("method", "Report sent")
-        .order("date", { ascending: false })
-        .limit(50),
       /*
        * The recordings on this record (item F).
        *
@@ -1301,7 +1293,6 @@ export default async function ClientPage({
       }))
       .filter((m) => m.usor.length > 0);
 
-    const reports = reportRows ?? [];
     // The recording's own filename comes from the document it is, so the card
     // names the file a person can listen to rather than an id.
     const fileNameOf = new Map((files ?? []).map((f) => [f.id, f.filename]));
@@ -1339,58 +1330,6 @@ export default async function ClientPage({
             each one is and carries the draft; nothing it says is on the
             record until somebody confirms it. */}
         <RecordingsPanel clientId={id} rows={recordings} isAdmin={isAdmin} />
-
-        <div className="row2" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 8 }}>
-          <div>
-            <h2 className="h2">Progress reports</h2>
-            <p className="sub" style={{ margin: "4px 0 0" }}>
-              Built from the record, and emailed to the counselor on it.</p>
-          </div>
-          <div className="row2" style={{ gap: 8 }}>
-            {/*
-              Two kinds of report sit side by side for now. "Send report" is
-              the one-off built and emailed on the spot; "Reports" is the
-              weekly and monthly ones the scheduler drafts, confirms and signs
-              (0260). They are not merged here because merging them would
-              change what the first button does to somebody who uses it today.
-            */}
-            <Link className="btn ghost" href={`/clients/${id}/reports`} style={{ textDecoration: "none" }}>
-              Reports
-            </Link>
-            <Link className="btn" href={`/clients/${id}?tab=documents&report=Weekly`} style={{ textDecoration: "none" }}>
-              Send report
-            </Link>
-          </div>
-        </div>
-        <div className="card" style={{ marginBottom: 14, padding: 0 }}>
-          <DataTable
-            label="reports"
-            columns={[
-              { key: "date", label: "Date", width: 110 },
-              { key: "topic", label: "Report" },
-              { key: "staff", label: "Sent by" },
-            ]}
-            rows={reports.map((r) => {
-              const by = r.staff_id ? (staffName.get(r.staff_id) ?? "") : "";
-              return {
-                key: r.id,
-                sort: { date: r.date, topic: r.topic, staff: by },
-                text: `${r.date} ${r.topic} ${r.outcome} ${by}`,
-                cells: {
-                  date: r.date,
-                  topic: (
-                    <>
-                      {r.topic}
-                      <div className="lock">{r.outcome}</div>
-                    </>
-                  ),
-                  staff: <span className="lock">{by}</span>,
-                },
-              };
-            })}
-            empty="No report has been emailed for this client yet."
-          />
-        </div>
 
         <h2 className="h2" style={{ margin: "22px 0 8px" }}>USOR forms</h2>
         <FormsTab clientId={id} forms={forms} auths={authChoices} missingForBilling={missingForBilling} />

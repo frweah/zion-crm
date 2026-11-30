@@ -20,7 +20,7 @@ import { REPORT_PRESETS, type ReportPresetKey } from "@/lib/report-presets";
  */
 export function ReportTab({
   clientId,
-  returnTab,
+  base,
   clientName,
   kind,
   preset,
@@ -34,7 +34,12 @@ export function ReportTab({
 }: {
   clientId: string;
   /** The tab the "Send report" dialog was opened over. */
-  returnTab: string;
+  /**
+   * Where this dialog is open: the href it builds its own links from, with
+   * or without a query on it already. It was a tab key until Reports became
+   * a section with a page of its own and the dialog had to open there too.
+   */
+  base: string;
   clientName: string;
   kind: "Weekly" | "Monthly";
   preset: ReportPresetKey;
@@ -78,8 +83,15 @@ export function ReportTab({
     URL.revokeObjectURL(a.href);
   };
 
+  /**
+    * Composed rather than concatenated, because `base` is a section of the
+    * record on one screen and a page of its own on the other: one carries a
+    * query already and the other does not. URLSearchParams gets the
+    * separator right by construction, which is the rule check-nav holds
+    * after eighty 404s came out of a link built the other way.
+    */
   const link = (k: string, a: string, p: string) =>
-    `/clients/${clientId}?tab=${returnTab}&report=${k}&anchor=${a}&preset=${p}`;
+    `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams({ report: k, anchor: a, preset: p })}`;
 
   return (
     <>
@@ -106,7 +118,6 @@ export function ReportTab({
 
           <form className="field" style={{ maxWidth: 200, marginBottom: 0 }}>
             Date in period
-            <input type="hidden" name="tab" value={returnTab} />
             <input type="hidden" name="report" value={kind} />
             <input
               type="date"

@@ -29,7 +29,6 @@ const IDENTITY_FIELDS = [
   "no_phone_reason",
   "email",
   "unit",
-  "preferred_locations",
   "job_search_email",
 ].join(" ");
 
@@ -48,7 +47,6 @@ export function IdentitySheet({
     no_phone_reason: string;
     email: string;
     unit: string;
-    preferred_locations: string;
     job_search_email: string;
   };
   canEdit: boolean;
@@ -111,15 +109,6 @@ export function IdentitySheet({
           <label className="field">
             Unit
             <input name="unit" defaultValue={client.unit} disabled={!canEdit} />
-          </label>
-          <label className="field" style={{ flex: 2 }}>
-            Will work in
-            <input
-              name="preferred_locations"
-              defaultValue={client.preferred_locations}
-              placeholder="Towns or areas"
-              disabled={!canEdit}
-            />
           </label>
           {/* From the job-search spreadsheet (0117). The alias's password is
               not kept in the CRM. */}

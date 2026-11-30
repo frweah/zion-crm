@@ -9,6 +9,11 @@ import { WeekCard, type WeekRow } from "./week-card";
 import { MakeWeek } from "./make-week";
 import { MakeMonth } from "./make-month";
 import { MakeReport } from "./make-report";
+import { ReportTab } from "../report-tab";
+import { buildReportText, type ReportPeriod } from "@/lib/report";
+import { presetByKey } from "@/lib/report-presets";
+import { periodRange, money } from "@/lib/constants";
+import { CAN_EDIT_CLIENTS } from "@/lib/constants";
 import { ClientRailFor } from "../rail-for";
 import { RecordSections } from "../record-sections";
 
@@ -30,16 +35,19 @@ import { RecordSections } from "../record-sections";
  */
 export default async function ClientReportsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ report?: string; anchor?: string; preset?: string }>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   const me = await requireStaff();
   const supabase = await createClient();
 
   const { data: client } = await supabase
     .from("clients")
-    .select("id, name, client_no, status, assigned_staff_id")
+    .select("id, name, client_no, status, assigned_staff_id, counselor_id")
     .eq("id", id)
     .maybeSingle();
   if (!client) notFound();
@@ -58,6 +66,28 @@ export default async function ClientReportsPage({
       .order("period", { ascending: false })
       .limit(12),
   ]);
+
+  /**
+   * Every report that has gone out, which was on Notes & documents until
+   * Reports became a section (B3). A filing cabinet is where a report is
+   * kept; this is where reports are.
+   *
+   * It reads the contact log rather than the reports themselves, because a
+   * report that was emailed is a contact with the counselor and that is
+   * where the practice writes contacts down.
+   */
+  const [{ data: sentRows }, { data: staffNames }] = await Promise.all([
+    supabase
+      .from("contact_log")
+      .select("id, date, topic, outcome, staff_id")
+      .eq("client_id", id)
+      .eq("method", "Report sent")
+      .order("date", { ascending: false })
+      .limit(50),
+    supabase.from("staff").select("id, name"),
+  ]);
+  const sentBy = new Map((staffNames ?? []).map((s) => [s.id, s.name]));
+  const sent = sentRows ?? [];
 
   const weeks = weekRows ?? [];
   const months = monthRows ?? [];
@@ -92,6 +122,62 @@ export default async function ClientReportsPage({
   const monthMissing =
     ["Active", "On hold"].includes(client.status) &&
     !months.some((m) => m.month === lastMonth && m.template === "Monthly client report");
+
+  /**
+   * Send report, over this page rather than over a section of the record.
+   * It is the same component the record opens; what changed is that it takes
+   * the href it came from instead of a tab key, because this section is a
+   * page of its own.
+   */
+  let overlay: React.ReactNode = null;
+  if (sp.report === "Weekly" || sp.report === "Monthly") {
+    const kindWanted: ReportPeriod = sp.report;
+    const anchor = /^\d{4}-\d{2}-\d{2}$/.test(sp.anchor ?? "") ? sp.anchor! : now;
+    const preset = presetByKey(sp.preset);
+    const [start, end] = periodRange(kindWanted, anchor);
+    const { text } = await buildReportText(id, kindWanted, start, end, preset.key);
+    const { data: counselor } = client.counselor_id
+      ? await supabase.from("counselors").select("name, email").eq("id", client.counselor_id).maybeSingle()
+      : { data: null as { name: string; email: string | null } | null };
+
+    overlay = (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          background: "var(--scrim)",
+          zIndex: 40,
+          overflowY: "auto",
+          padding: "5vh 16px",
+        }}
+      >
+        <div role="dialog" aria-label={`Send a progress report for ${client.name}`} style={{ maxWidth: 880, margin: "0 auto" }}>
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="row2" style={{ justifyContent: "space-between" }}>
+              <h3 style={{ margin: 0 }}>Send report · {client.name}</h3>
+              <Link className="btn ghost" href={`/clients/${id}/reports`} style={{ textDecoration: "none" }}>
+                Close
+              </Link>
+            </div>
+          </div>
+          <ReportTab
+            clientId={id}
+            base={`/clients/${id}/reports`}
+            clientName={client.name}
+            kind={kindWanted}
+            preset={preset.key}
+            anchor={anchor}
+            start={start}
+            end={end}
+            text={text}
+            counselorName={counselor?.name ?? ""}
+            counselorEmail={(counselor?.email ?? "").trim()}
+            canSend={CAN_EDIT_CLIENTS.includes(me.role)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="record-shell">
@@ -132,6 +218,52 @@ export default async function ClientReportsPage({
               />
             ))
           )}
+        </section>
+
+        <section className="page-section" id="sent">
+          <div className="row2" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+            <h2 className="h2">Sent to the counselor</h2>
+            {/*
+              Two kinds of report sit side by side, as they did on Documents.
+              "Send report" is the one-off built and emailed on the spot; the
+              weeks and months above are the ones the scheduler drafts,
+              confirms and signs (0260). They are not merged, because merging
+              them would change what this button does to somebody who uses it
+              today.
+            */}
+            <Link className="btn" href={`/clients/${id}/reports?report=Weekly`} style={{ textDecoration: "none" }}>
+              Send report
+            </Link>
+          </div>
+          <div className="card" style={{ padding: 0, marginTop: 8 }}>
+            <DataTable
+              label="reports sent"
+              columns={[
+                { key: "date", label: "Date", width: 110 },
+                { key: "topic", label: "Report" },
+                { key: "staff", label: "Sent by" },
+              ]}
+              rows={sent.map((r) => {
+                const by = r.staff_id ? (sentBy.get(r.staff_id) ?? "") : "";
+                return {
+                  key: r.id,
+                  sort: { date: r.date, topic: r.topic, staff: by },
+                  text: `${r.date} ${r.topic} ${r.outcome} ${by}`,
+                  cells: {
+                    date: r.date,
+                    topic: (
+                      <>
+                        {r.topic}
+                        <div className="lock">{r.outcome}</div>
+                      </>
+                    ),
+                    staff: <span className="lock">{by}</span>,
+                  },
+                };
+              })}
+              empty="No report has been emailed for this client yet."
+            />
+          </div>
         </section>
 
         <section className="page-section">
@@ -207,6 +339,7 @@ export default async function ClientReportsPage({
             />
           </div>
         </section>
+        {overlay}
       </div>
     </div>
   );
