@@ -86,7 +86,7 @@ export function RecordActions({
           Email counselor
         </Link>
       )}
-      <Link className="btn ghost" href={`/clients/${clientId}?tab=notes`} style={{ textDecoration: "none" }}>
+      <Link className="btn ghost" href={`/clients/${clientId}?tab=documents#notes`} style={{ textDecoration: "none" }}>
         Add note
       </Link>
       <AddTask clientId={clientId} staff={staff} myId={myId} />

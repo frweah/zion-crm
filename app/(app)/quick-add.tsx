@@ -175,7 +175,7 @@ export function QuickAdd({
 
               {/* A file is not a quickAdd() row: its bytes go straight to
                   storage from here, so once a client is chosen the same form
-                  the Documents tab uses takes over. */}
+                  Notes & documents uses takes over. */}
               {kind === "file" && clientId && (
                 <AddFileForm
                   clientId={clientId}

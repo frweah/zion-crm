@@ -76,7 +76,7 @@ export function canRetry(
  * The last line of a conversation, as the Inbox shows it (1a, 1b).
  *
  * Here rather than in the Inbox screen for the reason the rest of this file is
- * here: the client's Messages tab reads `sms_messages` and the Inbox reads the
+ * here: the client's Communication reads `sms_messages` and the Inbox reads the
  * mirror in `messages`, and two screens deciding separately what "from them"
  * means is how one text gets described two ways. A list that showed the words
  * alone could be read either way round, which is what 1a is about.

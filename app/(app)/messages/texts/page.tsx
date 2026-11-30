@@ -278,7 +278,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
  *
  * A row used to carry the words alone, so "can you send that again" read the
  * same whether the client had asked for it or the practice had offered. The
- * direction and the name come from `lastLine`, which the client's Messages tab
+ * direction and the name come from `lastLine`, which the client's Communication
  * uses as well.
  */
 function LastSaid({

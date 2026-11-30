@@ -323,7 +323,9 @@ if (!noWayBack.length && !wrongWayBack.length && !twoWaysBack.length) {
 }
 
 // ── tabs move between screens, and never stack ──────────────
-const TABS_ALLOWED = ["app/(app)/group-tabs.tsx", "app/(app)/clients/[id]/page.tsx"];
+// The record's strip moved out of its page into one component in B3, so
+// that the section with a page of its own draws the same six entries.
+const TABS_ALLOWED = ["app/(app)/group-tabs.tsx", "app/(app)/clients/[id]/record-sections.tsx"];
 const strayTabs = all.filter((f) => !TABS_ALLOWED.includes(f.path) && /className="tabs"/.test(f.src));
 if (strayTabs.length) fail(`tab strips that are not the group tabs or a record's own tabs (use .segmented for a choice): ${strayTabs.map((f) => f.path).join(", ")}`);
 else ok("tabs appear only as the sidebar group's tabs and the client record's own");

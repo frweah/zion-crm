@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         text: s("text"),
         type: s("type") || "General",
         category: s("category"),
-        // The same default the Notes tab and the "+" offer.
+        // The same default Notes & documents and the "+" offer.
         visible_roles: ["Job Search"],
       }),
     );

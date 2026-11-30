@@ -143,7 +143,7 @@ export default async function FormPage({
         plain status chip.
       */}
       <RecordHeader
-        back={{ href: `/clients/${id}?tab=documents`, label: `${client?.name ?? "Client"} · Documents` }}
+        back={{ href: `/clients/${id}?tab=documents`, label: `${client?.name ?? "Client"} · Notes & documents` }}
         title={template.usor}
         identity={[template.name, client?.name]}
         standing={

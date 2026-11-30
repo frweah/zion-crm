@@ -21,7 +21,7 @@ function fileSize(bytes: number): string {
 /**
  * Add a file to a client's record.
  *
- * One component, used on the client's Documents tab and from the "+" in the
+ * One component, used in the client's Notes & documents and from the "+" in the
  * header - the owner asked for the same control in both, and two copies of an
  * upload form is two places for the fingerprint, the size limit and the
  * restricted rule to drift apart.

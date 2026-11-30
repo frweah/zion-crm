@@ -293,7 +293,7 @@ export function Softphone() {
             )}
 
             {live.clientId && (
-              <a className="btn ghost" href={`/clients/${live.clientId}?tab=notes`}>
+              <a className="btn ghost" href={`/clients/${live.clientId}?tab=documents#notes`}>
                 Open their record
               </a>
             )}

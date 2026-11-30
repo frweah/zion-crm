@@ -12746,3 +12746,87 @@ Eight faults put back, eight caught - including one that was not at first: the
 "rail reads the restricted details" fault was written as a comment, and the
 check strips comments on purpose, so it proved nothing until it was written as
 code.
+
+## B3 — the sections get their names
+
+29 November 2026, per `docs/design/client-record/01-client-record-overview.png`
+and the owner's B3 ruling of the same day. **Navigation only**: the record's
+seven tabs became the brief's six sections plus Profile, and not one field
+moved. The sections are
+
+> Overview · Communication · Job search · Reports · Billing ·
+> Notes & documents
+
+with **Profile seventh and temporary**. Its fields go into the sections above
+one push at a time, and it disappears with the last of them - which is the
+rest of B3, and why this push was split off from it. A navigation change and a
+field move landing together would be two things to blame when somebody cannot
+find a phone number.
+
+### What changed, and what did not
+
+Dashboard is Overview, Messages is Communication, Jobs is Job search. Those
+are three labels; every key, link and bookmark is as it was, because a key is
+a word in a URL and no screen says it.
+
+**Notes and Documents are one section.** What somebody wrote about a client
+and what was filed on them were two places to look for the same afternoon -
+the note saying the resume went out, and the resume. The notes are first in
+it, because a note is written most days and a document is filed on the days
+there is one, and `?tab=notes` lands on `#notes` rather than at the top: a
+link written to "notes" was written to reach a note.
+
+**Reports is a section rather than a button on Documents.** It was already a
+page of its own (0260) - a table of months and a card list of weeks - reached
+from a ghost button half way down another section. Nothing on it moved. It is
+in the strip, and it now draws the same rail beside the same strip, so it is a
+section like the other five rather than a screen somebody arrives at and has
+to find their way back from. What it still does not carry is the record's
+actions and the "what's next" line: those are the record page's, and one click
+on the strip is where they are.
+
+### One strip, written once
+
+The record is a `?tab=` for five of its sections and a page of its own for
+Reports, so the strip moved out of the page into `record-sections.tsx`. A
+strip written out twice is a strip that lists six places on one screen and
+five on the other, which is how the sidebar's "Dashboard → Tasks" sentences
+survived two regroupings. `check-screens` allows the tab class in that one
+component now, rather than in the record's page.
+
+The rail did the same thing in the other direction: the record page holds
+every fact the rail shows and passes them in, and Reports holds none of them,
+so `rail-for.tsx` reads them there - the same columns, through the same
+policies, and not one restricted detail. `check-client-rail` counts the
+sections in two halves now: the five the record draws inside its shell, and
+every section with a page of its own, which has to draw the rail itself.
+
+### The names in the copy, swept with the names on screen
+
+Fourteen files sent somebody to "the Documents tab", "the Notes tab" or "the
+Messages tab" - a help line, an empty state, two back arrows, a sentence under
+the paperwork strip, and the SOPs' "where does this go" table. They say the
+section's name now.
+
+`check-record-sections` holds all of it: the brief's names in the brief's
+order, written out rather than read from the file it is checking; every
+section opening something of its own; the strip drawn from the one component;
+and no copy naming a section by a name it no longer has. A **comment** may
+still say what a section used to be called - that is the house style, and the
+must-pass case proves it.
+
+9 of 9 fault cases held, and one of them only after the rule was rewritten:
+"?tab=reports lands on the record's front" was asked as *does the page mention
+`sectionWithPath`*, and a fault that replaced the call with `null` left the
+import behind and passed. It asks what the record does with the answer now.
+The three rules `check-client-rail` gained held 3 of 3.
+
+**69 checks in prebuild.**
+
+### Left for the next push, deliberately
+
+The engine's rows still link to `?tab=notes` - `next_steps` writes the link
+into the row, so it is in 0405/0408/0409 rather than in the code, and it
+redirects correctly. Changing it is a migration that **needs the new code live
+first**, because `?tab=documents#notes` on the old code opens Documents with
+no notes on it. It goes in after this commit is live, not before.

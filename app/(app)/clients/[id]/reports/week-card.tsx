@@ -14,7 +14,7 @@ import { PRACTICE_TZ } from "@/lib/constants";
  * One week, as the person who did the work reads it.
  *
  * The lines are the record and are not editable here: an hour logged wrongly
- * is fixed on Hours, an appointment on the calendar, a note on the Notes tab.
+ * is fixed on Hours, an appointment on the calendar, a note on Notes & documents.
  * What belongs to this screen is the week's own sentence and the act of
  * saying the week is right, because those two things exist nowhere else.
  */

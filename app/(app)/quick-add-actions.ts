@@ -174,7 +174,7 @@ export async function quickAdd(
     /**
      * The service the note is about, from the client's stage.
      *
-     * The Notes tab guesses it the same way and lets somebody change it;
+     * Notes & documents guesses it the same way and lets somebody change it;
      * there is no room for a third dropdown in a box that exists to catch a
      * sentence between the car and the desk. It is not optional: `addNote`
      * has refused a note without one since the reports brief, and this is why
@@ -197,7 +197,7 @@ export async function quickAdd(
       // call needs no answer: the type is the method.
       method: str("method") || null,
     });
-    // The same default the Notes tab offers. Widening it is a decision, and
+    // The same default Notes & documents offers. Widening it is a decision, and
     // decisions belong on the screen that shows what is already there.
     fd.append("visible_roles", "Job Search");
     return addNote(_prev, fd);

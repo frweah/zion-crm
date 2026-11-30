@@ -495,7 +495,7 @@ export function Composer({
           {uploading && <p className="lock">Uploading…</p>}
           {uploadError && <div className="alert bad">{uploadError}</div>}
           <p className="lock" style={{ margin: 0 }}>
-            It lands on <Link href={`/clients/${clientId}?tab=documents`}>{clientName}&apos;s Documents</Link> like any
+            It lands on <Link href={`/clients/${clientId}?tab=documents`}>{clientName}&apos;s documents</Link> like any
             other document, and can then be attached from the list above.
           </p>
         </div>

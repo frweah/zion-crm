@@ -1,33 +1,73 @@
 /**
- * The client record's tabs, and where the old ones went.
+ * The client record's sections, and where the old ones went.
  *
- * Twelve tabs became six in the consolidation (September 2026): a screen with
- * more than six tabs is two screens, and an action - add a task, send a report
- * - is a button in the record's header, not a place. Nothing was removed; each
- * old tab lives on inside one of these, and an old link (a bookmark, a link in
- * an email, an alert written before the move) is redirected to it.
+ * Twelve tabs became six in the consolidation (September 2026), and six tabs
+ * became six **sections** in the client record brief (B3, 29 November 2026).
+ * The names on screen are the names the brief draws in
+ * `docs/design/client-record/01-client-record-overview.png`:
  *
- * scripts/check-nav.mjs asserts the six, that every old key is mapped, and that
- * no link in the code still points at an old one.
+ *   Overview · Communication · Job search · Reports · Billing ·
+ *   Notes & documents
+ *
+ * Profile is a seventh entry on purpose and is temporary. Its fields are
+ * moving into the sections above one push at a time, and it disappears with
+ * the last field that leaves it - which is why this push renamed and
+ * regrouped and moved no field at all.
+ *
+ * A section is usually a `?tab=` on the record page. Reports is the one that
+ * is a page of its own, because it was already one - a table of months and a
+ * card list of weeks, reached until now from a button on Documents. It is in
+ * the strip rather than behind a button, and it draws the same rail beside
+ * the same strip, so it is a section like the rest and nothing in it moved.
+ *
+ * scripts/check-nav.mjs asserts the limit and that every old key is mapped;
+ * scripts/check-record-sections.mjs asserts the names, the order, and that
+ * every section is drawn with the rail beside it.
  */
 export const CLIENT_TABS = [
-  // Renamed from Activity when it stopped being a timeline and became the
-  // record's front page (client dashboard brief, Part 3). The old key still
-  // resolves, below, so every link written before the rename still lands.
-  { key: "dashboard", label: "Dashboard" },
-  { key: "profile", label: "Profile" },
-  { key: "notes", label: "Notes" },
-  { key: "jobs", label: "Jobs" },
+  // Activity became Dashboard when it stopped being a timeline, and Dashboard
+  // became Overview here. The key is the route's word and no screen says it,
+  // so it stays: every link and every bookmark written since September lands.
+  { key: "dashboard", label: "Overview" },
+  // The client's texts, both ways (Messaging brief, A). "Communication" is the
+  // sidebar's word for the same thing, and this is the client's end of it.
+  { key: "messages", label: "Communication" },
+  { key: "jobs", label: "Job search" },
+  // A page of its own, under the record (0260), and now in the strip.
+  { key: "reports", label: "Reports", path: "reports" },
   { key: "billing", label: "Billing" },
-  { key: "documents", label: "Documents" },
-  // The client's texts, both ways (Messaging brief, A; owner, 19 Sept 2026 -
-  // a seventh tab, deliberately, rather than buried inside Activity).
-  { key: "messages", label: "Messages" },
+  // Notes and Documents, one section. What somebody wrote about a client and
+  // what was filed on them were two places to look for the same afternoon.
+  { key: "documents", label: "Notes & documents" },
+  // Temporary, and the last entry for that reason.
+  { key: "profile", label: "Profile" },
 ] as const;
 
-export type ClientTab = (typeof CLIENT_TABS)[number]["key"];
+/** Every section in the strip, including the one that is a page of its own. */
+export type ClientSection = (typeof CLIENT_TABS)[number]["key"];
 
-/** The tabs merged in the consolidation, and where each one went. */
+/**
+ * The sections the record page draws itself, as `?tab=` values.
+ *
+ * Reports is excluded by name because a type cannot read the `path` above.
+ * `isClientTab` asks the data rather than this list, so the two cannot
+ * disagree about which sections are tabs - only about how they are typed.
+ */
+export type ClientTab = Exclude<ClientSection, "reports">;
+
+/** Where a section is: its own page, or a tab of the record. */
+export function sectionHref(clientId: string, section: { key: string; path?: string }): string {
+  return section.path ? `/clients/${clientId}/${section.path}` : `/clients/${clientId}?tab=${section.key}`;
+}
+
+/** The section with a page of its own that this `?tab=` names, if any. */
+export function sectionWithPath(key: string | null | undefined) {
+  return CLIENT_TABS.find((t) => "path" in t && t.key === key) as
+    | { key: ClientSection; label: string; path: string }
+    | undefined;
+}
+
+/** The tabs merged in the consolidation and in B3, and where each one went. */
 export const MOVED_CLIENT_TABS: Record<string, { tab: ClientTab; hash?: string; report?: boolean }> = {
   overview: { tab: "profile" },
   intake: { tab: "profile", hash: "intake" },
@@ -39,15 +79,24 @@ export const MOVED_CLIENT_TABS: Record<string, { tab: ClientTab; hash?: string; 
   payments: { tab: "billing" },
   files: { tab: "documents" },
   forms: { tab: "documents" },
-  // The progress report became the "Send report" dialog, opened over Documents.
+  // Notes joined Documents in B3. The anchor lands on the notes themselves
+  // rather than at the top of the section, because a link written to "notes"
+  // was written to reach a note.
+  notes: { tab: "documents", hash: "notes" },
+  /*
+   * The progress report became the "Send report" dialog, opened over the
+   * section it was opened from. It is not the Reports section: that is the
+   * weekly and monthly reports the scheduler drafts, and sending an old
+   * bookmark there would change what the bookmark does.
+   */
   report: { tab: "documents", report: true },
 };
 
 export function isClientTab(key: string | null | undefined): key is ClientTab {
-  return Boolean(key) && CLIENT_TABS.some((t) => t.key === key);
+  return Boolean(key) && CLIENT_TABS.some((t) => t.key === key && !("path" in t));
 }
 
-/** Where a tab key lands today - its own tab, the tab it moved into, or Activity. */
+/** Where a tab key lands today - its own tab, the tab it moved into, or Overview. */
 export function clientTabFor(key: string | null | undefined): ClientTab {
   if (isClientTab(key)) return key;
   if (key && MOVED_CLIENT_TABS[key]) return MOVED_CLIENT_TABS[key].tab;

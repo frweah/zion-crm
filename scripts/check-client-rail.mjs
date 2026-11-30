@@ -105,17 +105,45 @@ if (/read_client_private|client_private/.test(railCode)) {
 
 // ── 3. it is drawn on every section ──────────────────────────
 
+/**
+ * Counted rather than listed, and counted in two halves since B3: five
+ * sections are branches of the record and draw the shell, and Reports is a
+ * page of its own, which draws the rail itself. A section in neither half is
+ * a section the rail is not on.
+ */
 const tabs = read("lib/client-tabs.ts");
-const tabCount = [...tabs.matchAll(/\{ key: "[a-z]+", label: "/g)].length;
+const sections = [...tabs.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"(?:, path: "([a-z-]+)")? \}/g)].map(
+  (m) => ({ key: m[1], label: m[2], path: m[3] }),
+);
+const here = sections.filter((s) => !s.path);
 const shells = [...page.matchAll(/return shell\(/g)].length;
-if (tabCount === 0) {
-  fail("no client tabs were found, so this check read lib/client-tabs.ts wrongly");
-} else if (shells !== tabCount) {
+if (sections.length === 0) {
+  fail("no client sections were found, so this check read lib/client-tabs.ts wrongly");
+} else if (shells !== here.length) {
   fail(
-    `the record has ${tabCount} sections and ${shells} of them are drawn inside the shell — a section outside it has no rail`,
+    `the record draws ${here.length} sections and ${shells} of them are inside the shell — a section outside it has no rail`,
   );
 } else {
-  ok(`all ${tabCount} sections are drawn inside the shell that carries the rail`);
+  ok(`all ${here.length} sections on the record are drawn inside the shell that carries the rail`);
+}
+
+for (const s of sections.filter((x) => x.path)) {
+  const own = `app/(app)/clients/[id]/${s.path}/page.tsx`;
+  let src = "";
+  try {
+    src = read(own);
+  } catch {
+    fail(`${s.label} is a section with a page of its own and ${own} is not there`);
+    continue;
+  }
+  // The rail reads its own facts there, because that page holds none of them.
+  if (!/className="record-shell"/.test(src) || !/<ClientRailFor/.test(src)) {
+    fail(`${s.label} is a section and ${own} draws no rail, so the record loses its identity column on it`);
+  } else if (/identity=\{\[/.test(code(src))) {
+    fail(`${own} lists the client's identifiers in its header, which the rail beside it carries`);
+  } else {
+    ok(`${s.label} has a page of its own, and draws the rail on it`);
+  }
 }
 
 if (!/{rail}/.test(code(page))) {

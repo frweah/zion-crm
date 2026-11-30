@@ -184,7 +184,7 @@ export function ClientRail({
       </div>
 
       <div className="rail-do no-print">
-        <Link className="btn" href={`/clients/${clientId}?tab=notes`}>
+        <Link className="btn" href={`/clients/${clientId}?tab=documents#notes`}>
           Add note
         </Link>
         <Link className="btn ghost" href={`/clients/${clientId}?tab=messages`}>

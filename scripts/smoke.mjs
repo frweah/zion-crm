@@ -672,7 +672,7 @@ for (const [role, emailKey, passwordKey] of CLIENT_ROLES) {
           why: "the dashboard opened without its sections on it",
         });
       } else if (dash.ok) {
-        const notes = await open(`/clients/${who}?tab=notes`);
+        const notes = await open(`/clients/${who}?tab=documents`);
         const [{ data: personal }, { data: recorded }] = await Promise.all([
           supabase.from("notes").select("text").eq("client_id", who).eq("category", "Personal").limit(5),
           supabase.from("recordings").select("transcript").eq("client_id", who).not("transcript", "is", null).limit(5),
@@ -699,14 +699,14 @@ for (const [role, emailKey, passwordKey] of CLIENT_ROLES) {
           });
         } else if (personalText.length) {
           // The control: this role may read the note, so it has to be on the
-          // Notes tab. If it is on neither, the rule above was not tested.
+          // Notes & documents. If it is on neither, the rule above was not tested.
           const onNotes = notes.ok && personalText.some((t) => notes.body.includes(t));
           if (!onNotes) {
             all.push({
               role,
-              path: `/clients/<id>?tab=notes`,
+              path: `/clients/<id>?tab=documents`,
               ok: false,
-              why: "a Personal note this role can read is on neither the dashboard nor the Notes tab, so the dashboard rule was not tested",
+              why: "a Personal note this role can read is on neither the dashboard nor Notes & documents, so the dashboard rule was not tested",
             });
           } else {
             console.log(

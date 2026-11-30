@@ -12,7 +12,7 @@ import { NoticeRecipientForm, SignatureForm, TemplateForm } from "./forms";
  * filed itself.
  *
  * Note and text templates are not here. They are edited where they are used -
- * Admin → Settings → Notes, and the client's Messages tab - and moving them
+ * Admin → Settings → Notes, and the client's Communication - and moving them
  * would be a change the owner has not asked for. This screen is the mail
  * ones.
  */

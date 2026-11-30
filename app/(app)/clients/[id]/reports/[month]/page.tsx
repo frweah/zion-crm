@@ -117,7 +117,7 @@ export default async function ClientMonthPage({
             href={`/clients/${id}?tab=documents`}
             style={{ textDecoration: "none" }}
           >
-            Documents
+            Notes &amp; documents
           </Link>
         }
       />

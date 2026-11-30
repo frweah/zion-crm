@@ -30,7 +30,7 @@ export const QUICK_KINDS = [
   /**
    * A file, from wherever somebody is (owner, 15 Oct 2026).
    *
-   * The same control as the one on a client's Documents tab, with the client
+   * The same control as the one in a client's Notes & documents, with the client
    * chosen first instead of already known. It does not go through
    * quickAdd() - the bytes go straight from the browser to storage, so the
    * modal hands over to AddFileForm once a client is picked.

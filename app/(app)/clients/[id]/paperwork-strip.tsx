@@ -99,7 +99,7 @@ export function PaperworkStrip({
           </div>
 
           <p className="lock" style={{ margin: "8px 0 0" }}>
-            Fill these in on the <Link href={`/clients/${clientId}?tab=documents`}>Documents tab</Link>. An
+            Fill these in on <Link href={`/clients/${clientId}?tab=documents`}>Notes &amp; documents</Link>. An
             invoice will not send while a form USOR requires is unfinished — that rule is in the
             database, so this strip is a reminder rather than the thing enforcing it.
           </p>

@@ -60,7 +60,7 @@ const ENTRIES: { group: string; items: Entry[] }[] = [
       },
       {
         ask: "Upload a signed form or a document",
-        where: "The client's Documents tab",
+        where: "The client's Notes & documents",
         href: "/clients",
       },
       {
@@ -85,7 +85,7 @@ const ENTRIES: { group: string; items: Entry[] }[] = [
     items: [
       {
         ask: "Record a job a client has applied for",
-        where: "The client's Jobs tab — jobs we have tried, then placements",
+        where: "The client's Job search — jobs we have tried, then placements",
         href: "/clients",
       },
       {
@@ -136,7 +136,7 @@ const ENTRIES: { group: string; items: Entry[] }[] = [
       },
       {
         ask: "Fill in a USOR form and email it to the counselor",
-        where: "The client's Documents tab — start the form, then email it from the form",
+        where: "The client's Notes & documents — start the form, then email it from the form",
         href: "/clients",
       },
       {

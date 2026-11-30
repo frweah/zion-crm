@@ -55,7 +55,8 @@ import { readPayments } from "@/lib/payments";
 import { buildReportText, type ReportPeriod } from "@/lib/report";
 import { presetByKey } from "@/lib/report-presets";
 import { CAN_SEND_TEXTS } from "@/lib/threads-board-shape";
-import { CLIENT_TABS, MOVED_CLIENT_TABS, isClientTab, type ClientTab } from "@/lib/client-tabs";
+import { MOVED_CLIENT_TABS, isClientTab, sectionWithPath, type ClientTab } from "@/lib/client-tabs";
+import { RecordSections } from "./record-sections";
 import { NumbersAndContacts } from "./numbers-and-contacts";
 import { RecordingsPanel, type RecordingRow } from "./recordings-panel";
 import { MailSection } from "./mail-section";
@@ -81,12 +82,14 @@ type Params = {
 };
 
 /**
- * A client's record: six tabs, and the record's actions in its header.
+ * A client's record: six sections, and the record's actions in its header.
  *
- * Activity (what is coming up, then everything that happened) · Profile ·
- * Notes · Jobs · Billing · Documents. The twelve tabs before the consolidation
- * each live inside one of these (lib/client-tabs.ts), and an old ?tab= is
- * redirected rather than dropped.
+ * Overview (what is coming up, then everything that happened) · Communication
+ * · Job search · Reports · Billing · Notes & documents, with Profile a
+ * seventh until its fields have moved into them (client record brief, B3).
+ * Reports is the one section that is a page of its own; the other five are
+ * drawn here. Every tab there has ever been lands in one of them
+ * (lib/client-tabs.ts), and an old ?tab= is redirected rather than dropped.
  */
 export default async function ClientPage({
   params,
@@ -97,6 +100,13 @@ export default async function ClientPage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
+
+  // ── Reports is a section with a page of its own ────────────
+  // It is in the strip as `?tab=reports` nowhere, but a link written by hand
+  // or by a person guessing the pattern lands on the page rather than on the
+  // record's front.
+  const ownPage = sectionWithPath(sp.tab);
+  if (ownPage) redirect(`/clients/${id}/${ownPage.path}`);
 
   // ── an old tab goes where it went ──────────────────────────
   if (sp.tab && !isClientTab(sp.tab) && MOVED_CLIENT_TABS[sp.tab]) {
@@ -352,13 +362,7 @@ export default async function ClientPage({
 
       <WhatsNext items={nextActions} />
 
-      <nav className="tabs">
-        {CLIENT_TABS.map((t) => (
-          <Link key={t.key} href={`/clients/${id}?tab=${t.key}`} className={t.key === tab ? "on" : ""}>
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <RecordSections clientId={id} current={tab} />
     </>
   );
 
@@ -744,41 +748,6 @@ export default async function ClientPage({
     );
   }
 
-  // ── Notes ──────────────────────────────────────────────────
-  if (tab === "notes") {
-    const [{ data }, { data: templateRows }] = await Promise.all([
-      supabase
-        .from("notes")
-        .select("id, text, type, ts, at, staff_name, visible_roles, dated_from, attachment_id, from_ocr")
-        .eq("client_id", id)
-        .order("ts", { ascending: false }),
-      // The headings each activity type starts with. Fetched with the notes
-      // rather than on each dropdown change, so choosing a type is instant.
-      supabase.from("note_templates").select("note_type, body").eq("active", true),
-    ]);
-
-    const templates = Object.fromEntries((templateRows ?? []).map((t) => [t.note_type, t.body]));
-
-    // The file a note was made from. Read through RLS, so a restricted file
-    // somebody may not see simply is not offered.
-    const attachmentIds = (data ?? []).map((n) => n.attachment_id).filter((x): x is string => Boolean(x));
-    const { data: noteFiles } = attachmentIds.length
-      ? await supabase.from("attachments").select("id, storage_path, filename").in("id", attachmentIds)
-      : { data: [] as { id: string; storage_path: string; filename: string }[] };
-    const fileById = new Map((noteFiles ?? []).map((f) => [f.id, f]));
-    const notes: NoteRow[] = (data ?? []).map((n) => ({
-      ...n,
-      file: n.attachment_id ? (fileById.get(n.attachment_id) ?? null) : null,
-    }));
-
-    return shell(
-      <>
-        <NotesTab clientId={id} notes={notes} myName={me.name} templates={templates} stage={client.stage} />
-        {overlay}
-      </>
-    );
-  }
-
   // ── Jobs ───────────────────────────────────────────────────
   if (tab === "jobs") {
     const [{ data: jobs }, { data: employers }, { data: statuses }, { data: placements }, { data: feedback }] = await Promise.all([
@@ -963,7 +932,11 @@ export default async function ClientPage({
     );
   }
 
-  // ── Documents ──────────────────────────────────────────────
+  // ── Notes & documents ──────────────────────────────────────
+  //
+  // What somebody wrote about this client, and what was filed on them. They
+  // were two sections, which meant two places to look for the same afternoon:
+  // the note saying the resume went out, and the resume.
   if (tab === "documents") {
     /**
      * Read through client_documents, not attachments (0202).
@@ -985,6 +958,8 @@ export default async function ClientPage({
       { data: authRows },
       { data: reportRows },
       { data: recordingRows },
+      { data: noteRows },
+      { data: noteTemplateRows },
     ] =
       await Promise.all([
       supabase
@@ -1031,7 +1006,29 @@ export default async function ClientPage({
         )
         .eq("client_id", id)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("notes")
+        .select("id, text, type, ts, at, staff_name, visible_roles, dated_from, attachment_id, from_ocr")
+        .eq("client_id", id)
+        .order("ts", { ascending: false }),
+      // The headings each activity type starts with. Fetched with the notes
+      // rather than on each dropdown change, so choosing a type is instant.
+      supabase.from("note_templates").select("note_type, body").eq("active", true),
     ]);
+
+    const noteTemplates = Object.fromEntries((noteTemplateRows ?? []).map((t) => [t.note_type, t.body]));
+
+    // The file a note was made from. Read through RLS, so a restricted file
+    // somebody may not see simply is not offered.
+    const noteFileIds = (noteRows ?? []).map((n) => n.attachment_id).filter((x): x is string => Boolean(x));
+    const { data: noteFiles } = noteFileIds.length
+      ? await supabase.from("attachments").select("id, storage_path, filename").in("id", noteFileIds)
+      : { data: [] as { id: string; storage_path: string; filename: string }[] };
+    const noteFileById = new Map((noteFiles ?? []).map((f) => [f.id, f]));
+    const notes: NoteRow[] = (noteRows ?? []).map((n) => ({
+      ...n,
+      file: n.attachment_id ? (noteFileById.get(n.attachment_id) ?? null) : null,
+    }));
 
     const forms = (formRows ?? []) as FormRow[];
     const authsForForms = authRows ?? [];
@@ -1081,6 +1078,12 @@ export default async function ClientPage({
 
     return shell(
       <>
+        {/* The notes first: a note is written most days, and a document is
+            filed on the days there is one. #notes is where a link written to
+            the old Notes tab lands. */}
+        <div id="notes">
+          <NotesTab clientId={id} notes={notes} myName={me.name} templates={noteTemplates} stage={client.stage} />
+        </div>
 
         {/* ── the recordings, above the documents (item F) ────
             A recording waiting for somebody is a job of work, and the
@@ -1157,6 +1160,14 @@ export default async function ClientPage({
   }
 
   // ── Profile ────────────────────────────────────────────────
+  //
+  // The section the record ends on, and the one that is going: its fields are
+  // moving into the sections above, a push at a time, and it disappears with
+  // the last of them. Said out loud rather than left as a fall-through, so a
+  // section added without a branch lands on Overview rather than quietly on
+  // somebody else's screen.
+  if (tab !== "profile") redirect(`/clients/${id}?tab=dashboard`);
+
   // Intake is opened on request rather than with the tab: reading it is written
   // to the access log, and a profile opened to check a phone number should not
   // record that somebody read the client's accommodations.
