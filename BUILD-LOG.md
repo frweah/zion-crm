@@ -13340,3 +13340,35 @@ same file is the precedent for the number.
 What it does not do is make anything faster, and a sweep that prints nothing
 for four minutes at a time is why this was invisible until it hit the wall.
 Timing each screen is the obvious next thing and it is the owner's call.
+
+## The sweep says what it spent
+
+30 November 2026, on the owner's instruction after the budget was raised.
+
+Eighteen minutes bought room, not speed, and the log still could not say where
+the time went: a role's sweep prints nothing until it is through, so four
+minutes arrived as one gap between two lines. **Every look is timed now**, and
+the run ends with three numbers - the total, each role's pass, and the ten
+slowest screens with the role that opened them. A look of eight seconds or
+more raises a warning on the run page as well, because a screen that takes
+nine seconds on every deploy is a screen nobody is timing.
+
+Timed around one look rather than around the wrapper. A screen asked twice is
+two looks ten seconds apart, and the ten seconds belong to the rule.
+
+`check-deploy-check` asks four things of it, all without credentials: the
+timer exists, the retry wrapper is handed it, `openOnce` is reached from
+nowhere else, and the figures are printed. `check-retry`'s two rules about the
+wiring were written when the wrapper took `openOnce` directly; they accept the
+timer between them now and still refuse a screen read outside the wrapper,
+which was proved by putting that fault back.
+
+### The backspace, for the third time today
+
+One of the four faults passed first time. The rule's own regex was
+`/<0x08>openOnce\(/` - a backspace where `\b` belonged, written by a Python
+patch script where an escaped backslash-b in a non-raw string becomes `chr(8)`. It is in this
+repository's memory notes, it has now happened three times in one day, and
+each time the fault case is what found it. The check is repaired, and every
+`.mjs`, `.ts`, `.tsx` and `.sql` in the tree was searched for the character.
+There were no others.

@@ -226,8 +226,33 @@ async function openOnce(path) {
  * action twice is a write, and writing twice is the one thing this check must
  * never do on a deploy.
  */
+/**
+ * What each look cost, and whose pass it was in.
+ *
+ * Two deploy checks in a row were cancelled on the ten-minute timeout (30
+ * November 2026), and the log could not say where the time went: a role's
+ * sweep prints nothing until it is through, so four minutes arrived as one
+ * gap between two lines. The budget is eighteen minutes now, which buys room
+ * rather than speed - so the run says what it spent, and the next time
+ * something gets slower it names itself instead of hitting a wall.
+ *
+ * Timed around one look rather than around `open`, because a screen that is
+ * asked twice is two looks ten seconds apart and the ten seconds are the
+ * rule's, not the screen's.
+ */
+const timings = [];
+let whose = "setup";
+
+async function openTimed(path) {
+  const started = Date.now();
+  const r = await openOnce(path);
+  const ms = Date.now() - started;
+  timings.push({ role: whose, path, ms, ok: r.ok });
+  return { ...r, ms };
+}
+
 const retry = retrying({
-  open: openOnce,
+  open: openTimed,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 const open = retry.open;
@@ -327,6 +352,9 @@ const NAMED_TEXTS = "/communication/threads";
 const backChecked = [];
 
 async function pass(role) {
+  // Every look from here belongs to this role, including the ones inside the
+  // helpers below, which is why it is set here rather than passed down.
+  whose = role;
   /**
    * The hubs this role can see, and then the screens inside them.
    *
@@ -1967,6 +1995,48 @@ for (const r of all) {
   console.log(`  ${mark}  ${r.role.padEnd(10)} ${r.path}${tail}`);
 }
 console.log("");
+
+/**
+ * What the looks cost, slowest first.
+ *
+ * Three numbers, because three questions get asked after a slow run: how long
+ * the looks took in all, which role's sweep grew, and which screens are the
+ * expensive ones. A screen over the threshold is called out on the run page
+ * as well, because a screen that takes nine seconds on every deploy is a
+ * screen nobody is timing.
+ */
+const SLOW_MS = 8000;
+if (timings.length) {
+  const total = timings.reduce((n, t) => n + t.ms, 0);
+  console.log(`  ${timings.length} looks, ${(total / 1000).toFixed(0)}s of waiting in all`);
+
+  const byRole = new Map();
+  for (const t of timings) {
+    const r = byRole.get(t.role) ?? { looks: 0, ms: 0 };
+    r.looks += 1;
+    r.ms += t.ms;
+    byRole.set(t.role, r);
+  }
+  for (const [role, r] of [...byRole].sort((a, b) => b[1].ms - a[1].ms)) {
+    console.log(`    ${role.padEnd(12)} ${(r.ms / 1000).toFixed(0).padStart(4)}s over ${r.looks} looks`);
+  }
+
+  const slowest = [...timings].sort((a, b) => b.ms - a.ms).slice(0, 10);
+  console.log("  slowest screens:");
+  for (const t of slowest) {
+    console.log(`    ${(t.ms / 1000).toFixed(1).padStart(6)}s  ${t.role.padEnd(12)} ${t.path}`);
+  }
+
+  const slow = timings.filter((t) => t.ms >= SLOW_MS);
+  if (slow.length) {
+    console.log(
+      `::warning title=Slow screens::${slow.length} look(s) took ${SLOW_MS / 1000}s or more. ` +
+        `The slowest was ${slowest[0].path} at ${(slowest[0].ms / 1000).toFixed(1)}s ` +
+        `in ${slowest[0].role}'s pass. The sweep's budget is 18 minutes.`,
+    );
+  }
+}
+
 if (!jobSearch.client) console.log("  note  no client record was listed, so no record tabs were opened");
 // Last, so the step summary's `tail -60` of this log carries it.
 for (const line of retry.lines()) console.log(line);

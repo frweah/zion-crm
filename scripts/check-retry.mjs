@@ -276,14 +276,35 @@ if (!/import \{ retrying \} from "\.\/retry-screen\.mjs"/.test(smoke)) {
  */
 const wiring = smoke.match(/const retry = retrying\(\{[^}]*\}\);/s)?.[0] ?? "";
 if (!wiring) bad("scripts/smoke.mjs never calls retrying, so no screen is asked twice");
-if (!/open:\s*openOnce/.test(wiring)) bad("the deploy check wraps something other than openOnce");
+/*
+ * The opener the wrapper is handed.
+ *
+ * It was `openOnce` until 30 November 2026, when a timer went between them:
+ * `openTimed` is openOnce and a stopwatch, and the sweep prints what each
+ * look cost so the next slow run names itself rather than hitting the job's
+ * timeout. The rule is unchanged - every look goes through the wrapper - so
+ * what this asks is that the wrapper is handed the one opener that reaches
+ * `openOnce`, by either name.
+ */
+if (!/open:\s*open(Once|Timed)/.test(wiring)) {
+  bad("the deploy check wraps something other than its opener");
+}
+if (/open:\s*openTimed/.test(wiring) && !/async function openTimed\(path\)[\s\S]{0,400}?await openOnce\(path\)/.test(smoke)) {
+  bad("the timed opener does not reach openOnce, so the wrapper is wrapping nothing");
+}
 if (!/wait:/.test(wiring)) bad("the deploy check passes no wait, so the second look is immediate");
 if (/after:|budget:/.test(wiring)) bad("the deploy check overrides the wait or the budget, which is how the rule gets turned down to nothing");
 if (!/setTimeout/.test(wiring)) bad("the deploy check's wait does not wait");
 
-/** Every screen read goes through the wrapper, and nothing calls openOnce. */
-const calls = [...smoke.matchAll(/openOnce\(/g)];
-if (calls.length !== 1) {
+/**
+ * Every screen read goes through the wrapper.
+ *
+ * `openOnce` is declared once and called once, from inside `openTimed`. A
+ * third mention is a screen read somewhere else: no second look, and since
+ * the timer went in, no timing either.
+ */
+const calls = [...smoke.matchAll(/\bopenOnce\(/g)];
+if (calls.length > 2) {
   bad(`openOnce is called ${calls.length - 1} time(s) directly, and a direct call is a screen read with no second look`);
 }
 if (!/async function openOnce\(path\)/.test(smoke)) bad("scripts/smoke.mjs has no openOnce to wrap");

@@ -168,6 +168,40 @@ if (checked === 0) {
   }
 }
 
+/*
+ * ── the run says what it spent ────────────────────────────────
+ *
+ * Two checks in a row were cancelled on the ten-minute timeout and the log
+ * could not say where the time went, because a role's sweep prints nothing
+ * until it is through: four minutes arrived as one gap between two lines.
+ * The budget is eighteen minutes now, which buys room rather than speed, so
+ * the sweep times every look and prints what it cost.
+ *
+ * Asked of the file rather than of a run, because a run needs credentials
+ * and this does not. Three things: the timing exists, every look goes
+ * through it, and the numbers are printed - a timer whose figures nobody
+ * prints is a timer that answers the next slow run with silence.
+ */
+{
+  if (!/const timings = \[\]/.test(src) || !/async function openTimed\(/.test(src)) {
+    bad("the deploy check does not time its looks, so a slow run cannot say which screen was slow");
+  }
+  // The retrying wrapper has to be handed the timed opener; handing it
+  // `openOnce` times nothing and nothing else would notice.
+  if (!/retrying\(\{\s*open: openTimed,/.test(src)) {
+    bad("the sweep opens screens through an untimed opener, so its timings would miss most looks");
+  }
+  // openOnce is the raw fetch: called anywhere but inside openTimed, that
+  // look is untimed and silently outside every number below.
+  const rawCalls = [...src.matchAll(/\bopenOnce\(/g)].length;
+  if (rawCalls > 2) {
+    bad(`openOnce is called ${rawCalls} times; it belongs to openTimed alone, or some looks are not counted`);
+  }
+  if (!/slowest screens:/.test(src) || !/looks, \$\{\(total \/ 1000\)/.test(src)) {
+    bad("the sweep times its looks and prints no total or slowest list, so the figures reach nobody");
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   console.error(`\n  FAILED  ${problems.length} problem(s) with the deploy check itself`);
