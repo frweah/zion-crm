@@ -13229,3 +13229,37 @@ that they read the client's accommodations. Its address moved with it, from
 The Details card is one field now - the status, which is the Board's. What is
 left of Profile is the stage control, the stage history, the paperwork strip,
 the portal and Delete, and **B5 takes the card and the section together**.
+
+## B5, the half that needed no decision
+
+30 November 2026. Profile gives up three things that were duplicates or dead.
+
+**The stage control was a second door.** The Clients board has all three
+halves of that rule for every role - an Admin moves, anybody else asks, an
+Admin decides (0372) - and the record had its own copy, with its own reason
+field and its own employer and start-date questions for a Job Placement move
+(0374). Two doors into one rule is what this brief exists to remove, so the
+record's copy is gone. Its history is a reading, and readings about this
+record live together: it is on Notes & documents now, collapsed, beside what
+has changed.
+
+**And a strip nobody drew.** Profile's paperwork summary linked to
+`?tab=billing#paperwork`. That anchor stopped existing on 7 October 2026,
+when "Billing is two tabs, and the authorization is the screen" (b652652)
+replaced the strip with the sentence that each authorization carries its own
+forms, files, submission checklist and payment. **The link has landed nowhere
+for eight weeks, and `PaperworkStrip` has been imported by the record and
+rendered by nobody for the same eight weeks.** Both are deleted. The
+per-authorization checklist does the job and always did.
+
+Found while reading what was left on Profile before removing it - which is
+the argument for doing B5 by reading rather than by deleting the file.
+
+### What Profile still holds, and why it is still there
+
+The import-review alert, the status, and Delete this client. The approved
+mapping sends the first and the last to "Admin" and the status to the Board,
+and neither of those places exists in the shape the mapping implies: the
+Board has no status control, and "Admin" is a hub of twelve screens, none of
+them about one client. Three questions for the owner, and B5 finishes when
+they are answered.

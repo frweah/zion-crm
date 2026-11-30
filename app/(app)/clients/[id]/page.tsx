@@ -6,7 +6,6 @@ import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { CAN_EDIT_CLIENTS, money, periodRange, today } from "@/lib/constants";
 import {
-  StageControl,
   DetailsForm,
   RestrictedPanel,
   DeleteClient,
@@ -34,7 +33,6 @@ import {
   DIRECTORY_CHANGE_COLUMNS,
   type DirectoryChange,
 } from "../../counselors/directory-history";
-import { PaperworkStrip, type PaperworkRow } from "./paperwork-strip";
 import { formsLabel, periodLabel, type ItemRow } from "@/lib/billing-items";
 import { WhatsNext, StatusLine } from "./whats-next";
 import { ClientRail } from "./rail";
@@ -1293,6 +1291,7 @@ export default async function ClientPage({
       { data: recordingRows },
       { data: noteRows },
       { data: noteTemplateRows },
+      { data: stageRows },
     ] =
       await Promise.all([
       supabase
@@ -1340,9 +1339,16 @@ export default async function ClientPage({
       // The headings each activity type starts with. Fetched with the notes
       // rather than on each dropdown change, so choosing a type is instant.
       supabase.from("note_templates").select("note_type, body").eq("active", true),
+      supabase
+        .from("client_stage_history")
+        .select("stage, at")
+        .eq("client_id", id)
+        .order("at", { ascending: false })
+        .limit(8),
     ]);
 
     const noteTemplates = Object.fromEntries((noteTemplateRows ?? []).map((t) => [t.note_type, t.body]));
+    const stageHistory = (stageRows ?? []) as { stage: string; at: string }[];
 
     // The file a note was made from. Read through RLS, so a restricted file
     // somebody may not see simply is not offered.
@@ -1447,6 +1453,29 @@ export default async function ClientPage({
           </div>
         )}
 
+        {/* Where this client has been, beside what has changed about them.
+            The stage is moved on the Clients board, by everybody: an Admin
+            moves it, anybody else asks and an Admin decides (0372). This is
+            the reading, which was on Profile beside a second control. */}
+        <details className="card" style={{ marginBottom: 14 }}>
+          <summary>Stage history{stageHistory.length ? ` (${stageHistory.length})` : ""}</summary>
+          <div style={{ marginTop: 8 }}>
+            <DataTable
+              label="stage changes"
+              columns={[
+                { key: "stage", label: "Stage" },
+                { key: "at", label: "When" },
+              ]}
+              rows={stageHistory.map((h, i) => ({
+                key: `${h.at}-${i}`,
+                sort: { at: h.at },
+                cells: { stage: h.stage, at: <span style={{ color: "var(--muted)" }}>{h.at}</span> },
+              }))}
+              empty="No stage change has been recorded yet."
+            />
+          </div>
+        </details>
+
         {/* The database has logged every field change on a client since the
             owner's unlock, the same way it has logged a counselor's since
             0099. Collapsed, because it is the answer to a question somebody
@@ -1498,21 +1527,6 @@ export default async function ClientPage({
   // somebody else's screen.
   if (tab !== "profile") redirect(`/clients/${id}?tab=dashboard`);
 
-  // Intake is opened on request rather than with the tab: reading it is written
-  // to the access log, and a profile opened to check a phone number should not
-  // record that somebody read the client's accommodations.
-  const [
-    historyResult,
-    paperworkResult,
-  ] = await Promise.all([
-    supabase.from("client_stage_history").select("stage, at").eq("client_id", id).order("at", { ascending: false }).limit(8),
-    supabase.from("client_paperwork").select("state").eq("client_id", id),
-  ]);
-
-  const paperwork = paperworkResult.data ?? [];
-  const blocking = paperwork.filter((p) => p.state === "Missing").length;
-  const complete = paperwork.filter((p) => p.state === "Complete").length;
-
   return shell(
     <>
 
@@ -1528,43 +1542,6 @@ export default async function ClientPage({
           {isAdmin && <DeleteClient clientId={detail.id} clientName={detail.name} />}
         </div>
 
-        <div className="grid" style={{ alignContent: "start" }}>
-          <StageControl client={detail} canEdit={canEdit} isAdmin={me.role === "Admin"} />
-
-          <div className="card">
-            <h3>Stage history</h3>
-            <DataTable
-              label="stage changes"
-              columns={[
-                { key: "stage", label: "Stage" },
-                { key: "at", label: "When" },
-              ]}
-              rows={(historyResult.data ?? []).map((h, i) => ({
-                key: `${h.at}-${i}`,
-                sort: { at: h.at },
-                cells: { stage: h.stage, at: <span style={{ color: "var(--muted)" }}>{h.at}</span> },
-              }))}
-              empty="No stage change has been recorded yet."
-            />
-          </div>
-
-          {/* The paperwork itself lives on Billing, beside the authorizations it gates. */}
-          <div className="card">
-            <h3>Paperwork</h3>
-            <p className="sub" style={{ margin: 0 }}>
-              {paperwork.length === 0 ? (
-                "No open authorization needs a USOR form yet."
-              ) : (
-                <>
-                  {blocking > 0 ? <b style={{ color: "var(--bad)" }}>{blocking} blocking billing</b> : "Nothing blocking billing"}
-                  {` · ${complete} of ${paperwork.length} complete · `}
-                  <Link href={`/clients/${id}?tab=billing#paperwork`}>See it on Billing</Link>
-                </>
-              )}
-            </p>
-          </div>
-
-        </div>
       </div>
       {overlay}
     </>
