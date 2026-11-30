@@ -167,40 +167,18 @@ export function StageControl({
  * schedule to Job search; community employment to Notes & documents - and
  * `check-one-place` fails if two forms ever claim the same one.
  */
-const DETAILS_FIELDS = [
-  "funding_source",
-  "ce",
-  "status",
-  "billing_staff_id",
-  "counselor_id",
-  "referring_office",
-  "caseload",
-  "wsa_tier",
-  "wsa_completed",
-  "wsa_submitted",
-  "wsa_paid",
-].join(" ");
+const DETAILS_FIELDS = ["ce", "status"].join(" ");
 
 export function DetailsForm({
   client,
-  counselors,
-  staff,
-  offices,
   canEdit,
   isAdmin,
 }: {
   client: ClientDetail;
-  counselors: CounselorOption[];
-  staff: Option[];
-  offices: string[];
   canEdit: boolean;
   isAdmin: boolean;
 }) {
   const [state, action, pending] = useActionState(updateClient, initial);
-
-  const officeChoices = [...new Set([...offices, client.referring_office].filter(Boolean))];
-
-  const [more, setMore] = useState(false);
 
   return (
     <div className="card">
@@ -209,7 +187,8 @@ export function DetailsForm({
           grows a link a push and goes when the card does. */}
       <p className="lock" style={{ margin: "0 0 10px" }}>
         Edited elsewhere: <Link href={`/clients/${client.id}?edit=identity`}>who they are</Link> ·{" "}
-        <Link href={`/clients/${client.id}?tab=jobs`}>job search</Link>
+        <Link href={`/clients/${client.id}?tab=jobs`}>job search</Link> ·{" "}
+        <Link href={`/clients/${client.id}?tab=billing`}>billing</Link>
       </p>
       <Message state={state} />
       <form action={action}>
@@ -220,16 +199,6 @@ export function DetailsForm({
         <input type="hidden" name="fields" value={DETAILS_FIELDS} />
 
         <div className="row2">
-          <label className="field">
-            Funding source
-            <select name="funding_source" defaultValue={client.funding_source ?? "Utah VR"} disabled={!canEdit}>
-              {FUNDING_SOURCES.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="field">
             {/* Community employment: on the record since the import and on no
                 screen until now. */}
@@ -251,139 +220,6 @@ export function DetailsForm({
             {!isAdmin && <span className="lock">Admin only</span>}
           </label>
         </div>
-
-        <div className="row2" style={{ marginTop: 10 }}>
-          <label className="field">
-            Billing staff
-            <select name="billing_staff_id" defaultValue={client.billing_staff_id ?? ""} disabled={!canEdit}>
-              <option value="">—</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="row2" style={{ marginTop: 10 }}>
-          <label className="field">
-            Counselor
-            <select
-              name="counselor_id"
-              defaultValue={client.counselor_id ?? ""}
-              disabled={!canEdit}
-            >
-              <option value="">—</option>
-              {counselors.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {/* Read from the counselor, never asked for here (§11). */}
-          {(() => {
-            const k = counselors.find((x) => x.id === client.counselor_id);
-            if (!k) return null;
-            const reach = [k.phone, k.fax ? `fax ${k.fax}` : null, k.email]
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <p className="lock" style={{ gridColumn: "1 / -1", margin: 0 }}>
-                {reach || "No phone or email on this counselor's record."}{" "}
-                <Link href="/counselors?tab=directory" style={{ color: "var(--teal)" }}>
-                  {reach ? "On the counselor's record" : "Add it to their record"}
-                </Link>
-              </p>
-            );
-          })()}
-          <label className="field">
-            Referring office
-            <select
-              name="referring_office"
-              defaultValue={client.referring_office}
-              disabled={!canEdit}
-            >
-              <option value="">—</option>
-              {officeChoices.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        {/* Essentials first (Rei, Oct 2026): the fields somebody opens a
-            record to see are the ones on the screen, and the rest are a
-            click away rather than a scroll. Open it and it stays open
-            while this record is. */}
-        {/*
-          Hidden, not unmounted. A field that is not on the page is a field
-          the form does not send, and this form says it carries these: saving
-          with the rest collapsed wrote an empty caseload, an empty schedule,
-          an empty target job and a null WSA tier over whatever was there.
-          That was true of this screen before the fields were ever declared -
-          the old writer wrote every column from whatever arrived - and it was
-          found by saving the Details card on a fixture and reading the row
-          back. `check-one-place` fails a declared field inside a conditional
-          for that reason.
-        */}
-        <div hidden={!more}>
-          <div className="row2" style={{ marginTop: 10 }}>
-            <label className="field">
-              Caseload
-              <input name="caseload" defaultValue={client.caseload} disabled={!canEdit} />
-            </label>
-          </div>
-
-          <div className="row2" style={{ marginTop: 10 }}>
-            <label className="field">
-              WSA tier
-              <select
-                name="wsa_tier"
-                defaultValue={client.wsa_tier ? String(client.wsa_tier) : ""}
-                disabled={!canEdit}
-              >
-                <option value="">—</option>
-                <option value="1">Tier 1</option>
-                <option value="2">Tier 2</option>
-              </select>
-            </label>
-            <label className="field">
-              WSA completed
-              <input
-                name="wsa_completed"
-                type="date"
-                defaultValue={client.wsa_completed ?? ""}
-                disabled={!canEdit}
-              />
-            </label>
-            <label className="field">
-              WSA submitted
-              <input
-                name="wsa_submitted"
-                type="date"
-                defaultValue={client.wsa_submitted ?? ""}
-                disabled={!canEdit}
-              />
-            </label>
-            <label className="field">
-              WSA paid
-              <input
-                name="wsa_paid"
-                type="date"
-                defaultValue={client.wsa_paid ?? ""}
-                disabled={!canEdit}
-              />
-            </label>
-          </div>
-
-        </div>
-        {!more && (
-          <button className="row-link" type="button" onClick={() => setMore(true)} style={{ marginTop: 12 }}>
-            Show more details
-          </button>
-        )}
 
         {canEdit && (
           <div style={{ marginTop: 12 }}>

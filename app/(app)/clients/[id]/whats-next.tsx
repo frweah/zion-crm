@@ -1,4 +1,6 @@
 import Link from "next/link";
+
+import { MONEY_WORDS } from "@/lib/money-words";
 import { kindWord, worstFirst, type NextStep } from "@/lib/next-steps";
 
 /**
@@ -72,7 +74,9 @@ export function StatusLine({
             className="chip warn"
             style={{ textDecoration: "none" }}
           >
-            {money(unbilled)} unbilled
+            {/* The words the figure means, not a word of this screen's own
+                (owner, 25 September 2026). */}
+            {money(unbilled)} {MONEY_WORDS.unbilled}
           </Link>
         </>
       )}

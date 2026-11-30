@@ -3,6 +3,7 @@ import { can } from "@/lib/roles";
 import Link from "next/link";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
+import { MONEY_WORDS } from "@/lib/money-words";
 import { money, today, daysBetween , PRACTICE_TZ } from "@/lib/constants";
 import { PageHead } from "../../page-head";
 import { DataTable, type DataRow } from "../../data-table";
@@ -365,12 +366,12 @@ export default async function RevenuePage({
       >
         <Stat
           value={money(committed)}
-          label="authorized, not yet earned"
+          label={MONEY_WORDS.committed}
           detail={`${open.length} open authorizations. This is the work still to do, and the money still to make.`}
         />
         <Stat
           value={money(unbilled)}
-          label="earned, not yet invoiced"
+          label={MONEY_WORDS.unbilled}
           tone={unbilled > 0 ? "bad" : undefined}
           detail={
             unbilled > 0
@@ -380,7 +381,7 @@ export default async function RevenuePage({
         />
         <Stat
           value={money(outstanding)}
-          label="invoiced, not yet paid"
+          label={MONEY_WORDS.outstanding}
           tone={outstanding > 0 ? "bad" : undefined}
           detail={
             outstanding > 0 ? (

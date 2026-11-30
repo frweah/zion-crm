@@ -44,15 +44,12 @@ begin
   end if;
 
   -- ── the ending-soon line, before anything is done ─────────
-  -- The owner's audit of 25 September 2026 - each figure said in the words it
-  -- means - lived in the prose of client_next_actions, which the one-engine
-  -- phase removed. The engine carries the sentence the board and the bell
-  -- share, and the money words cannot move into it because the board shows
-  -- what it returns and that screen carries no money.
-  --
-  -- So this asserts what is still true, and says what is waiting on a
-  -- decision rather than quietly dropping it.
-  raise notice 'PENDING: the 25 Sept wording of the money figures has no home since the strip stopped carrying it';
+  -- The 25 September wording now lives in the record's Billing section, in
+  -- lib/money-words.ts, where the owner put it on 29 November 2026:
+  -- "not yet earned", "earned and not yet invoiced", "invoiced and not yet
+  -- paid". scripts/check-money-words.mjs holds the screens to those words.
+  -- What stays here is the half a screen cannot be asked: the figures
+  -- themselves, and that a flat fee is never told it is short of hours.
 
   select what into v_detail from public.next_steps('client', null, v_client) where what like '%V0000881%';
   if v_detail is null then

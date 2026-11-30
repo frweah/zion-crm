@@ -13145,3 +13145,67 @@ from different builds: the same URL answered 200 with the whole page through
 `curl`, and a reload with the worker unregistered drew it correctly. It is the
 third time this session that the service worker has made a working page look
 broken, and it is in the memory notes for this repository now.
+
+## B3 — Billing, and the words the money is said in
+
+30 November 2026. The fifth section push, and the one the 25 September ruling
+was waiting for.
+
+### Each figure said in the words it means
+
+The owner's audit of 25 September 2026 found the same money described three
+ways on three screens - "unbilled", "outstanding", "owed" - none of them
+saying which of the two gaps it meant. There are two, and they are different
+jobs of work:
+
+  **not yet earned** - authorized, the work has not happened. Nobody can
+  invoice it and nobody is late.
+  **earned and not yet invoiced** - the work is done and no invoice has gone
+  out. Somebody's job today.
+  **invoiced and not yet paid** - gone out, not come back.
+
+`authorization_economics` has carried the first two since 0045, as `committed`
+and `unbilled`. What was missing was one place for the words, and for three
+weeks there was none: the ruling lived in the prose of `client_next_actions`,
+the one-engine phase removed that function, and **both verify scripts raised a
+PENDING notice on every run** saying the wording had nowhere to live.
+
+It lives in `lib/money-words.ts` now, the Billing section shows all three
+figures in those words, and the record's header chip says "earned and not yet
+invoiced" instead of "unbilled". **Both PENDING notices are gone**, replaced
+by a line saying where the wording went; what stays in SQL is the half a
+screen cannot be asked - the figures themselves, and that a flat fee is never
+told it is short of hours.
+
+`check-money-words` found two screens already writing those words by hand -
+the Billing board's group note and Admin → Money's three stat labels, which
+said "authorized, not yet earned" and "earned, not yet invoiced". They take
+the constants now, so the practice has one wording for each figure across
+three screens, which is what the audit asked for.
+
+4 of 4 fault cases held, and the fault runner gained a rule of its own after
+it reported HELD four times on a check that was crashing: **it asks the check
+on clean code first**, because a check that cannot run fails every fault and
+proves nothing.
+
+### What moved
+
+Billing takes the fields the billing seat reads: the billing staff member,
+the counselor, the referring office, the caseload and the WSA tier and its
+three dates. **The funding source came read-only**, because who pays is a row
+now (0410) and the payer's type is what the funding source means. A box for
+it here would be a second answer to the same question.
+
+**Payers on this client** is the first screen B1's table has had. Read-only:
+a second payer is a decision with money behind it, Medicaid payers are
+refused until the owner switches them on (0411), and a form offering a type
+the database refuses would teach people to ignore the refusal.
+
+### The Details card is two fields
+
+Community employment and the status. CE goes to Notes & documents in the next
+push and the status is the Board's, so what is left of Profile after that is
+the stage, the paperwork, the intake, the change history, the portal and
+Delete - and B5 takes the card itself.
+
+**71 checks in prebuild.**

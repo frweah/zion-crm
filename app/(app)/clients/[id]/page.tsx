@@ -59,6 +59,9 @@ import { CAN_SEND_TEXTS } from "@/lib/threads-board-shape";
 import { MOVED_CLIENT_TABS, isClientTab, sectionWithPath, type ClientTab } from "@/lib/client-tabs";
 import { RecordSections } from "./record-sections";
 import { JobSearchPreferences } from "./job-search-preferences";
+import { BillingDetails } from "./billing-details";
+import { PayersPanel, type PayerRow } from "./payers-panel";
+import { MONEY_WORDS } from "@/lib/money-words";
 import { IdentitySheet } from "./identity-sheet";
 import { NumbersAndContacts } from "./numbers-and-contacts";
 import { RecordingsPanel, type RecordingRow } from "./recordings-panel";
@@ -194,7 +197,11 @@ export default async function ClientPage({
     supabase.from("client_paperwork").select("auth_id, template_id, state, month").eq("client_id", id),
     supabase.from("client_billing_office").select("billing_office").eq("client_id", id).maybeSingle(),
     supabase.from("client_sms_consent").select("can_text, state").eq("client_id", id).maybeSingle(),
-    supabase.from("authorization_economics").select("auth_id, unbilled").eq("client_id", id),
+    // The two gaps the 25 September audit named: what is authorized and not
+    // yet earned, and what is earned and not yet invoiced. The view has
+    // carried both since 0045; what was missing was the words, which are in
+    // lib/money-words.ts now.
+    supabase.from("authorization_economics").select("auth_id, unbilled, committed").eq("client_id", id),
     // Whether each authorization has its own PDF on the record, so the
     // billing panel can say what will actually go with the claim.
     supabase.from("attachments").select("auth_id").eq("client_id", id).not("auth_id", "is", null),
@@ -214,6 +221,10 @@ export default async function ClientPage({
 
   const nextActions = (nextRows ?? []) as NextStep[];
   const unbilledTotal = (economics ?? []).reduce((sum, e) => sum + Number(e.unbilled ?? 0), 0);
+  const committedTotal = (economics ?? []).reduce(
+    (sum, e) => sum + Number((e as { committed?: number | null }).committed ?? 0),
+    0,
+  );
 
   // "100 hrs @ $45.00", or "$2,250.00 flat" - the way the authorization reads.
   const priceOf = (a: { rate: number | null; rate_type: string; total_hours: number | null }) =>
@@ -1096,7 +1107,15 @@ export default async function ClientPage({
      * which meant every client record paid for counting the hours behind
      * every open authorization in the practice (stress test finding 3).
      */
-    const [{ data: worklist }, { data: authRows }, { data: invoicing }, rates] = await Promise.all([
+    const [
+      { data: worklist },
+      { data: authRows },
+      { data: invoicing },
+      rates,
+      { data: payerRows },
+      { data: billingCounselors },
+      { data: billingOffices },
+    ] = await Promise.all([
       supabase.rpc("billing_worklist", { p_client: id }),
       supabase
         .from("client_authorizations")
@@ -1120,7 +1139,19 @@ export default async function ClientPage({
         .select("auth_id, authorized, invoiced, paid, invoices, invoices_open")
         .eq("client_id", id),
       readRateSchedule(supabase),
+      // Who pays, in rank order (0410). Read here rather than with the
+      // client, because this is the one section that shows it.
+      supabase
+        .from("payers")
+        .select("id, rank, payer_type, name, bills_through, reference, effective_from, effective_to, counselor_id")
+        .eq("client_id", id)
+        .is("effective_to", null)
+        .order("rank"),
+      supabase.from("counselors").select("id, name, office").order("name"),
+      supabase.from("offices").select("name").order("name"),
     ]);
+
+    const payers = ((payerRows ?? []) as PayerRow[]).map((p) => ({ ...p }));
 
     const waiting = new Map(
       ((worklist ?? []) as WorklistRow[]).map((w) => [w.id, w]),
@@ -1147,12 +1178,62 @@ export default async function ClientPage({
       };
     });
 
+    const outstandingTotal = authorizations.reduce(
+      (sum, a) => sum + Number((a as { outstanding?: number | null }).outstanding ?? 0),
+      0,
+    );
+
     return shell(
       <>
 
         {!canBill && (
           <p className="lock">Read-only for your role. Admin and Billing act here.</p>
         )}
+
+        {/* Each figure said in the words it means (owner, 25 September 2026).
+            The two gaps come from authorization_economics, which has carried
+            them since 0045 under the same two names. */}
+        <div className="tiles">
+          <div className="tile">
+            <span className="tile-label">{MONEY_WORDS.committed}</span>
+            <span className="tile-value">{money(committedTotal)}</span>
+            <span className="tile-note">authorized, the work has not happened</span>
+          </div>
+          <div className={`tile${unbilledTotal > 0 ? " tile-bad" : ""}`}>
+            <span className="tile-label">{MONEY_WORDS.unbilled}</span>
+            <span className="tile-value">{money(unbilledTotal)}</span>
+            <span className="tile-note">
+              {unbilledTotal > 0 ? "somebody's job today" : "nothing waiting on an invoice"}
+            </span>
+          </div>
+          <div className="tile">
+            <span className="tile-label">{MONEY_WORDS.outstanding}</span>
+            <span className="tile-value">{money(outstandingTotal)}</span>
+            <span className="tile-note">gone out, not yet come back</span>
+          </div>
+        </div>
+
+        <PayersPanel rows={payers} />
+
+        <BillingDetails
+          clientId={id}
+          billingStaffId={detail.billing_staff_id ?? null}
+          counselorId={detail.counselor_id ?? null}
+          referringOffice={detail.referring_office ?? ""}
+          caseload={detail.caseload ?? ""}
+          wsaTier={detail.wsa_tier ?? null}
+          wsaCompleted={detail.wsa_completed ?? null}
+          wsaSubmitted={detail.wsa_submitted ?? null}
+          wsaPaid={detail.wsa_paid ?? null}
+          /* The payer's type is what the funding source means, so it is the
+             payer's type that is shown. The column is what the practice
+             typed before who-pays was a row (0410). */
+          fundingSource={payers[0]?.payer_type ?? detail.funding_source ?? ""}
+          staff={staff.map((st) => ({ id: st.id, name: st.name }))}
+          counselors={(billingCounselors ?? []).map((c) => ({ id: c.id, name: c.name, office: c.office }))}
+          offices={(billingOffices ?? []).map((o) => o.name)}
+          canEdit={canEditDetails}
+        />
 
         {canBill ? (
           <details className="card" style={{ marginBottom: 14 }}>
@@ -1360,14 +1441,10 @@ export default async function ClientPage({
   // record that somebody read the client's accommodations.
   const openIntake = canEdit && sp.intake === "1";
   const [
-    counselorsResult,
-    officesResult,
     historyResult,
     paperworkResult,
     intakeResult,
   ] = await Promise.all([
-    supabase.from("counselors").select("id, name, email, phone, fax, office").order("name"),
-    supabase.from("offices").select("name").order("name"),
     supabase.from("client_stage_history").select("stage, at").eq("client_id", id).order("at", { ascending: false }).limit(8),
     supabase.from("client_paperwork").select("state").eq("client_id", id),
     openIntake
@@ -1391,14 +1468,7 @@ export default async function ClientPage({
 
       <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2fr) minmax(260px, 1fr)" }}>
         <div className="grid">
-          <DetailsForm
-            client={detail}
-            counselors={counselorsResult.data ?? []}
-            staff={staff}
-            offices={(officesResult.data ?? []).map((o) => o.name)}
-            canEdit={canEditDetails}
-            isAdmin={isAdmin}
-          />
+          <DetailsForm client={detail} canEdit={canEditDetails} isAdmin={isAdmin} />
           {/* ── what has changed on this record (0192) ──
               The database has logged every field change on a client since the
               owner's unlock, the same way it has logged a counselor's since

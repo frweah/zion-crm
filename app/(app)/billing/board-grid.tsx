@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { money, PRACTICE_TZ } from "@/lib/constants";
 import { authorizationNumberLabel } from "@/lib/billing";
 import { BOARD_GROUPS, COLLAPSED_GROUPS, type BoardClient, type BoardGroup } from "@/lib/billing-board-shape";
+import { MONEY_WORDS } from "@/lib/money-words";
 import { setSubmittedOn, setPaidOn, setBoardStatus, type CellState } from "./board-actions";
 import { BoardHead, BoardToolbar, ColumnsPanel, nextSort, useColumns, type BoardColumn, type Sort } from "../board-chrome";
 import { BulkClear } from "./worklist-table";
@@ -40,7 +41,7 @@ const GROUP_CLASS: Record<BoardGroup, string> = {
 const GROUP_MEANS: Record<BoardGroup, string> = {
   "Needs invoice": "the service was delivered and no invoice has gone out",
   "Too late to bill": "past the grace, so it can only be closed",
-  "Waiting on payment": "invoiced and not yet paid",
+  "Waiting on payment": MONEY_WORDS.outstanding,
   "Waiting for service": "authorized, the work has not happened yet",
   Paid: "settled",
   Closed: "ended without being billed",
