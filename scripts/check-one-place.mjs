@@ -41,6 +41,8 @@ const rel = (url) => url.href.slice(root.href.length);
 
 const ACTIONS = "app/(app)/clients/[id]/actions.ts";
 const RAIL = "app/(app)/clients/[id]/rail.tsx";
+const PAGE = "app/(app)/clients/[id]/page.tsx";
+const COMMS = "app/(app)/clients/[id]/communication.tsx";
 const actions = read(ACTIONS);
 
 /** Comments are never judged as code: the house style explains itself at length. */
@@ -190,6 +192,52 @@ if (twice.length) {
   }
 } else if (claims.size > 0) {
   ok(`${claims.size} fields, each edited in exactly one place`);
+}
+
+/*
+ * ── 7. a setting with a record behind it is edited behind the gear ──
+ *
+ * Texting consent is not a message. It is a setting with a legal record under
+ * it - the number, the date, the staff member and how it was given - and the
+ * owner's correction of 28 November 2026 put it in Preferences, with
+ * Communication showing the state read-only and the way to change it.
+ *
+ * It is not a column of `clients`, so the rules above cannot see it: the
+ * panel that edits it is the thing to count. One of it, behind the gear.
+ */
+{
+  const panels = [];
+  for (const file of await sources(new URL("app/", root))) {
+    const src = code(readFileSync(file, "utf8"));
+    if (/<TextingPanel\b/.test(src)) panels.push(rel(file));
+  }
+  const inPage = code(read(PAGE)).split('sp.edit === "preferences"')[1] ?? "";
+  const drawnOnce = panels.length === 1 && panels[0] === PAGE;
+  const behindTheGear = /<TextingPanel\b/.test(inPage.split("sp.report ===")[0] ?? "");
+
+  if (!drawnOnce) {
+    fail(`texting consent is edited in ${panels.length} places: ${panels.join(", ") || "none"}`);
+  } else if (!behindTheGear) {
+    fail("texting consent is edited somewhere other than the Preferences sheet");
+  } else {
+    ok("texting consent is edited once, behind the gear");
+  }
+
+  const rail2 = code(read(RAIL));
+  if (!/edit=preferences/.test(rail2)) {
+    fail("the rail has no gear, so Preferences cannot be opened from the record");
+  } else {
+    ok("— and the gear on the rail is the way to it");
+  }
+
+  const comms = code(read(COMMS));
+  if (/<TextingPanel\b|recordConsent|setTextingNumber/.test(comms)) {
+    fail("Communication edits the consent it is only meant to show");
+  } else if (!/change in Preferences/.test(comms)) {
+    fail("Communication shows the consent and does not say where it is changed");
+  } else {
+    ok("— and Communication shows it read-only, saying where it is changed");
+  }
 }
 
 // ── 6. and the sheet is reachable ────────────────────────────

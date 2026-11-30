@@ -3819,6 +3819,22 @@ table.board tr.sub:hover .pin-client { background: var(--accent-soft-hover); }
   font-size: var(--text-md);
   color: var(--muted);
 }
+.rail-gear {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--muted);
+}
+.rail-gear:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
 .rail-chips {
   display: flex;
   flex-wrap: wrap;

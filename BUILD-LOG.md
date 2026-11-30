@@ -12993,3 +12993,70 @@ log began and are covered by it.
 The five other audit-shaped tables were checked and hold no client field
 values: `access_log`, `client_stage_history`, `job_status_history`,
 `staff_record_changes`, `contact_log`, `mail_log`.
+
+## B3 — Communication, and the gear
+
+29 November 2026, per `docs/design/client-record/02-communication.png`. The
+second section push.
+
+### One timeline, every channel
+
+A text, a call, a voicemail and an email are the same conversation with the
+same person, and they were in four places: the texts in a thread on this
+section, the calls inside notes, the mail on Overview, the voicemails among
+the documents. Somebody asking "when did we last get hold of them, and what
+was said" read four screens and held the order in their head.
+
+They are one table now, newest first, with a channel filter. It reads
+`client_activity` narrowed to the kinds that are a conversation with the
+client. Staff notes are **not** among them: a note is what we wrote about a
+client rather than what we said to them, and it lives in Notes & documents.
+
+**Nothing on the section decides whether a reply is owed.** That question has
+one answer and it is `client_threads_board`'s - the rule CLAUDE.md records
+after three screens gave three different numbers for it. The tile reads the
+board's row for this client; the timeline says what happened and lets the
+reader judge.
+
+The bubbles went with it. The box to answer from stayed, and everything about
+sending stayed with the box: the consent gate, the templates, the 8am-9pm
+window and the texts waiting for it. What the thread drew and the timeline now
+draws is the same words, which is why there is one of them.
+
+### Consent is a setting, not a message
+
+The owner's correction of 28 November: texting consent is a setting with a
+legal record behind it - the number, the date, the staff member, how it was
+given - and it is edited in Preferences. So **the gear is on the rail**, the
+consent panel is behind it, and it is off Profile. Communication shows the
+state read-only on a tile that says where it changes.
+
+The panel gave up its list of the last eight texts at the same time. Those
+texts are on the timeline, and keeping both would have been the same words on
+two screens - so the things the list carried that the timeline did not came
+across with it: whether the provider delivered it, the picture that came with
+it, and the button that sends a refused one again. `check-text-rows` then
+caught what the move had missed - the timeline was naming the sender its own
+way - and it uses `senderOf` now, which is the rule the Inbox uses.
+
+### Two faults the work found
+
+**Communication never drew the sheets.** Each section renders one `{overlay}`
+and that is how a sheet opens over it; Communication had never had one, so
+"Send report" from that section had opened nothing since the dialog was
+written, and the gear would have been the second thing there to do nothing.
+`check-record-sections` counts overlays against sections now.
+
+**A regex with a backspace in it.** Three of the new check's rules were
+written through a Python patch script, and `\b` in a non-raw Python string is
+a backspace character, not a word boundary - so `/<TextingPanel\b/` became a
+pattern that could never match and the rule reported "edited in 0 places".
+It is in the memory notes for this repository and it still happened.
+
+### What the checks ask now
+
+`check-one-place` gained the consent rules: the panel that edits it exists
+once, in the Preferences sheet; the gear on the rail is the way there; and
+Communication shows the state without a control and says where it changes.
+4 of 4 fault cases held, and 9 of 9 on the field rules.
+`check-record-sections` gained the overlay rule. **70 checks in prebuild.**

@@ -3,9 +3,7 @@
 import { useActionState, useState } from "react";
 import { setSmsConsent } from "./actions";
 import { retryText, assignTextThread } from "./text-actions";
-import { senderOf, statusOf } from "@/lib/text-rows";
 import { fmtStamp } from "@/lib/constants";
-import { DataTable } from "../../data-table";
 
 export type ConsentRow = {
   state: string | null;
@@ -16,21 +14,6 @@ export type ConsentRow = {
   can_text: boolean | null;
 };
 
-export type TextRow = {
-  id: string;
-  direction: string;
-  body: string;
-  kind: string;
-  status: string;
-  error: string;
-  sent_at: string | null;
-  created_at: string;
-  /** The picture, where there is one. Referenced, never copied (0280). */
-  media_url: string | null;
-  /** Set once the provider has taken it, which is what stops a retry. */
-  provider_message_id: string | null;
-  created_by: string | null;
-};
 
 const initial = { error: null as string | null, ok: null as string | null };
 
@@ -41,7 +24,7 @@ const initial = { error: null as string | null, ok: null as string | null };
  * the message, so the worst this button can do is tell somebody it will not
  * do it (0280).
  */
-function RetryText({ id, clientId }: { id: string; clientId: string }) {
+export function RetryText({ id, clientId }: { id: string; clientId: string }) {
   const [state, action, pending] = useActionState(retryText, initial);
   return (
     <form action={action} style={{ display: "inline" }}>
@@ -66,8 +49,6 @@ export function TextingPanel({
   clientId,
   clientName,
   consent,
-  texts,
-  senders,
   canEdit,
   thread,
   staff,
@@ -75,9 +56,6 @@ export function TextingPanel({
   clientId: string;
   clientName: string;
   consent: ConsentRow | null;
-  texts: TextRow[];
-  /** Who each sender is, by id, so a row can say who sent it (1a). */
-  senders: Record<string, string>;
   canEdit: boolean;
   /** The texting thread, once there is one to assign (1e). */
   thread: { id: string; assigned_staff_id: string | null } | null;
@@ -203,69 +181,6 @@ export function TextingPanel({
         </p>
       )}
 
-      {texts.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <DataTable
-            label="texts"
-            columns={[
-              { key: "when", label: "When", width: 130 },
-              { key: "body", label: "Message" },
-            ]}
-            rows={texts.map((t) => ({
-              key: t.id,
-              sort: { when: t.sent_at ?? t.created_at, body: t.body },
-              cells: {
-                when: (
-                  <span style={{ whiteSpace: "nowrap" }}>
-                    {/* Direction and who, on every row (1a). "In" and "Out"
-                        rather than the old "from them" / "to them", because
-                        the same two words have to read the same on the
-                        client's record and in the Inbox. */}
-                    <span className={"chip " + (t.direction === "Incoming" ? "ok" : "")}>
-                      {t.direction === "Incoming" ? "In" : "Out"}
-                    </span>
-                    <div className="lock">{senderOf(t, clientName, senders)}</div>
-                    <div className="lock">{fmtStamp(t.sent_at ?? t.created_at)}</div>
-                  </span>
-                ),
-                body: (
-                  <>
-                    {t.body}
-                    {/* The picture, where there is one (1b). The provider's
-                        URL, so it keeps their retention and there is not a
-                        second copy of a client's photograph here. */}
-                    {t.media_url && (
-                      <div style={{ marginTop: 4 }}>
-                        <a href={t.media_url} target="_blank" rel="noopener noreferrer">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={t.media_url}
-                            alt="Picture sent with this text"
-                            style={{ maxWidth: 180, maxHeight: 180, borderRadius: "var(--radius)" }}
-                          />
-                        </a>
-                      </div>
-                    )}
-                    {(statusOf(t) === "Failed" || statusOf(t) === "Not delivered") && (
-                      <div style={{ fontSize: "var(--text-sm)", color: "var(--bad)" }}>
-                        {statusOf(t) === "Failed" ? "refused" : "not delivered"} —{" "}
-                        {t.error || "no status received from GHL"}
-                        {canEdit && !t.provider_message_id && <RetryText id={t.id} clientId={clientId} />}
-                      </div>
-                    )}
-                    {statusOf(t) === "Queued" && <div className="lock">sending…</div>}
-                    {/* The provider says the phone has it, which is a
-                        stronger thing than the provider accepting it (0286). */}
-                    {statusOf(t) === "Delivered" && <div className="lock">delivered</div>}
-                    {t.kind === "Reminder" && <div className="lock">appointment reminder</div>}
-                  </>
-                ),
-              },
-            }))}
-            empty="No texts have been sent or received."
-          />
-        </div>
-      )}
     </div>
   );
 }

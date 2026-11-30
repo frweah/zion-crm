@@ -74,10 +74,11 @@ export function ClientRail({
   // Where the facts on this rail are edited (B3). It carries the section
   // somebody was on, because correcting a phone number on the way to writing
   // a note should put them back at the note.
-  const sheet =
-    section && section !== "reports"
-      ? `/clients/${clientId}?tab=${section}&edit=identity`
-      : `/clients/${clientId}?edit=identity`;
+  const at = section && section !== "reports" ? `/clients/${clientId}?tab=${section}&` : `/clients/${clientId}?`;
+  const sheet = `${at}edit=identity`;
+  // The gear holds the preferences, as the brief draws it: texting consent is
+  // a setting with a legal record behind it, not a message.
+  const preferences = `${at}edit=preferences`;
 
   const initials =
     name
@@ -107,13 +108,16 @@ export function ClientRail({
         <span className="rail-mark" aria-hidden="true">
           {initials}
         </span>
-        <div>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <h2 className="rail-name">{name}</h2>
           <p className="rail-seat">
             {assignedName ? `Job search ${assignedName}` : "Job search nobody"}
             {billingOffice ? ` · ${billingOffice}` : ""}
           </p>
         </div>
+        <Link className="rail-gear" href={preferences} aria-label={`Preferences for ${name}`}>
+          <span aria-hidden="true">⚙</span>
+        </Link>
       </div>
 
       {/* Stage and status are the Board's to change (B2 mapping, approved 28
@@ -126,11 +130,11 @@ export function ClientRail({
           {stage}
         </Link>
         {canText ? (
-          <Link href={`/clients/${clientId}?tab=profile#texting`} className="chip ok">
+          <Link href={`${preferences}#texting`} className="chip ok">
             Texts: yes
           </Link>
         ) : (
-          <Link href={`/clients/${clientId}?tab=profile#texting`} className="chip bad">
+          <Link href={`${preferences}#texting`} className="chip bad">
             {consentState === "Withdrawn" ? "Replied STOP" : "Texts: not yet"}
           </Link>
         )}

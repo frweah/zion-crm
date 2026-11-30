@@ -42,8 +42,9 @@ import type { NextStep } from "@/lib/next-steps";
 import { ChatMentions, type Mention } from "./chat-mentions";
 import { COACHING_CODES, CAN_LOG_HOURS, isCoachingService } from "@/lib/constants";
 import type { BillOption, VisitAuth } from "./record-actions";
-import { TextingPanel, type ConsentRow, type TextRow } from "./texting-panel";
-import { TextThread } from "./messages-tab";
+import { TextingPanel, type ConsentRow } from "./texting-panel";
+import { TextReply } from "./messages-tab";
+import { CommunicationTiles, ChannelTimeline, type TimelineRow, type TextFacts } from "./communication";
 import { RecordActions } from "./record-actions";
 import { RecordHeader } from "../../record-header";
 import { DataTable } from "../../data-table";
@@ -81,6 +82,7 @@ type Params = {
   report?: string;
   intake?: string;
   edit?: string;
+  channel?: string;
 };
 
 /**
@@ -500,6 +502,64 @@ export default async function ClientPage({
     );
   }
 
+  /**
+   * ── Preferences, as a sheet behind the gear ─────────────────
+   *
+   * Texting consent is a setting with a legal record behind it - the number,
+   * the date, the staff member and how it was given - and not a message
+   * (owner, 28 November 2026). So it is edited here, once, and Communication
+   * shows the state read-only with the way to change it.
+   */
+  if (sp.edit === "preferences") {
+    const [{ data: consent }, { data: thread }] = await Promise.all([
+      supabase
+        .from("client_sms_consent")
+        .select("state, consented_phone, client_phone, method, since, can_text")
+        .eq("client_id", id)
+        .maybeSingle(),
+      supabase
+        .from("conversations")
+        .select("id, assigned_staff_id")
+        .eq("client_id", id)
+        .eq("kind", "sms")
+        .maybeSingle(),
+    ]);
+
+    overlay = (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          background: "var(--scrim)",
+          zIndex: 40,
+          overflowY: "auto",
+          padding: "5vh 16px",
+        }}
+      >
+        <div role="dialog" aria-label={`Preferences for ${detail.name}`} style={{ maxWidth: 880, margin: "0 auto" }}>
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="row2" style={{ justifyContent: "space-between" }}>
+              <h3 style={{ margin: 0 }}>Preferences · {detail.name}</h3>
+              <Link className="btn ghost" href={`/clients/${id}?tab=${tab}`} style={{ textDecoration: "none" }}>
+                Close
+              </Link>
+            </div>
+          </div>
+          <div id="texting">
+            <TextingPanel
+              clientId={id}
+              clientName={detail.name}
+              consent={(consent ?? null) as ConsentRow | null}
+              canEdit={canEdit}
+              thread={thread ?? null}
+              staff={staff.map((st) => ({ id: st.id, name: st.name }))}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // ── Send report, as a dialog over whichever tab is open ────
   if (sp.report === "Weekly" || sp.report === "Monthly") {
     const kind: ReportPeriod = sp.report;
@@ -660,6 +720,41 @@ export default async function ClientPage({
           .limit(300)
       : { data: [] };
 
+    /**
+     * Everything said to this person, on every channel, and whether a reply
+     * is owed.
+     *
+     * The timeline is `client_activity` narrowed to the kinds that are a
+     * conversation with the client - a text, a call, a voicemail, an email.
+     * A note is not one of those and lives in Notes & documents.
+     *
+     * Whether they are owed a reply is **not** worked out here. It is
+     * `client_threads_board`'s answer, which is the rule CLAUDE.md records
+     * after three screens gave three different numbers for it. The board
+     * answers for the practice and this reads its row for one client, rather
+     * than asking a fourth question of the same data.
+     */
+    const [{ data: timeline }, { data: boardRows }, { data: textFacts }] = await Promise.all([
+      supabase
+        .from("client_activity")
+        .select("at, kind, title, detail, who, ref_id")
+        .eq("client_id", id)
+        .in("kind", ["Text", "Call", "Mail", "Recording"])
+        .order("at", { ascending: false })
+        .limit(200),
+      supabase.rpc("client_threads_board", {}),
+      // What became of each text: delivered, refused, a picture, a reminder.
+      // The row in the timeline says what was said; this says what happened
+      // to it, and it used to be drawn in the consent panel.
+      supabase
+        .from("sms_messages")
+        .select("id, direction, status, error, sent_at, created_at, media_url, provider_message_id, kind, created_by")
+        .eq("client_id", id)
+        .order("created_at", { ascending: false })
+        .limit(300),
+    ]);
+    const board = ((boardRows ?? []) as Record<string, unknown>[]).find((r) => r.client_id === id) ?? null;
+
     // Where a staff thread named this person (0274). A link, never the words:
     // the thread belongs to the people in it until one of them files it.
     const { data: mentions } = await supabase
@@ -670,9 +765,34 @@ export default async function ClientPage({
       .limit(20);
 
     const next = String(window ?? new Date().toISOString());
+    const sheetAt = `/clients/${id}?tab=messages&`;
     return shell(
       <>
-        <TextThread
+        <CommunicationTiles
+          clientId={id}
+          preferencesHref={`${sheetAt}edit=preferences`}
+          identityHref={`${sheetAt}edit=identity`}
+          needsReply={String(board?.grp ?? "") === "Needs a reply"}
+          waitingHours={board?.waiting_hours == null ? null : Number(board.waiting_hours)}
+          nextUpdate={(board?.next_update as string | null) ?? null}
+          drafts={Number(board?.drafts ?? 0)}
+          canText={Boolean(consent?.can_text)}
+          consentNumber={consent?.consented_phone ?? consent?.client_phone ?? ""}
+          consentState={consent?.state ?? null}
+          told={(railContacts ?? []).filter((c) => c.receives_updates).length}
+        />
+
+        <ChannelTimeline
+          rows={(timeline ?? []) as TimelineRow[]}
+          texts={(textFacts ?? []) as TextFacts[]}
+          senders={Object.fromEntries(staffName)}
+          channel={sp.channel ?? "all"}
+          clientId={id}
+          clientName={detail.name}
+          canRetry={canEdit}
+        />
+
+        <TextReply
           clientId={id}
           clientName={detail.name}
           conversationId={threads[0]?.id ?? null}
@@ -732,6 +852,7 @@ export default async function ClientPage({
             })}
           />
         )}
+        {overlay}
       </>
     );
   }
@@ -1291,42 +1412,15 @@ export default async function ClientPage({
     officesResult,
     historyResult,
     paperworkResult,
-    consentResult,
-    textsResult,
     intakeResult,
-    textThreadResult,
   ] = await Promise.all([
     supabase.from("counselors").select("id, name, email, phone, fax, office").order("name"),
     supabase.from("offices").select("name").order("name"),
     supabase.from("client_stage_history").select("stage, at").eq("client_id", id).order("at", { ascending: false }).limit(8),
     supabase.from("client_paperwork").select("state").eq("client_id", id),
-    supabase
-      .from("client_sms_consent")
-      .select("state, consented_phone, client_phone, method, since, can_text")
-      .eq("client_id", id)
-      .maybeSingle(),
-    supabase
-      .from("sms_messages")
-      .select(
-        "id, direction, body, kind, status, error, sent_at, created_at, media_url, provider_message_id, created_by",
-      )
-      .eq("client_id", id)
-      .order("created_at", { ascending: false })
-      .limit(8),
     openIntake
       ? supabase.rpc("read_client_intake", { p_client_id: id, p_purpose: "opened the intake record" })
       : Promise.resolve({ data: null }),
-    // Who is looking after the texting (1e). The thread defaults to whoever
-    // the client is assigned to (0280) and can be pointed at somebody else per
-    // thread, so the thread is where it has to be visible - the Inbox shows it
-    // and filters on it, and somebody reading the record should not have to go
-    // there to find out who is answering.
-    supabase
-      .from("conversations")
-      .select("id, assigned_staff_id")
-      .eq("client_id", id)
-      .eq("kind", "sms")
-      .maybeSingle(),
   ]);
 
   const paperwork = paperworkResult.data ?? [];
@@ -1435,16 +1529,6 @@ export default async function ClientPage({
             </p>
           </div>
 
-          <TextingPanel
-            senders={Object.fromEntries(staffName)}
-            clientId={id}
-            clientName={detail.name}
-            consent={(consentResult.data ?? null) as ConsentRow | null}
-            texts={(textsResult.data ?? []) as TextRow[]}
-            canEdit={canEdit}
-            thread={textThreadResult.data ?? null}
-            staff={staff.map((s) => ({ id: s.id, name: s.name }))}
-          />
         </div>
       </div>
       {overlay}

@@ -21,11 +21,20 @@ export type ThreadMessage = {
 export type Scheduled = { id: string; body: string; send_after: string | null };
 
 /**
- * The client's texts (Messaging brief, A), on a phone first: one thread, the
- * replies and what the system did, and a box to answer from. Whether a text
- * may go at all is the database's call - this only says why not.
+ * The box a text is answered from (Messaging brief, A; client record brief,
+ * B3). Whether a text may go at all is the database's call - this only says
+ * why not.
+ *
+ * It drew the thread as well until B3, in bubbles above this box. The
+ * timeline above it now carries every channel, texts among them, so the
+ * bubbles would have been the same words twice on the same screen. What
+ * cannot move off this component moved nowhere: the consent gate, the
+ * templates, the 8am-9pm window and the texts waiting for it are all about
+ * sending rather than about what was said.
+ *
+ * It is still handed the thread, because reading it is what marks it read.
  */
-export function TextThread({
+export function TextReply({
   clientId,
   clientName,
   conversationId,
@@ -83,45 +92,9 @@ export function TextThread({
 
   return (
     <div className="texting">
-      <div className="row2" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <p className="sub" style={{ margin: 0 }}>
-          {phone ? `Texting ${phone}` : "No number on this record"} ·{" "}
-          {canText ? (
-            <span className="chip ok">Agreed to be texted</span>
-          ) : (
-            <span className="chip bad">{consentState === "Withdrawn" ? "Replied STOP" : "No consent on file"}</span>
-          )}
-        </p>
-        <Link className="lock" href={`/clients/${clientId}?tab=profile#texting`}>
-          Consent
-        </Link>
-      </div>
-
-      <ol className="thread-list texts" aria-label={`Texts with ${clientName}`}>
-        {messages.length === 0 && <li className="empty">Nothing texted yet.</li>}
-        {messages.map((m) => (
-          <li
-            key={m.id}
-            className={
-              "bubble " +
-              (m.sender_kind === "client" ? "" : m.sender_kind === "system" ? "system" : "mine") +
-              (m.status === "failed" ? " failed" : "")
-            }
-          >
-            <div className="lock">
-              {m.sender_kind === "client"
-                ? first || "Them"
-                : m.sender_kind === "system"
-                  ? m.sender_label || "System"
-                  : m.sender_label || "You"}{" "}
-              · {new Date(m.created_at).toLocaleString("en-US", { timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-              {m.status === "failed" && " · not delivered"}
-              {m.status === "queued" && " · sending"}
-            </div>
-            <div className="bubble-text">{m.body}</div>
-          </li>
-        ))}
-      </ol>
+      <p className="sub" style={{ margin: 0 }}>
+        {phone ? `Texting ${phone}` : "No number on this record"}
+      </p>
 
       {scheduled.length > 0 && (
         <div className="alert" style={{ marginTop: 10 }}>
@@ -161,7 +134,7 @@ export function TextThread({
       ) : !canText ? (
         <p className="lock" style={{ marginTop: 10 }}>
           Nothing can be sent until {first || "this client"} has agreed to be texted at the number on their record.
-          Record it under <Link href={`/clients/${clientId}?tab=profile#texting`}>Consent</Link>.
+          Record it in <Link href={`/clients/${clientId}?tab=messages&edit=preferences#texting`}>Preferences</Link>.
         </p>
       ) : (
         <>

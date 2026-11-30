@@ -133,6 +133,30 @@ for (const s of sections.filter((x) => x.path)) {
   }
 }
 
+/*
+ * ── 2b. every section can open a sheet ──────────────────────
+ *
+ * The sheets - who they are, preferences, send report - are drawn over
+ * whichever section is open, as one `{overlay}` each section renders. A
+ * section that forgets it does not fail: the link works, the address changes,
+ * and nothing happens. Communication had forgotten it since the report dialog
+ * was written, so "Send report" from that section opened nothing, and the
+ * gear would have been the second thing to do nothing there.
+ */
+{
+  const shells = [...page.matchAll(/return shell\(/g)].length;
+  const overlays = [...page.matchAll(/\{overlay\}/g)].length;
+  if (shells === 0) {
+    fail("no sections were found in the record's page, so this check read it wrongly");
+  } else if (overlays !== shells) {
+    fail(
+      `${shells} sections and ${overlays} of them draw {overlay} — a sheet opened on the others does nothing`,
+    );
+  } else {
+    ok(`all ${shells} sections draw the sheets that open over them`);
+  }
+}
+
 // ── 3. the strip is drawn once ───────────────────────────────
 //
 // The record is a ?tab= for five of its sections and a page of its own for
