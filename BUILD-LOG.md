@@ -13209,3 +13209,23 @@ the stage, the paperwork, the intake, the change history, the portal and
 Delete - and B5 takes the card itself.
 
 **71 checks in prebuild.**
+
+## B3 — Notes & documents
+
+30 November 2026. The sixth and last section push before Profile goes.
+
+Community employment, the intake record and this record's change history move
+off Profile. All three were there for the same reason: **Profile was where
+everything went that had nowhere else**. CE came in with the import and had no
+screen at all until the owner's unlock of 14 October, when it joined a card
+about who somebody is; the intake and the change log sat beside it.
+
+The intake is still opened on request rather than drawn with the section,
+which is the point of reading it through the function that writes the access
+log - somebody opening Notes & documents to find a letter should not record
+that they read the client's accommodations. Its address moved with it, from
+`?tab=profile&intake=1` to `?tab=documents&intake=1`.
+
+The Details card is one field now - the status, which is the Board's. What is
+left of Profile is the stage control, the stage history, the paperwork strip,
+the portal and Delete, and **B5 takes the card and the section together**.

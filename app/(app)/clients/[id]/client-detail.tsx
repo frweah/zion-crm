@@ -167,7 +167,7 @@ export function StageControl({
  * schedule to Job search; community employment to Notes & documents - and
  * `check-one-place` fails if two forms ever claim the same one.
  */
-const DETAILS_FIELDS = ["ce", "status"].join(" ");
+const DETAILS_FIELDS = ["status"].join(" ");
 
 export function DetailsForm({
   client,
@@ -188,7 +188,8 @@ export function DetailsForm({
       <p className="lock" style={{ margin: "0 0 10px" }}>
         Edited elsewhere: <Link href={`/clients/${client.id}?edit=identity`}>who they are</Link> ·{" "}
         <Link href={`/clients/${client.id}?tab=jobs`}>job search</Link> ·{" "}
-        <Link href={`/clients/${client.id}?tab=billing`}>billing</Link>
+        <Link href={`/clients/${client.id}?tab=billing`}>billing</Link> ·{" "}
+        <Link href={`/clients/${client.id}?tab=documents`}>notes &amp; documents</Link>
       </p>
       <Message state={state} />
       <form action={action}>
@@ -199,17 +200,6 @@ export function DetailsForm({
         <input type="hidden" name="fields" value={DETAILS_FIELDS} />
 
         <div className="row2">
-          <label className="field">
-            {/* Community employment: on the record since the import and on no
-                screen until now. */}
-            <span>Community employment</span>
-            <input
-              type="checkbox"
-              name="ce"
-              defaultChecked={Boolean(client.ce)}
-              disabled={!canEdit}
-            />
-          </label>
           <label className="field">
             Status
             <select name="status" defaultValue={client.status} disabled={!isAdmin}>

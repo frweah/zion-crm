@@ -60,6 +60,7 @@ import { MOVED_CLIENT_TABS, isClientTab, sectionWithPath, type ClientTab } from 
 import { RecordSections } from "./record-sections";
 import { JobSearchPreferences } from "./job-search-preferences";
 import { BillingDetails } from "./billing-details";
+import { CommunityEmployment } from "./community-employment";
 import { PayersPanel, type PayerRow } from "./payers-panel";
 import { MONEY_WORDS } from "@/lib/money-words";
 import { IdentitySheet } from "./identity-sheet";
@@ -275,6 +276,10 @@ export default async function ClientPage({
     }))
     .filter((b) => b.templates.length > 0);
   const canEdit = CAN_EDIT_CLIENTS.includes(me.role);
+  // Opened on request rather than with the section: reading the intake is
+  // written to the access log, and somebody opening Notes & documents to find
+  // a letter should not record that they read the client's accommodations.
+  const openIntake = canEdit && sp.intake === "1";
   // Where an application got to is the one thing on this screen the staff
   // member a client is assigned to may record whatever their role, which is
   // the owner's rule and what can_record_application_status enforces (0270).
@@ -1396,6 +1401,11 @@ export default async function ClientPage({
       confirmed_at: (r.confirmed_at as string | null) ?? null,
     }));
 
+    const intakeRow = openIntake
+      ? (((await supabase.rpc("read_client_intake", { p_client_id: id, p_purpose: "opened the intake record" }))
+          .data ?? []) as unknown[])[0] ?? null
+      : null;
+
     return shell(
       <>
         {/* The notes first: a note is written most days, and a document is
@@ -1404,6 +1414,58 @@ export default async function ClientPage({
         <div id="notes">
           <NotesTab clientId={id} notes={notes} myName={me.name} templates={noteTemplates} stage={client.stage} />
         </div>
+
+        {/* What the record itself holds about this person, as against what
+            was filed on them: whether they are in community employment, the
+            intake record, and every change anybody has made (B3). */}
+        <CommunityEmployment clientId={id} ce={Boolean(detail.ce)} canEdit={canEditDetails} />
+
+        {canEdit && (
+          <div id="intake">
+            {openIntake ? (
+              <IntakeTab
+                clientId={id}
+                clientName={detail.name}
+                intake={intakeRow as IntakeRow | null}
+                visible={canSeeRestricted}
+                canEdit={canEdit}
+              />
+            ) : (
+              <div className="card" style={{ marginBottom: 14 }}>
+                <h3 style={{ marginTop: 0 }}>Intake</h3>
+                <p className="sub" style={{ marginTop: 0 }}>
+                  Accommodations, emergency contact and address. Openings are logged.</p>
+                <Link
+                  className="btn ghost"
+                  href={`/clients/${id}?tab=documents&intake=1#intake`}
+                  style={{ textDecoration: "none" }}
+                >
+                  Open the intake record
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* The database has logged every field change on a client since the
+            owner's unlock, the same way it has logged a counselor's since
+            0099. Collapsed, because it is the answer to a question somebody
+            asks occasionally. */}
+        {canEditDetails && (
+          <details className="card" style={{ marginBottom: 14 }}>
+            <summary>
+              What has changed on this record{changeLog.length ? ` (${changeLog.length})` : ""}
+            </summary>
+            <div style={{ marginTop: 8 }}>
+              <DirectoryHistory
+                changes={changeLog}
+                billingNames={new Map()}
+                showWhat={false}
+                empty="Nothing has changed since this record was added."
+              />
+            </div>
+          </details>
+        )}
 
         {/* ── the recordings, above the documents (item F) ────
             A recording waiting for somebody is a job of work, and the
@@ -1439,23 +1501,17 @@ export default async function ClientPage({
   // Intake is opened on request rather than with the tab: reading it is written
   // to the access log, and a profile opened to check a phone number should not
   // record that somebody read the client's accommodations.
-  const openIntake = canEdit && sp.intake === "1";
   const [
     historyResult,
     paperworkResult,
-    intakeResult,
   ] = await Promise.all([
     supabase.from("client_stage_history").select("stage, at").eq("client_id", id).order("at", { ascending: false }).limit(8),
     supabase.from("client_paperwork").select("state").eq("client_id", id),
-    openIntake
-      ? supabase.rpc("read_client_intake", { p_client_id: id, p_purpose: "opened the intake record" })
-      : Promise.resolve({ data: null }),
   ]);
 
   const paperwork = paperworkResult.data ?? [];
   const blocking = paperwork.filter((p) => p.state === "Missing").length;
   const complete = paperwork.filter((p) => p.state === "Complete").length;
-  const intake = openIntake ? ((((intakeResult.data ?? []) as unknown[])[0] ?? null) as IntakeRow | null) : null;
 
   return shell(
     <>
@@ -1469,50 +1525,7 @@ export default async function ClientPage({
       <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2fr) minmax(260px, 1fr)" }}>
         <div className="grid">
           <DetailsForm client={detail} canEdit={canEditDetails} isAdmin={isAdmin} />
-          {/* ── what has changed on this record (0192) ──
-              The database has logged every field change on a client since the
-              owner's unlock, the same way it has logged a counselor's since
-              0099. This is where it is read: collapsed, because it is the
-              answer to a question somebody asks occasionally, and on the
-              details tab because that is the screen the changes were made on. */}
-          {canEditDetails && (
-            <details className="card">
-              <summary>
-                What has changed on this record{changeLog.length ? ` (${changeLog.length})` : ""}
-              </summary>
-              <div style={{ marginTop: 8 }}>
-                <DirectoryHistory
-                  changes={changeLog}
-                  billingNames={new Map()}
-                  showWhat={false}
-                  empty="Nothing has changed since this record was added."
-                />
-              </div>
-            </details>
-          )}
           {isAdmin && <DeleteClient clientId={detail.id} clientName={detail.name} />}
-          {canEdit && (
-            <div id="intake">
-              {openIntake ? (
-                <IntakeTab
-                  clientId={id}
-                  clientName={detail.name}
-                  intake={intake}
-                  visible={canSeeRestricted}
-                  canEdit={canEdit}
-                />
-              ) : (
-                <div className="card">
-                  <h3>Intake</h3>
-                  <p className="sub" style={{ marginTop: 0 }}>
-                    Accommodations, emergency contact and address. Openings are logged.</p>
-                  <Link className="btn ghost" href={`/clients/${id}?tab=profile&intake=1#intake`} style={{ textDecoration: "none" }}>
-                    Open the intake record
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="grid" style={{ alignContent: "start" }}>
