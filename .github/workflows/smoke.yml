@@ -171,7 +171,20 @@ jobs:
     needs: live
     if: needs.live.outputs.ready == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Eighteen, not ten. The sweep opens every screen the navigation offers,
+    # for every role there is an account for, and the client record went from
+    # seven tabs to six sections, a Reports page of its own and an Admin
+    # section this week - with the identity rail drawn beside each one. Ten
+    # minutes was the budget before that: runs took 3.8 to 7.3 minutes and
+    # then two in a row were cancelled at 10, the second of them two thirds
+    # of the way through the roles.
+    #
+    # A cancelled job is the worst outcome this workflow has. It opens no
+    # issue, rolls nothing back and leaves the commit live with no verdict,
+    # so a budget that cannot fit the sweep is not a stricter check - it is
+    # no check at all. The 25-minute job below is the precedent for the
+    # number.
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

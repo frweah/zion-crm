@@ -13316,3 +13316,27 @@ since Overview and it caught three of my own mistakes on the way.
 **71 checks in prebuild.** Fault cases: 9 of 9 on one-place, 9 of 9 on
 sections, 6 of 6 on the rail, 4 of 4 on consent, 4 of 4 on the money words,
 4 of 4 on B5's own.
+
+## The deploy check ran out of minutes
+
+30 November 2026. Two checks in a row were cancelled on the smoke job's
+ten-minute timeout - `b3c7740` at 10m14s and `92f473e` at 10m12s. One failure
+is not a finding and the second is, which is the rule that caught it.
+
+**It is not a hang.** The timestamps in the cancelled run name the cost: two
+gaps of **247 and 218 seconds**, and both are role sweeps - the stretch where
+one role walks every screen the navigation offers and prints nothing until it
+is through. The record went from seven tabs to six sections, a Reports page of
+its own and an Admin section this week, each with the rail beside it, so each
+role's walk got longer. The runs either side of the first cancellation took
+3.8 to 7.3 minutes.
+
+The budget is eighteen minutes now. **A budget that cannot fit the sweep is
+not a stricter check - it is no check at all**: a cancelled job opens no
+issue, rolls nothing back, and leaves the commit live with no verdict, which
+is the one outcome this workflow must not produce. The 25-minute job in the
+same file is the precedent for the number.
+
+What it does not do is make anything faster, and a sweep that prints nothing
+for four minutes at a time is why this was invisible until it hit the wall.
+Timing each screen is the obvious next thing and it is the owner's call.
