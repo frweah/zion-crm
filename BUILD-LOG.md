@@ -12823,10 +12823,25 @@ The three rules `check-client-rail` gained held 3 of 3.
 
 **69 checks in prebuild.**
 
-### Left for the next push, deliberately
+### And the link the database writes (0412)
 
-The engine's rows still link to `?tab=notes` - `next_steps` writes the link
-into the row, so it is in 0405/0408/0409 rather than in the code, and it
-redirects correctly. Changing it is a migration that **needs the new code live
-first**, because `?tab=documents#notes` on the old code opens Documents with
-no notes on it. It goes in after this commit is live, not before.
+`next_steps` writes the row's link as well as its sentence, so the counselor
+follow-up pointed at `?tab=notes` - in 0405/0408/0409 rather than in the code.
+It redirected correctly, and a redirect is for bookmarks rather than for our
+own links.
+
+It went in **after 8f2a014 was live and its checks had passed**, not before:
+on the old code `?tab=documents#notes` opens Documents, which had no notes on
+it, so the one line telling somebody to ring a counselor back would have
+pointed at a filing cabinet. The declaration says so, in the line
+`check-migrations` reads.
+
+The list of what else to change was asked of the database rather than of the
+migration files, which hold every version there has ever been:
+`pg_get_functiondef` across `public` for `?tab=`. One function writes a client
+tab that moved; the rest name dashboard, jobs, profile, messages, billing, the
+billing tax tab and the texts inbox, and are left alone. The definition was
+dumped live and spliced, so nothing else about the engine changed, and
+`CREATE OR REPLACE` kept its grants.
+
+169 of 169 verify scripts pass.
