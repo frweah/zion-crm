@@ -130,7 +130,7 @@ export default async function ConsentPage({
               },
               cells: {
                 client: (
-                  <Link href={`/clients/${n.client_id}?tab=profile`} style={{ color: "var(--teal)" }}>
+                  <Link href={`/clients/${n.client_id}?tab=messages&edit=preferences#texting`} style={{ color: "var(--teal)" }}>
                     {name}
                   </Link>
                 ),

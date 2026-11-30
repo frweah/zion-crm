@@ -191,7 +191,7 @@ export function ClientRail({
         <div>
           <dt>Counselor</dt>
           <dd>
-            <Link href={`/clients/${clientId}?tab=profile`}>{counselorName || "Not set"}</Link>
+            <Link href={`/clients/${clientId}?tab=billing`}>{counselorName || "Not set"}</Link>
           </dd>
         </div>
         <div>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useActionState } from "react";
-import { PRACTICE_TZ, STAGES, stageLabel, stageNote, stageToken } from "@/lib/constants";
+import { CLIENT_STATUSES, PRACTICE_TZ, STAGES, stageLabel, stageNote, stageToken } from "@/lib/constants";
 import {
   CHANNEL,
   LONG_IN_STAGE,
@@ -33,6 +33,10 @@ import {
   type BoardState,
 } from "./board-actions";
 import { setTaskDue } from "../tasks/actions";
+import { updateClient } from "./[id]/actions";
+
+/** What the status control writes, and nothing else (B3, B5). */
+const STATUS_FIELDS = ["status"].join(" ");
 
 /**
  * Clients › Board, as a stage board (owner, 17 November 2026).
@@ -194,20 +198,31 @@ function NextStepCell({ row }: { row: ClientBoardRow }) {
  *
  * The waiting request is drawn for everybody, with the reason, because a
  * request nobody can see is a request somebody makes twice.
+ *
+ * **The status is here too, and it is Admin's** (owner, 30 November 2026).
+ * Closing or holding a case was on the client record's Details card, which
+ * went with Profile in B5; stage and status are one question asked twice -
+ * where is this client, and are they still with us - so they are answered in
+ * the same place. It writes through `updateClient`, declaring the one field
+ * it carries, which is what keeps it the only door (`check-one-place`).
  */
 function StageCell({
   row,
+  status,
   isAdmin,
   canEdit,
 }: {
   row: ClientBoardRow;
+  /** Active, On hold or Closed, which only Admin may change. */
+  status: string;
   isAdmin: boolean;
   canEdit: boolean;
 }) {
+  const [statusSaid, saveStatus] = useActionState(updateClient, { error: null, ok: null });
   const [moved, move] = useActionState(moveClient, initial);
   const [asked, ask] = useActionState(requestStageChange, initial);
   const [decided, decide] = useActionState(decideStageRequest, initial);
-  const [open, setOpen] = useState<"" | "move" | "ask" | "decline" | "approve">("");
+  const [open, setOpen] = useState<"" | "move" | "ask" | "decline" | "approve" | "status">("");
   const [stage, setStage] = useState("");
   const waiting = row.stage_request_id;
   /*
@@ -373,6 +388,36 @@ function StageCell({
         </form>
       )}
 
+      {/* Said for everybody, changed by Admin. A closed client still shows
+          on this board because a closed client who texts is still a person
+          waiting for an answer. */}
+      {status !== "Active" && <div className="lock">{status}</div>}
+
+      {isAdmin && open !== "status" && (
+        <button type="button" className="btn ghost" onClick={() => setOpen("status")}>
+          Status
+        </button>
+      )}
+
+      {isAdmin && open === "status" && (
+        <form action={saveStatus} style={CELL_FORM}>
+          <input type="hidden" name="id" value={row.client_id} />
+          <input type="hidden" name="fields" value={STATUS_FIELDS} />
+          <select name="status" defaultValue={status} aria-label={`Status for ${row.name}`}>
+            {CLIENT_STATUSES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <button className="btn" type="submit">
+            Save
+          </button>
+          <button type="button" className="btn ghost" onClick={() => setOpen("")}>
+            Leave it
+          </button>
+          {statusSaid.error && <div style={{ color: "var(--bad)" }}>{statusSaid.error}</div>}
+        </form>
+      )}
+
       {!isAdmin && canEdit && !waiting && open !== "ask" && (
         <button type="button" className="btn ghost" onClick={() => setOpen("ask")}>
           Request change
@@ -419,12 +464,15 @@ function ReportPill({ row, today }: { row: ClientBoardRow; today: string }) {
 
 export function StageBoard({
   rows,
+  statusOf,
   staff,
   today,
   canEdit,
   isAdmin,
 }: {
   rows: ClientBoardRow[];
+  /** Each client's Active / On hold / Closed, by id. */
+  statusOf: Record<string, string>;
   staff: { id: string; name: string }[];
   today: string;
   canEdit: boolean;
@@ -552,7 +600,7 @@ export function StageBoard({
           <span className={r.days_in_stage >= LONG_IN_STAGE ? "late" : undefined}>{r.days_in_stage}</span>
         );
       case "report": return <ReportPill row={r} today={today} />;
-      case "stage": return <StageCell row={r} isAdmin={isAdmin} canEdit={canEdit} />;
+      case "stage": return <StageCell row={r} status={statusOf[r.client_id] ?? "Active"} isAdmin={isAdmin} canEdit={canEdit} />;
       case "goal": return r.goal ?? "";
       case "services": return r.services.join(", ");
       case "billingOffice": return r.billing_office;

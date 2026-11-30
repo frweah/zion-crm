@@ -392,7 +392,7 @@ async function handle(request: NextRequest) {
           `${c.client_name ?? "A client"} has no phone number on their record, no reason for having none, ` +
           "and no contact who answers for them. Nothing can be texted to them and nobody can ring them.",
         p_ref: c.client_id,
-        p_href: `/clients/${c.client_id}?tab=profile`,
+        p_href: `/clients/${c.client_id}?edit=identity`,
         p_client: c.client_id,
         p_task_title: `Find a number for ${c.client_name ?? "a client"}, or say why there is none`,
         p_level: "warn",

@@ -9,10 +9,10 @@
  *   Overview · Communication · Job search · Reports · Billing ·
  *   Notes & documents
  *
- * Profile is a seventh entry on purpose and is temporary. Its fields are
- * moving into the sections above one push at a time, and it disappears with
- * the last field that leaves it - which is why this push renamed and
- * regrouped and moved no field at all.
+ * Profile was a seventh entry while its fields moved out, and it is gone
+ * (B5, 30 November 2026). What is seventh now is **Admin**, and only Admin is
+ * shown it: the note the import left on a record, and the one control that
+ * destroys the record.
  *
  * A section is usually a `?tab=` on the record page. Reports is the one that
  * is a page of its own, because it was already one - a table of months and a
@@ -39,8 +39,9 @@ export const CLIENT_TABS = [
   // Notes and Documents, one section. What somebody wrote about a client and
   // what was filed on them were two places to look for the same afternoon.
   { key: "documents", label: "Notes & documents" },
-  // Temporary, and the last entry for that reason.
-  { key: "profile", label: "Profile" },
+  // Admin's, and only Admin's: the note the import left on a record and the
+  // one control that destroys it. Everybody else is shown six sections.
+  { key: "admin", label: "Admin", adminOnly: true },
 ] as const;
 
 /** Every section in the strip, including the one that is a page of its own. */
@@ -55,6 +56,11 @@ export type ClientSection = (typeof CLIENT_TABS)[number]["key"];
  */
 export type ClientTab = Exclude<ClientSection, "reports">;
 
+/** Who is shown a section. Admin's is Admin's; the rest are everybody's. */
+export function sectionsFor(isAdmin: boolean) {
+  return CLIENT_TABS.filter((t) => !("adminOnly" in t) || isAdmin);
+}
+
 /** Where a section is: its own page, or a tab of the record. */
 export function sectionHref(clientId: string, section: { key: string; path?: string }): string {
   return section.path ? `/clients/${clientId}/${section.path}` : `/clients/${clientId}?tab=${section.key}`;
@@ -68,9 +74,18 @@ export function sectionWithPath(key: string | null | undefined) {
 }
 
 /** The tabs merged in the consolidation and in B3, and where each one went. */
-export const MOVED_CLIENT_TABS: Record<string, { tab: ClientTab; hash?: string; report?: boolean }> = {
-  overview: { tab: "profile" },
-  intake: { tab: "profile", hash: "intake" },
+export const MOVED_CLIENT_TABS: Record<
+  string,
+  { tab: ClientTab; hash?: string; report?: boolean; edit?: string }
+> = {
+  /*
+   * Profile is gone (B5). A link written to it wanted the client's details,
+   * so it lands on the record with the sheet that holds them open - which is
+   * where those fields are edited now.
+   */
+  profile: { tab: "dashboard", edit: "identity" },
+  overview: { tab: "dashboard", edit: "identity" },
+  intake: { tab: "documents", hash: "intake" },
   activity: { tab: "dashboard" },
   tasks: { tab: "dashboard" },
   calendar: { tab: "dashboard" },

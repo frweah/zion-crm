@@ -104,7 +104,7 @@ export function UpdateCard({ row, canSend }: { row: UpdateRow; canSend: boolean 
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="row2" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
         <h3 className="h3" style={{ margin: 0 }}>
-          <Link href={`/clients/${row.client_id}?tab=profile`} style={{ color: "var(--teal)" }}>
+          <Link href={`/clients/${row.client_id}?tab=messages`} style={{ color: "var(--teal)" }}>
             {row.to_name}
           </Link>
           {row.contact_id ? (

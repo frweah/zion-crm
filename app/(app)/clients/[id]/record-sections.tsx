@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { CLIENT_TABS, sectionHref, type ClientSection } from "@/lib/client-tabs";
+import { sectionsFor, sectionHref, type ClientSection } from "@/lib/client-tabs";
 
 /**
  * The record's section strip.
@@ -14,13 +14,16 @@ import { CLIENT_TABS, sectionHref, type ClientSection } from "@/lib/client-tabs"
 export function RecordSections({
   clientId,
   current,
+  isAdmin,
 }: {
   clientId: string;
   current: ClientSection;
+  /** Admin is shown a seventh section; everybody else is shown six. */
+  isAdmin: boolean;
 }) {
   return (
     <nav className="tabs">
-      {CLIENT_TABS.map((t) => (
+      {sectionsFor(isAdmin).map((t) => (
         <Link
           key={t.key}
           href={sectionHref(clientId, t)}

@@ -201,7 +201,7 @@ export function ReportTab({
             <p className="sub" style={{ marginTop: 0 }}>
               No counselor email address on this client&apos;s record, so there is nowhere to send
               it. Add one on the{" "}
-              <Link href={`/clients/${clientId}?tab=profile`}>Profile tab</Link>.
+              <Link href={`/clients/${clientId}?tab=billing`}>Billing</Link>.
             </p>
           ) : !confirming || sendState.ok ? (
             // Back to one button once it has gone, so the send cannot be

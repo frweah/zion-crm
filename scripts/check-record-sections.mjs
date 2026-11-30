@@ -55,13 +55,13 @@ const BRIEF = [
   ["reports", "Reports"],
   ["billing", "Billing"],
   ["documents", "Notes & documents"],
-  // Temporary. When Profile goes, this line goes with it - and the check
-  // fails until somebody deletes it, which is the point.
-  ["profile", "Profile"],
+  // Seventh and Admin's alone (owner, 30 November 2026): the import's note
+  // and Delete this client. Profile stood here while its fields moved out.
+  ["admin", "Admin"],
 ];
 
-const sections = [...tabs.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"(?:, path: "([a-z-]+)")? \}/g)].map(
-  (m) => ({ key: m[1], label: m[2], path: m[3] }),
+const sections = [...tabs.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"(?:, path: "([a-z-]+)")?(?:, adminOnly: (true))? \}/g)].map(
+  (m) => ({ key: m[1], label: m[2], path: m[3], adminOnly: Boolean(m[4]) }),
 );
 
 if (sections.length === 0) {
@@ -154,6 +154,33 @@ for (const s of sections.filter((x) => x.path)) {
     );
   } else {
     ok(`all ${shells} sections draw the sheets that open over them`);
+  }
+}
+
+/*
+ * ── 2c. a section only one role may open ────────────────────
+ *
+ * Admin's section holds the note the import left and the control that
+ * destroys the record. Two things have to be true of it and the second is
+ * the one that matters: it is **not in the strip** for anybody else, and the
+ * record **refuses the address** to anybody else. A section hidden from the
+ * strip and served to whoever types its address is not hidden at all.
+ */
+for (const s of sections.filter((x) => x.adminOnly)) {
+  const strip = code(read("app/(app)/clients/[id]/record-sections.tsx"));
+  if (!/sectionsFor\(/.test(strip)) {
+    fail(`${s.label} is Admin's and the strip offers every section to everybody`);
+  } else {
+    ok(`${s.label} is left out of the strip for everybody else`);
+  }
+
+  const refuses = new RegExp(
+    String.raw`if \(!isAdmin\) redirect\(`,
+  );
+  if (!refuses.test(code(page))) {
+    fail(`${s.label} is Admin's in the strip and served to anybody who types the address`);
+  } else {
+    ok(`— and the record refuses the address to anybody else`);
   }
 }
 

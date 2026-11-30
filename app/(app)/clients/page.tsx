@@ -133,6 +133,17 @@ export default async function ClientsPage({
     boardResult.data,
     (id) => billing.forClient(id)?.name ?? "",
   );
+  /*
+   * Each client's status, for the board's own control (B5).
+   *
+   * `clients_board_rows` does not carry it and does not need to - the board
+   * groups by stage - so it is read from the list this page already has
+   * rather than by changing a function's return type, which would mean
+   * dropping and regranting it for one column.
+   */
+  const statusOf = Object.fromEntries(
+    (clientsResult.data ?? []).map((c) => [c.id, c.status as string]),
+  ) as Record<string, string>;
   // Who may take a client off the board (owner, 22 Oct). Everybody who can
   // see Clients may move a card; this is the narrower one.
   const canClose = ["Admin", "Reports", "Billing"].includes(me.role);
@@ -425,6 +436,7 @@ export default async function ClientsPage({
         <>
           <StageBoard
             rows={boardRows}
+            statusOf={statusOf}
             staff={(staffResult.data ?? []) as { id: string; name: string }[]}
             today={today()}
             canEdit={canEdit}

@@ -5,12 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { CAN_EDIT_CLIENTS, money, periodRange, today } from "@/lib/constants";
-import {
-  DetailsForm,
-  RestrictedPanel,
-  DeleteClient,
-  type ClientDetail,
-} from "./client-detail";
+import { RestrictedPanel, DeleteClient, type ClientDetail } from "./client-detail";
 import { NotesTab, type NoteRow } from "./notes-tab";
 import { AuthorizationFiles } from "./authorization-files";
 import { type TaskRow } from "./tasks-tab";
@@ -126,6 +121,9 @@ export default async function ClientPage({
     // The report tab took its period as ?kind=; the dialog takes it as ?report=.
     if (moved.report) qs.set("report", sp.kind === "Monthly" ? "Monthly" : "Weekly");
     else if (sp.kind) qs.set("kind", sp.kind);
+    // Profile's fields are edited in a sheet now, so a link to Profile opens
+    // it rather than landing on a section that no longer exists.
+    if (moved.edit) qs.set("edit", moved.edit);
     redirect(`/clients/${id}?${qs.toString()}${moved.hash ? `#${moved.hash}` : ""}`);
   }
 
@@ -382,7 +380,7 @@ export default async function ClientPage({
 
       <WhatsNext items={nextActions} />
 
-      <RecordSections clientId={id} current={tab} />
+      <RecordSections clientId={id} current={tab} isAdmin={isAdmin} />
     </>
   );
 
@@ -1518,31 +1516,36 @@ export default async function ClientPage({
     );
   }
 
-  // ── Profile ────────────────────────────────────────────────
+  // ── Admin ──────────────────────────────────────────────────
   //
-  // The section the record ends on, and the one that is going: its fields are
-  // moving into the sections above, a push at a time, and it disappears with
-  // the last of them. Said out loud rather than left as a fall-through, so a
+  // The section the record ends on, and the only one a role is kept out of
+  // (owner, 30 November 2026). It holds the note the import left on a record
+  // and the control that destroys the record, and nobody but Admin is shown
+  // it in the strip. Said out loud rather than left as a fall-through, so a
   // section added without a branch lands on Overview rather than quietly on
   // somebody else's screen.
-  if (tab !== "profile") redirect(`/clients/${id}?tab=dashboard`);
+  if (tab !== "admin") redirect(`/clients/${id}?tab=dashboard`);
+  // The strip does not offer it to anybody else, and neither does the record:
+  // a typed address is the same question as a link, and gets the same answer.
+  if (!isAdmin) redirect(`/clients/${id}?tab=dashboard`);
 
   return shell(
     <>
-
-      {detail.import_review && (
-        <div className="alert" style={{ marginBottom: 12 }}>
+      {/* What the import could not settle, left for a person to read. It is
+          written by the import and by nothing else, so it is shown and not
+          edited - the record is corrected on the sections that own the
+          fields, and the note stays until the import is run again. */}
+      {detail.import_review ? (
+        <div className="alert" style={{ marginBottom: 14 }}>
           <b>Flagged during import:</b> {detail.import_review}
         </div>
+      ) : (
+        <p className="empty" style={{ marginBottom: 14 }}>
+          Nothing was flagged when this record was imported.
+        </p>
       )}
 
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2fr) minmax(260px, 1fr)" }}>
-        <div className="grid">
-          <DetailsForm client={detail} canEdit={canEditDetails} isAdmin={isAdmin} />
-          {isAdmin && <DeleteClient clientId={detail.id} clientName={detail.name} />}
-        </div>
-
-      </div>
+      <DeleteClient clientId={detail.id} clientName={detail.name} />
       {overlay}
     </>
   );

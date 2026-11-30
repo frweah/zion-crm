@@ -13263,3 +13263,56 @@ and neither of those places exists in the shape the mapping implies: the
 Board has no status control, and "Admin" is a hub of twelve screens, none of
 them about one client. Three questions for the owner, and B5 finishes when
 they are answered.
+
+## B5 — Profile is gone, and Admin is Admin's
+
+30 November 2026. The owner's two rulings, and the end of the brief's B half.
+
+**The seventh section is Admin, and only Admin is shown it.** It holds what
+Profile had left: the note the import left on a record - shown and not edited,
+because the import writes it and nothing else does - and Delete this client.
+
+Two things have to be true of a section like that, and the second is the one
+that matters: it is **not in the strip** for anybody else, and the record
+**refuses the address** to anybody else. A section hidden from the strip and
+served to whoever types its address is not hidden at all.
+`check-record-sections` asks both, and both were read off a running server:
+as Admin the strip has seven entries and `?tab=admin` draws; as Job Search the
+strip has six and `?tab=admin` redirects to the record's front.
+
+**The status is the board's.** Stage and status are one question asked twice -
+where is this client, and are they still with us - so they are answered in the
+same cell, by Admin, through `updateClient` declaring the one field it
+carries. The board reads each client's status from the list the page already
+has rather than changing `clients_board_rows`' return type, which would have
+meant dropping and regranting a function for one column.
+
+### What was deleted
+
+`DetailsForm` (65 lines) had nothing left once the status moved.
+`StageControl` (98 lines) was a second door to a rule the board already has
+three halves of. `PaperworkStrip` (a file) had been imported and drawn by
+nobody since 7 October. The record is six sections, a rail, three sheets and
+no card that exists because nothing else would have it.
+
+### Where the old addresses go
+
+`?tab=profile` and the older `?tab=overview` land on the record with the
+identity sheet open, because a link to Profile wanted the client's details and
+that is where they are edited. Five links that still named Profile were
+pointed at where their field went: the consent screen to the gear, the rail's
+counselor to Billing, the report's "no counselor email" to Billing, a weekly
+update to Communication, and the nightly "no number and no reason" alert to
+the identity sheet, which is the only screen that has ever offered the box
+that answers it.
+
+### The rule, at the end of the B half
+
+Every field of a client is edited in exactly one place: 23 of them across five
+forms, each declaring what it carries, with the action writing what was
+declared and nothing else. `check-one-place` has asked that of every push
+since Overview and it caught three of my own mistakes on the way.
+
+**71 checks in prebuild.** Fault cases: 9 of 9 on one-place, 9 of 9 on
+sections, 6 of 6 on the rail, 4 of 4 on consent, 4 of 4 on the money words,
+4 of 4 on B5's own.

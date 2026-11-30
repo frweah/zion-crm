@@ -112,7 +112,7 @@ if (/read_client_private|client_private/.test(railCode)) {
  * a section the rail is not on.
  */
 const tabs = read("lib/client-tabs.ts");
-const sections = [...tabs.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"(?:, path: "([a-z-]+)")? \}/g)].map(
+const sections = [...tabs.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"(?:, path: "([a-z-]+)")?(?:, adminOnly: (true))? \}/g)].map(
   (m) => ({ key: m[1], label: m[2], path: m[3] }),
 );
 const here = sections.filter((s) => !s.path);

@@ -191,7 +191,7 @@ export default async function ClientReportsPage({
           status={client.status !== "Active" ? client.status : null}
         />
 
-        <RecordSections clientId={id} current="reports" />
+        <RecordSections clientId={id} current="reports" isAdmin={me.role === "Admin"} />
 
         {/* The anchor the board's week chip falls back to when every week
             this month is confirmed (0377). */}
