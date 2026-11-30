@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { Dial } from "../../dial";
+
 import { PRACTICE_TZ } from "@/lib/constants";
 
 /**
@@ -48,6 +50,7 @@ export function ClientRail({
   contacts,
   canText,
   consentState,
+  section,
 }: {
   clientId: string;
   name: string;
@@ -65,7 +68,17 @@ export function ClientRail({
   contacts: RailContact[];
   canText: boolean;
   consentState: string | null;
+  /** The section this is drawn beside, so the sheet closes back onto it. */
+  section?: string;
 }) {
+  // Where the facts on this rail are edited (B3). It carries the section
+  // somebody was on, because correcting a phone number on the way to writing
+  // a note should put them back at the note.
+  const sheet =
+    section && section !== "reports"
+      ? `/clients/${clientId}?tab=${section}&edit=identity`
+      : `/clients/${clientId}?edit=identity`;
+
   const initials =
     name
       .split(/\s+/)
@@ -123,12 +136,34 @@ export function ClientRail({
         )}
       </p>
 
-      <dl className="rail-facts">
+      <h3 className="rail-head" style={{ marginTop: 14 }}>
+        Details
+        <Link href={sheet}>Edit</Link>
+      </h3>
+
+      <dl className="rail-facts" style={{ marginTop: 0 }}>
         <div>
           <dt>Phone</dt>
           <dd>
             {phone ? (
-              <a href={`tel:${phone}`}>{phone}</a>
+              <>
+                {phone}{" "}
+                {/*
+                  One control, two shapes (owner, 29 November 2026). On a
+                  desktop the number opens the softphone, where the call is
+                  placed through the practice line and logged against this
+                  record; on a phone there is no softphone to open, so it is
+                  the telephone already in the person's hand. The number
+                  itself stays plain text either way, because reading it out
+                  and copying it are the commonest things done with it.
+                */}
+                <span className="only-wide">
+                  <Dial phone={phone} label={name} />
+                </span>
+                <a className="only-narrow" href={`tel:${phone}`}>
+                  Call
+                </a>
+              </>
             ) : (
               <span className="muted">{noPhoneReason || "None on file"}</span>
             )}
@@ -142,7 +177,7 @@ export function ClientRail({
           <dt>Address</dt>
           <dd>
             {/* Read where somebody asks for it, because reading it is logged. */}
-            <Link href={`/clients/${clientId}?tab=profile#restricted`}>Restricted — open on Profile</Link>
+            <Link href={`${sheet}#restricted`}>Restricted — open to read</Link>
           </dd>
         </div>
         <div>
@@ -168,7 +203,7 @@ export function ClientRail({
       <div className="rail-people">
         <h3 className="rail-head">
           Contacts
-          <Link href={`/clients/${clientId}?tab=profile#contacts`}>Edit</Link>
+          <Link href={`${sheet}#contacts`}>Edit</Link>
         </h3>
         {told.length === 0 ? (
           <p className="muted">Nobody else is told — add whoever gets the updates</p>

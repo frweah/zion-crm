@@ -158,6 +158,32 @@ export function StageControl({
   );
 }
 
+/**
+ * What the Details form writes, declared to the action (B3).
+ *
+ * The identity fields are not here: they are the rail's, on its own sheet.
+ * The rest leave one push at a time - the seats, the counselor, the office,
+ * the WSA dates and the funding source to Billing; the target jobs and the
+ * schedule to Job search; community employment to Notes & documents - and
+ * `check-one-place` fails if two forms ever claim the same one.
+ */
+const DETAILS_FIELDS = [
+  "funding_source",
+  "ce",
+  "status",
+  "assigned_staff_id",
+  "billing_staff_id",
+  "counselor_id",
+  "referring_office",
+  "caseload",
+  "schedule",
+  "wsa_tier",
+  "wsa_completed",
+  "wsa_submitted",
+  "wsa_paid",
+  "target_jobs",
+].join(" ");
+
 export function DetailsForm({
   client,
   counselors,
@@ -182,19 +208,18 @@ export function DetailsForm({
   return (
     <div className="card">
       <h3>Details</h3>
+      <p className="lock" style={{ margin: "0 0 10px" }}>
+        Name, phone, email and address: <Link href={`/clients/${client.id}?edit=identity`}>Edit</Link> on the rail
+      </p>
       <Message state={state} />
       <form action={action}>
         <input type="hidden" name="id" value={client.id} />
+        {/* What this form changes, and nothing else is written (B3). The
+            identity fields are on the rail's own sheet now, and the rest
+            move into their sections one push at a time. */}
+        <input type="hidden" name="fields" value={DETAILS_FIELDS} />
 
         <div className="row2">
-          <label className="field">
-            Full name
-            <input name="name" defaultValue={client.name} disabled={!canEdit} required />
-          </label>
-          <label className="field">
-            Agency client ID
-            <input name="agency_id" defaultValue={client.agency_id} disabled={!canEdit} />
-          </label>
           <label className="field">
             Funding source
             <select name="funding_source" defaultValue={client.funding_source ?? "Utah VR"} disabled={!canEdit}>
@@ -204,10 +229,6 @@ export function DetailsForm({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="field">
-            Gender
-            <input name="gender" defaultValue={client.gender ?? ""} disabled={!canEdit} />
           </label>
           <label className="field">
             {/* Community employment: on the record since the import and on no
@@ -232,19 +253,6 @@ export function DetailsForm({
         </div>
 
         <div className="row2" style={{ marginTop: 10 }}>
-          <label className="field">
-            Phone
-            <input name="phone" defaultValue={client.phone} disabled={!canEdit} />
-            {/* Why there is not one, where somebody looking for a number
-                will read it rather than wondering (0314). */}
-            {!client.phone && client.no_phone_reason ? (
-              <span className="lock">No phone — {client.no_phone_reason}</span>
-            ) : null}
-          </label>
-          <label className="field">
-            Email
-            <input name="email" type="email" defaultValue={client.email} disabled={!canEdit} />
-          </label>
           <label className="field">
             {/* Two assignments (0121): the job search, and the billing. */}
             Job search staff
@@ -325,16 +333,22 @@ export function DetailsForm({
             record to see are the ones on the screen, and the rest are a
             click away rather than a scroll. Open it and it stays open
             while this record is. */}
-        {more ? (
-          <>
+        {/*
+          Hidden, not unmounted. A field that is not on the page is a field
+          the form does not send, and this form says it carries these: saving
+          with the rest collapsed wrote an empty caseload, an empty schedule,
+          an empty target job and a null WSA tier over whatever was there.
+          That was true of this screen before the fields were ever declared -
+          the old writer wrote every column from whatever arrived - and it was
+          found by saving the Details card on a fixture and reading the row
+          back. `check-one-place` fails a declared field inside a conditional
+          for that reason.
+        */}
+        <div hidden={!more}>
           <div className="row2" style={{ marginTop: 10 }}>
             <label className="field">
               Caseload
               <input name="caseload" defaultValue={client.caseload} disabled={!canEdit} />
-            </label>
-            <label className="field">
-              Unit
-              <input name="unit" defaultValue={client.unit} disabled={!canEdit} />
             </label>
             <label className="field">
               Schedule
@@ -394,32 +408,8 @@ export function DetailsForm({
             </label>
           </div>
 
-          {/* From the job-search spreadsheet (0117). The alias's password is not kept in the CRM. */}
-          <div className="row2" style={{ marginTop: 10 }}>
-            <label className="field" style={{ flex: 2 }} htmlFor="client-preferred-locations">
-              Will work in
-              <input
-                id="client-preferred-locations"
-                name="preferred_locations"
-                defaultValue={client.preferred_locations}
-                placeholder="Towns or areas"
-                disabled={!canEdit}
-              />
-            </label>
-            <label className="field" style={{ flex: 2 }} htmlFor="client-job-search-email">
-              Job-search email
-              <input
-                id="client-job-search-email"
-                name="job_search_email"
-                type="email"
-                defaultValue={client.job_search_email}
-                placeholder="The alias they apply from"
-                disabled={!canEdit}
-              />
-            </label>
-          </div>
-          </>
-        ) : (
+        </div>
+        {!more && (
           <button className="row-link" type="button" onClick={() => setMore(true)} style={{ marginTop: 12 }}>
             Show more details
           </button>

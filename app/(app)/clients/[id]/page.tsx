@@ -23,7 +23,7 @@ import { PlacementsTab, type PlacementRow, type HqiRow } from "./placements-tab"
 import { ReportTab } from "./report-tab";
 import { ComingUp, type EventRow } from "./calendar-tab";
 import { ActivityTab, ACTIVITY_KINDS, type ActivityRow } from "./activity-tab";
-import { ContactStrip, MoneyStrip, WhereTheyAre, AuthorizationsCard } from "./dashboard";
+import { OverviewTiles, WhereTheyAre, AuthorizationsCard } from "./dashboard";
 import { BoardGrid } from "../../billing/board-grid";
 import { readBoard } from "@/lib/billing-board";
 import { byClient } from "@/lib/billing-board-shape";
@@ -57,6 +57,7 @@ import { presetByKey } from "@/lib/report-presets";
 import { CAN_SEND_TEXTS } from "@/lib/threads-board-shape";
 import { MOVED_CLIENT_TABS, isClientTab, sectionWithPath, type ClientTab } from "@/lib/client-tabs";
 import { RecordSections } from "./record-sections";
+import { IdentitySheet } from "./identity-sheet";
 import { NumbersAndContacts } from "./numbers-and-contacts";
 import { RecordingsPanel, type RecordingRow } from "./recordings-panel";
 import { MailSection } from "./mail-section";
@@ -79,6 +80,7 @@ type Params = {
   preset?: string;
   report?: string;
   intake?: string;
+  edit?: string;
 };
 
 /**
@@ -314,6 +316,7 @@ export default async function ClientPage({
       }[]}
       canText={Boolean(consentRow?.can_text)}
       consentState={consentRow?.state ?? null}
+      section={tab}
     />
   );
 
@@ -376,8 +379,128 @@ export default async function ClientPage({
     </div>
   );
 
-  // ── Send report, as a dialog over whichever tab is open ────
+  /**
+   * ── Who they are, as a sheet over whichever section is open ──
+   *
+   * The rail says these facts on every section and edits none of them; this
+   * is where they are edited, and it is the only place (client record brief,
+   * B3). It opens over the section somebody was on, so correcting a number on
+   * the way to writing a note does not lose the note.
+   *
+   * The restricted details are read here rather than on Profile, which is the
+   * whole point of reading them through the function that writes the access
+   * log: until now opening Profile to check a phone number recorded that
+   * somebody had read the client's address.
+   */
   let overlay: React.ReactNode = null;
+  if (sp.edit === "identity") {
+    const [privateRow, { data: numberRows }, { data: contactRows }, { data: phoneIdRows }] =
+      await Promise.all([
+        supabase.rpc("read_client_private", { p_client_id: id, p_purpose: "opened the client's details" }),
+        supabase
+          .from("sms_consent_numbers")
+          .select("phone, label, texts_here, whose, whose_name, relationship, contact_id, state, since, method, can_text")
+          .eq("client_id", id),
+        supabase
+          .from("client_contacts")
+          .select("id, name, relationship, phone, phone_label, email, receives_updates, may_speak_for, note")
+          .eq("client_id", id)
+          .eq("active", true)
+          .order("created_at"),
+        supabase.from("client_phones").select("id, phone").eq("client_id", id),
+      ]);
+
+    const restricted = ((privateRow.data ?? []) as Record<string, unknown>[])[0] ?? null;
+    const phoneIdOf = new Map(
+      ((phoneIdRows ?? []) as { id: string; phone: string }[]).map((p) => [p.phone, p.id]),
+    );
+    const numbers = ((numberRows ?? []) as Record<string, unknown>[]).map((n) => ({
+      phone: String(n.phone ?? ""),
+      label: String(n.label ?? ""),
+      texts_here: Boolean(n.texts_here),
+      whose: String(n.whose ?? ""),
+      whose_name: String(n.whose_name ?? ""),
+      relationship: String(n.relationship ?? ""),
+      contact_id: (n.contact_id as string | null) ?? null,
+      phone_id: phoneIdOf.get(String(n.phone ?? "")) ?? null,
+      state: (n.state as string | null) ?? null,
+      since: (n.since as string | null) ?? null,
+      method: (n.method as string | null) ?? null,
+      can_text: (n.can_text as boolean | null) ?? null,
+    }));
+    const contacts = (contactRows ?? []).map((t) => ({
+      id: t.id,
+      name: t.name,
+      relationship: t.relationship,
+      phone: t.phone,
+      phone_label: t.phone_label,
+      email: t.email,
+      receives_updates: t.receives_updates,
+      may_speak_for: t.may_speak_for,
+      note: t.note,
+    }));
+
+    overlay = (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          background: "var(--scrim)",
+          zIndex: 40,
+          overflowY: "auto",
+          padding: "5vh 16px",
+        }}
+      >
+        <div role="dialog" aria-label={`Who ${detail.name} is`} style={{ maxWidth: 880, margin: "0 auto" }}>
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="row2" style={{ justifyContent: "space-between" }}>
+              <h3 style={{ margin: 0 }}>{detail.name}</h3>
+              <Link className="btn ghost" href={`/clients/${id}?tab=${tab}`} style={{ textDecoration: "none" }}>
+                Close
+              </Link>
+            </div>
+          </div>
+          <div className="grid">
+            <IdentitySheet
+              client={{
+                id: detail.id,
+                name: detail.name,
+                agency_id: detail.agency_id ?? "",
+                gender: detail.gender ?? "",
+                phone: detail.phone ?? "",
+                no_phone_reason: detail.no_phone_reason ?? "",
+                email: detail.email ?? "",
+                unit: detail.unit ?? "",
+                preferred_locations: detail.preferred_locations ?? "",
+                job_search_email: detail.job_search_email ?? "",
+              }}
+              canEdit={canEditDetails}
+            />
+            <div id="restricted">
+              <RestrictedPanel
+                clientId={detail.id}
+                dob={(restricted?.dob as string | null) ?? null}
+                address={(restricted?.address as string | null) ?? ""}
+                visible={canSeeRestricted}
+                canEdit={canEdit}
+              />
+            </div>
+            <div id="contacts">
+              <NumbersAndContacts
+                clientId={detail.id}
+                clientName={detail.name}
+                numbers={numbers}
+                contacts={contacts}
+                canEdit={canEditDetails}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Send report, as a dialog over whichever tab is open ────
   if (sp.report === "Weekly" || sp.report === "Monthly") {
     const kind: ReportPeriod = sp.report;
     const anchor = /^\d{4}-\d{2}-\d{2}$/.test(sp.anchor ?? "") ? sp.anchor! : today();
@@ -636,7 +759,6 @@ export default async function ClientPage({
       { data: taskRows },
       { data: eventRows },
       { data: mailRows },
-      { data: numberRows },
     ] = await Promise.all([
       query,
       supabase
@@ -658,10 +780,6 @@ export default async function ClientPage({
         .eq("client_id", id)
         .order("sent_at", { ascending: false })
         .limit(500),
-      supabase
-        .from("sms_consent_numbers")
-        .select("phone, label, whose, state, can_text")
-        .eq("client_id", id),
     ]);
 
     // The four the dashboard added, in their own round: the money comes from
@@ -695,17 +813,13 @@ export default async function ClientPage({
 
     return shell(
       <>
-
-        {/* Who they are to us, and how to reach them. The numbers and the
-            people are edited on Profile; this says what they are so that
-            ringing somebody is not a tab away. */}
-        <ContactStrip
+        <OverviewTiles
           clientId={id}
-          numbers={(numberRows ?? []) as { phone: string; label: string; can_text: boolean | null; state: string | null; whose: string }[]}
+          rows={boardRows}
+          hours={hours}
+          report={report}
           lastContact={lastContact}
         />
-
-        <MoneyStrip clientId={id} rows={boardRows} hours={hours} report={report} />
 
         {/* The board's own grid, on one client. Not a second grid: the three
             cells that take input here call the same functions the
@@ -1173,7 +1287,6 @@ export default async function ClientPage({
   // record that somebody read the client's accommodations.
   const openIntake = canEdit && sp.intake === "1";
   const [
-    privateResult,
     counselorsResult,
     officesResult,
     historyResult,
@@ -1182,14 +1295,7 @@ export default async function ClientPage({
     textsResult,
     intakeResult,
     textThreadResult,
-    numbersResult,
-    contactsResult,
-    phoneIdsResult,
   ] = await Promise.all([
-    // Restricted details come through the function that writes the access
-    // log. It returns an "allowed" flag rather than a null, so the panel can
-    // still tell "we do not hold this" from "this is not for you".
-    supabase.rpc("read_client_private", { p_client_id: id, p_purpose: "shown on the client record" }),
     supabase.from("counselors").select("id, name, email, phone, fax, office").order("name"),
     supabase.from("offices").select("name").order("name"),
     supabase.from("client_stage_history").select("stage, at").eq("client_id", id).order("at", { ascending: false }).limit(8),
@@ -1221,53 +1327,8 @@ export default async function ClientPage({
       .eq("client_id", id)
       .eq("kind", "sms")
       .maybeSingle(),
-    // Every number the practice holds for them and what may be texted to it,
-    // their own and their contacts' (0330). One question, so one read.
-    supabase
-      .from("sms_consent_numbers")
-      .select("phone, label, texts_here, whose, whose_name, relationship, contact_id, state, since, method, can_text")
-      .eq("client_id", id),
-    supabase
-      .from("client_contacts")
-      .select("id, name, relationship, phone, phone_label, email, receives_updates, may_speak_for, note")
-      .eq("client_id", id)
-      .eq("active", true)
-      .order("created_at"),
-    supabase.from("client_phones").select("id, phone").eq("client_id", id),
   ]);
 
-  const restricted = (privateResult.data ?? [])[0] ?? null;
-  // The row id of each of the client's own extra numbers, so the card can
-  // offer to take one off. The consent view answers about numbers rather than
-  // about rows, which is the right shape for the question it answers.
-  const phoneIdOf = new Map(
-    ((phoneIdsResult.data ?? []) as { id: string; phone: string }[]).map((p) => [p.phone, p.id]),
-  );
-  const clientNumbers = ((numbersResult.data ?? []) as Record<string, unknown>[]).map((n) => ({
-    phone: String(n.phone ?? ""),
-    label: String(n.label ?? ""),
-    texts_here: Boolean(n.texts_here),
-    whose: String(n.whose ?? ""),
-    whose_name: String(n.whose_name ?? ""),
-    relationship: String(n.relationship ?? ""),
-    contact_id: (n.contact_id as string | null) ?? null,
-    phone_id: phoneIdOf.get(String(n.phone ?? "")) ?? null,
-    state: (n.state as string | null) ?? null,
-    since: (n.since as string | null) ?? null,
-    method: (n.method as string | null) ?? null,
-    can_text: (n.can_text as boolean | null) ?? null,
-  }));
-  const clientContacts = (contactsResult.data ?? []).map((t) => ({
-    id: t.id,
-    name: t.name,
-    relationship: t.relationship,
-    phone: t.phone,
-    phone_label: t.phone_label,
-    email: t.email,
-    receives_updates: t.receives_updates,
-    may_speak_for: t.may_speak_for,
-    note: t.note,
-  }));
   const paperwork = paperworkResult.data ?? [];
   const blocking = paperwork.filter((p) => p.state === "Missing").length;
   const complete = paperwork.filter((p) => p.state === "Complete").length;
@@ -1291,24 +1352,6 @@ export default async function ClientPage({
             offices={(officesResult.data ?? []).map((o) => o.name)}
             canEdit={canEditDetails}
             isAdmin={isAdmin}
-          />
-          <RestrictedPanel
-            clientId={detail.id}
-            dob={restricted?.dob ?? null}
-            address={restricted?.address ?? ""}
-            visible={canSeeRestricted}
-            canEdit={canEdit}
-          />
-          {/* Every number, and the people around them (0330). On Profile
-              rather than a tab of its own: seven tabs is already one more
-              than the consolidation allowed, and this is the same question as
-              the rest of the profile - how do we reach this person. */}
-          <NumbersAndContacts
-            clientId={detail.id}
-            clientName={detail.name}
-            numbers={clientNumbers}
-            contacts={clientContacts}
-            canEdit={canEditDetails}
           />
           {/* ── what has changed on this record (0192) ──
               The database has logged every field change on a client since the

@@ -179,31 +179,33 @@ if (!statusLine) {
 }
 
 /**
- * And the Overview's own strip said four of the same things.
+ * And Overview says none of it.
  *
- * It was the counselor, the numbers, the family contact and when somebody
- * last made contact. The rail says the counselor and the contacts on every
- * section now, so the strip keeps the pair the rail cannot: the numbers come
- * with the button that rings them, which is a control and the rail is
- * read-only by construction, and "last contact" is about the practice rather
- * than about the person.
+ * Its own strip said four of the same things - the counselor, the numbers,
+ * the family contact and when somebody last made contact. The counselor and
+ * the contacts went to the rail in B2; the numbers went with the owner's
+ * ruling of 29 November, which is that a client's number is **one control**:
+ * the softphone on a desktop, where the call is logged, and the telephone in
+ * the hand on a phone. That control is on the rail, on every section, so a
+ * second one on Overview is the same number with two different behaviours.
  *
- * Found by looking at the rendered record rather than by reading the code -
+ * What is left of the strip is one fact - when somebody last got hold of them
+ * - and it is a tile among the others, linking to Communication.
+ *
+ * Found by looking at the rendered record rather than by reading the code:
  * the check passed and the screen said the counselor twice, a hand's width
  * apart.
  */
-const strip = code(read("app/(app)/clients/[id]/dashboard.tsx")).split("export function ContactStrip")[1] ?? "";
-if (!strip) {
-  fail("ContactStrip was not found, so this check cannot tell whether Overview still repeats the rail");
+const overview = code(read("app/(app)/clients/[id]/dashboard.tsx"));
+const alsoOnTheRail = ["counselorName", "may_speak_for", "Family contact", "<Dial", "tel:"].filter((w) =>
+  overview.includes(w),
+);
+if (alsoOnTheRail.length > 0) {
+  fail(`Overview carries ${alsoOnTheRail.join(", ")}, which the rail says on every section`);
+} else if (!/ContactStrip/.test(overview)) {
+  ok("Overview repeats nothing the rail says, and rings no number of its own");
 } else {
-  const alsoOnTheRail = ["counselorName", "may_speak_for", "Family contact"].filter((w) =>
-    strip.slice(0, strip.indexOf("export function", 1) + 1 || undefined).includes(w),
-  );
-  if (alsoOnTheRail.length > 0) {
-    fail(`Overview's contact strip still carries ${alsoOnTheRail.join(", ")}, which the rail says on every section`);
-  } else {
-    ok("Overview's strip keeps the call button and the last contact, and repeats nothing");
-  }
+  fail("Overview still draws its own contact strip");
 }
 
 if (/identity=\{\[/.test(code(page))) {

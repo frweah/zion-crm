@@ -79,7 +79,59 @@ export async function setStage(_prev: DetailState, formData: FormData): Promise<
  * ghl_id, merged_into and import_review are plumbing, written by the import,
  * the texting service and the merge. Stage has its own action above, and
  * status is the owner's call.
+ *
+ * **A form says which of them it carries, and this writes those and no
+ * others** (client record brief, B3). Until the record was split into
+ * sections there was one form with every field on it, so writing the lot was
+ * the same thing as writing what was sent. It is not any more: the identity
+ * sheet carries the name and the phone, Billing will carry the seats and the
+ * WSA dates, Job search the target jobs - and a form that sent nine fields
+ * through a writer that writes twenty would blank the other eleven on every
+ * save. The `fields` the form declares are the only ones written, and
+ * `scripts/check-one-place.mjs` asks that no two forms declare the same one.
  */
+
+/**
+ * Each field a form may declare, and how it is read off the form.
+ *
+ * A checkbox is why this is a map rather than a loop over the form's own
+ * keys: an unchecked box sends nothing, so "absent" cannot mean "not mine"
+ * and "false" at the same time. The form says what it carries; this says how
+ * to read it.
+ */
+const CLIENT_FIELD_READERS: Record<string, (f: FormData) => string | number | boolean | null> = (() => {
+  const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+  const orNull = (f: FormData, k: string) => (str(f, k) === "" ? null : str(f, k));
+  const num = (f: FormData, k: string) => (str(f, k) ? Number(str(f, k)) : null);
+  return {
+    name: (f) => str(f, "name"),
+    agency_id: (f) => str(f, "agency_id"),
+    phone: (f) => str(f, "phone"),
+    // A client with no number has to say why (0314), and until B3 there was
+    // nowhere on the record to answer it: the box the database asks for was
+    // only on the form that takes a new client on.
+    no_phone_reason: (f) => str(f, "no_phone_reason"),
+    email: (f) => str(f, "email"),
+    gender: (f) => str(f, "gender"),
+    unit: (f) => str(f, "unit"),
+    preferred_locations: (f) => str(f, "preferred_locations"),
+    job_search_email: (f) => str(f, "job_search_email"),
+    counselor_id: (f) => orNull(f, "counselor_id"),
+    referring_office: (f) => str(f, "referring_office"),
+    caseload: (f) => str(f, "caseload"),
+    schedule: (f) => str(f, "schedule"),
+    target_jobs: (f) => str(f, "target_jobs"),
+    assigned_staff_id: (f) => orNull(f, "assigned_staff_id"),
+    billing_staff_id: (f) => orNull(f, "billing_staff_id"),
+    wsa_tier: (f) => num(f, "wsa_tier"),
+    wsa_completed: (f) => orNull(f, "wsa_completed"),
+    wsa_submitted: (f) => orNull(f, "wsa_submitted"),
+    wsa_paid: (f) => orNull(f, "wsa_paid"),
+    funding_source: (f) => str(f, "funding_source"),
+    ce: (f) => f.get("ce") !== null,
+    status: (f) => str(f, "status"),
+  };
+})();
 export async function updateClient(_prev: DetailState, formData: FormData): Promise<DetailState> {
   const me = await getCurrentStaff();
   if (!me || !(CAN_EDIT.includes(me.role) || can(me, "billing", "edit"))) {
@@ -87,45 +139,33 @@ export async function updateClient(_prev: DetailState, formData: FormData): Prom
   }
 
   const id = String(formData.get("id") ?? "");
-  const str = (k: string) => String(formData.get(k) ?? "").trim();
-  const orNull = (v: string) => (v === "" ? null : v);
+
+  const claimed = String(formData.get("fields") ?? "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (claimed.length === 0) {
+    return { error: "That form did not say which fields it changes, so nothing was saved.", ok: null };
+  }
+  const unknown = claimed.filter((f) => !(f in CLIENT_FIELD_READERS));
+  if (unknown.length > 0) {
+    return { error: `Nothing was saved: this form asked to change ${unknown.join(", ")}.`, ok: null };
+  }
 
   const supabase = await createClient();
 
-  const patch: Update<"clients"> = {
-    name: str("name"),
-    agency_id: str("agency_id"),
-    phone: str("phone"),
-    email: str("email"),
-    counselor_id: orNull(str("counselor_id")),
-    referring_office: str("referring_office"),
-    caseload: str("caseload"),
-    unit: str("unit"),
-    schedule: str("schedule"),
-    target_jobs: str("target_jobs"),
-    preferred_locations: str("preferred_locations"),
-    job_search_email: str("job_search_email"),
-    assigned_staff_id: orNull(str("assigned_staff_id")),
-    billing_staff_id: orNull(str("billing_staff_id")),
-    wsa_tier: str("wsa_tier") ? Number(str("wsa_tier")) : null,
-    wsa_completed: orNull(str("wsa_completed")),
-    // Opened up by the owner's unlock of 14 Oct 2026: these were on the
-    // record and on no screen, so a wrong one could only be corrected in the
-    // database.
-    funding_source: str("funding_source"),
-    gender: str("gender"),
-    ce: formData.get("ce") !== null,
-    wsa_submitted: orNull(str("wsa_submitted")),
-    wsa_paid: orNull(str("wsa_paid")),
-  };
-
-  // Closing or holding a case is the owner's call — the prototype disables the
-  // status control for everyone but Admin.
-  if (me.role === "Admin" && str("status")) {
-    patch.status = str("status");
+  const patch: Record<string, string | number | boolean | null> = {};
+  for (const field of claimed) {
+    // Closing or holding a case is the owner's call — the prototype disables
+    // the status control for everyone but Admin, and this is the same rule
+    // where it cannot be got round by sending the field anyway.
+    if (field === "status" && (me.role !== "Admin" || !CLIENT_FIELD_READERS.status(formData))) continue;
+    patch[field] = CLIENT_FIELD_READERS[field](formData);
   }
 
-  const { error } = await supabase.from("clients").update(patch).eq("id", id);
+  const { error } = await supabase
+    .from("clients")
+    .update(patch as Update<"clients">)
+    .eq("id", id);
 
   if (error) return { error: error.message, ok: null };
 

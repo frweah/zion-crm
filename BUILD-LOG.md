@@ -12845,3 +12845,81 @@ dumped live and spliced, so nothing else about the engine changed, and
 `CREATE OR REPLACE` kept its grants.
 
 169 of 169 verify scripts pass.
+
+## B3 — Overview, and the sheet the rail edits
+
+29 November 2026. The first of the six section pushes. What moved: the
+identity fields off Profile and onto a sheet of the rail's own, the client's
+number into one control, and Overview's contact strip into a tile.
+
+### A field is edited in one place, and now it is checked
+
+`updateClient` wrote every column it knew about from whatever the form sent.
+That was harmless while there was one form with every field on it, and it is a
+data-loss bug the moment there are two: a sheet carrying nine fields through a
+writer that writes twenty blanks the other eleven on every save. So **a form
+declares what it carries** and the action writes those and no others, and
+`scripts/check-one-place.mjs` asks that no two forms ever declare the same
+field. That is the brief's rule - a fact is edited in exactly one section -
+made mechanical, and it is what the five remaining pushes move fields under.
+
+### The bug that was already there
+
+Saving the Details card with "Show more details" collapsed **wiped the
+caseload, the schedule, the target jobs, the WSA tier and the WSA dates**. The
+fields were unmounted until somebody pressed the toggle, a form sends the
+boxes that are mounted, and the writer wrote every column from whatever
+arrived - so a staff member correcting a funding source silently emptied five
+fields they could not see. It had been true since the card was written, and no
+check could see it, because the inputs are right there in the file.
+
+Found by saving the card on the ZZ fixture and reading the row back, which is
+the only way it could have been found. The fields are hidden now rather than
+unmounted, and `check-one-place` fails a declared field that sits inside a JSX
+conditional. Both halves were proved on the fixture: before the fix a
+collapsed save blanked four armed values, after it the same save kept them.
+
+### The number is one control
+
+The owner's ruling of 29 November: on a desktop the rail's number opens the
+softphone, where the call goes through the practice line and is logged against
+the record; on a phone it is a `tel:` link, because there is no softphone to
+open. Both are in the markup and the screen picks, because which one a person
+is holding is not something a server can know. Overview's click-to-call block
+is gone with the rest of its contact strip - `check-client-rail` now fails a
+`<Dial` or a `tel:` anywhere in Overview's own components.
+
+What was left of that strip was one fact, when somebody last got hold of them,
+and it is a tile among the others now, linking to Communication. The tiles
+also stopped sending anybody to Documents for this month's report: Reports is
+a section.
+
+### The sheet
+
+`?edit=identity` opens over whichever section somebody is on and closes back
+onto it, so correcting a phone number on the way to writing a note does not
+lose the note. It carries the name, the agency id, the gender, the phone, the
+email, the unit, where they will work and the job-search alias; beside it, the
+restricted details and the numbers and contacts, which moved off Profile
+unchanged.
+
+**The box the database has asked for since 0314 is finally on the record**: a
+client with no number has to say why, and until now the only form that asked
+was the one that takes a client on. Clearing a number anywhere else met a
+refusal with no field to answer it.
+
+And the access log says something truer. `read_client_private` writes a line
+every time it is called, and it was called on every Profile open - so checking
+a phone number recorded that somebody had read the client's address. It is
+called when the sheet opens now, which is somebody actually asking for it.
+
+### What is left on Profile
+
+The funding source, community employment, the status, the two seats, the
+counselor, the referring office, the caseload, the schedule, the WSA tier and
+dates, the target jobs - and the stage, the paperwork, the intake, the change
+history, the texting panel and the portal. They leave in the four pushes
+after this one, and Profile goes with the last of them.
+
+9 of 9 fault cases held on `check-one-place`, 6 of 6 on `check-client-rail`.
+**70 checks in prebuild.**

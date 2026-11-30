@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Dial } from "../../dial";
 import { money, PRACTICE_TZ } from "@/lib/constants";
 import type { BoardAuthorization } from "@/lib/billing-board-shape";
 import { moneyStrip, type HoursLine, type JobStanding, type LastContact, type ReportStanding } from "@/lib/client-dashboard-shape";
@@ -12,9 +11,11 @@ import { moneyStrip, type HoursLine, type JobStanding, type LastContact, type Re
  * job search has got to, what is on somebody's list, and what has happened.
  * Every one of those was a tab away, and the money was on two.
  *
- * Nothing here is a second place to edit anything. The authorizations card is
- * the board's own component with the board's own cells; everything else is
- * read, and every figure links to the screen that owns it.
+ * **It shows summaries and edits nothing** (client record brief, B3, and the
+ * line drawn on the brief's own Overview). Every figure links to the one
+ * section where the fact behind it is edited, which is the rule the brief
+ * turns on. The authorizations card is still the board's own component with
+ * the board's own cells; those move to Billing with the rest of Billing.
  *
  * Each section is its own component so that hiding one from a role later is a
  * line in the page rather than an unpicking (brief, Part 3, visibility).
@@ -50,16 +51,27 @@ function reportChip(status: string) {
   return "chip warn";
 }
 
-export function MoneyStrip({
+/**
+ * The tiles across the top of Overview.
+ *
+ * It was the money and nothing else until B3, when the contact strip under it
+ * went: the numbers are the rail's, with the one control that rings them, and
+ * what was left of the strip was a single fact - when somebody last got hold
+ * of this person - sitting in a card of its own. It is a tile now, beside the
+ * others, linking to Communication, which is where contact happens.
+ */
+export function OverviewTiles({
   clientId,
   rows,
   hours,
   report,
+  lastContact,
 }: {
   clientId: string;
   rows: BoardAuthorization[];
   hours: HoursLine[];
   report: ReportStanding | null;
+  lastContact: LastContact;
 }) {
   const m = moneyStrip(rows);
   const billing = `/clients/${clientId}?tab=billing`;
@@ -123,7 +135,7 @@ export function MoneyStrip({
         )}
       </div>
 
-      <Link className="tile" href={`/clients/${clientId}?tab=documents`}>
+      <Link className="tile" href={`/clients/${clientId}/reports`}>
         <span className="tile-label">This month&rsquo;s report</span>
         {report ? (
           <>
@@ -138,6 +150,23 @@ export function MoneyStrip({
           <>
             <span className="tile-value">—</span>
             <span className="tile-note">none raised yet</span>
+          </>
+        )}
+      </Link>
+
+      <Link className="tile" href={`/clients/${clientId}?tab=messages`}>
+        <span className="tile-label">Last contact</span>
+        {lastContact ? (
+          <>
+            <span className="tile-value" style={{ fontSize: "var(--text-lg)" }}>
+              {day(lastContact.at)}
+            </span>
+            <span className="tile-note">{lastContact.channel}</span>
+          </>
+        ) : (
+          <>
+            <span className="tile-value">—</span>
+            <span className="tile-note">nothing recorded</span>
           </>
         )}
       </Link>
@@ -210,68 +239,6 @@ export function WhereTheyAre({ clientId, jobs }: { clientId: string; jobs: JobSt
   );
 }
 
-/**
- * How to reach them, and when somebody last did.
- *
- * It said four things until the rail arrived (B2): the counselor and the
- * family contact are on the rail now, on every section rather than on this
- * one, and saying them twice would have made the record longer than it was
- * and settled nothing.
- *
- * What is left is the pair the rail cannot carry. The numbers come with the
- * button that rings them and the consent on each - the rail is read-only by
- * construction, so a control belongs here - and "last contact" is the one
- * fact about this person that is about the practice rather than about them.
- */
-export function ContactStrip({
-  clientId,
-  numbers,
-  lastContact,
-}: {
-  clientId: string;
-  numbers: { phone: string; label: string; can_text: boolean | null; state: string | null; whose: string }[];
-  lastContact: LastContact;
-}) {
-  const mine = numbers.filter((n) => n.whose === "Client");
-  return (
-    <section className="card contact-strip" style={{ marginBottom: 14 }}>
-      <div>
-        <span className="tile-label">Phone</span>
-        <div>
-          {mine.length === 0 ? (
-            <Link href={`/clients/${clientId}?tab=profile`}>No number on file</Link>
-          ) : (
-            mine.map((n) => (
-              <div key={n.phone}>
-                {n.phone} <span className="lock">{n.label.toLowerCase()}</span>{" "}
-                <Dial phone={n.phone} />{" "}
-                {n.can_text ? (
-                  <span className="chip ok">texts ok</span>
-                ) : (
-                  <span className="chip bad">{n.state === "Withdrawn" ? "replied STOP" : "no consent"}</span>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div>
-        <span className="tile-label">Last contact</span>
-        <div>
-          {lastContact ? (
-            <>
-              {day(lastContact.at)} · {lastContact.channel}
-            </>
-          ) : (
-            <span className="lock">nothing recorded</span>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /** The authorizations card's heading, over the board's own grid. */
 export function AuthorizationsCard({
   rows,
@@ -290,7 +257,7 @@ export function AuthorizationsCard({
       </div>
       {rows.length === 0 ? (
         <p className="empty" style={{ margin: "10px 0 0" }}>
-          Nothing authorized yet — add the first authorization on the Billing tab.
+          Nothing authorized yet — add the first authorization in Billing.
         </p>
       ) : (
         <div style={{ marginTop: 10 }}>{children}</div>
