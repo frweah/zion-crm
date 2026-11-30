@@ -171,17 +171,14 @@ const DETAILS_FIELDS = [
   "funding_source",
   "ce",
   "status",
-  "assigned_staff_id",
   "billing_staff_id",
   "counselor_id",
   "referring_office",
   "caseload",
-  "schedule",
   "wsa_tier",
   "wsa_completed",
   "wsa_submitted",
   "wsa_paid",
-  "target_jobs",
 ].join(" ");
 
 export function DetailsForm({
@@ -208,8 +205,11 @@ export function DetailsForm({
   return (
     <div className="card">
       <h3>Details</h3>
+      {/* Where the fields that have left this card are edited now. It
+          grows a link a push and goes when the card does. */}
       <p className="lock" style={{ margin: "0 0 10px" }}>
-        Name, phone, email and address: <Link href={`/clients/${client.id}?edit=identity`}>Edit</Link> on the rail
+        Edited elsewhere: <Link href={`/clients/${client.id}?edit=identity`}>who they are</Link> ·{" "}
+        <Link href={`/clients/${client.id}?tab=jobs`}>job search</Link>
       </p>
       <Message state={state} />
       <form action={action}>
@@ -253,22 +253,6 @@ export function DetailsForm({
         </div>
 
         <div className="row2" style={{ marginTop: 10 }}>
-          <label className="field">
-            {/* Two assignments (0121): the job search, and the billing. */}
-            Job search staff
-            <select
-              name="assigned_staff_id"
-              defaultValue={client.assigned_staff_id ?? ""}
-              disabled={!canEdit}
-            >
-              <option value="">—</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="field">
             Billing staff
             <select name="billing_staff_id" defaultValue={client.billing_staff_id ?? ""} disabled={!canEdit}>
@@ -350,16 +334,6 @@ export function DetailsForm({
               Caseload
               <input name="caseload" defaultValue={client.caseload} disabled={!canEdit} />
             </label>
-            <label className="field">
-              Schedule
-              <select name="schedule" defaultValue={client.schedule} disabled={!canEdit}>
-                <option value="">—</option>
-                <option>FT</option>
-                <option>PT</option>
-                <option>FT / PT</option>
-                <option>Flexible</option>
-              </select>
-            </label>
           </div>
 
           <div className="row2" style={{ marginTop: 10 }}>
@@ -401,10 +375,6 @@ export function DetailsForm({
                 defaultValue={client.wsa_paid ?? ""}
                 disabled={!canEdit}
               />
-            </label>
-            <label className="field" style={{ flex: 2 }}>
-              Target jobs / employers
-              <input name="target_jobs" defaultValue={client.target_jobs} disabled={!canEdit} />
             </label>
           </div>
 

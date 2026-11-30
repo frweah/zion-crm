@@ -58,6 +58,7 @@ import { presetByKey } from "@/lib/report-presets";
 import { CAN_SEND_TEXTS } from "@/lib/threads-board-shape";
 import { MOVED_CLIENT_TABS, isClientTab, sectionWithPath, type ClientTab } from "@/lib/client-tabs";
 import { RecordSections } from "./record-sections";
+import { JobSearchPreferences } from "./job-search-preferences";
 import { IdentitySheet } from "./identity-sheet";
 import { NumbersAndContacts } from "./numbers-and-contacts";
 import { RecordingsPanel, type RecordingRow } from "./recordings-panel";
@@ -1032,6 +1033,18 @@ export default async function ClientPage({
 
     return shell(
       <>
+        {/* What they are looking for, before what has been tried for them
+            (client record brief, B3). The Job search board draws the same
+            three fields under "Looking for" - one place, two views. */}
+        <JobSearchPreferences
+          clientId={id}
+          targetJobs={detail.target_jobs ?? ""}
+          schedule={detail.schedule ?? ""}
+          assignedStaffId={detail.assigned_staff_id ?? null}
+          staff={staff.map((s) => ({ id: s.id, name: s.name }))}
+          canEdit={canEditDetails}
+        />
+
         {/* What we have tried, then what came of it: one timeline of the job search. */}
         <JobsPanel
           clientId={id}

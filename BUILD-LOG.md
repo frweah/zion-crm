@@ -13060,3 +13060,44 @@ once, in the Preferences sheet; the gear on the rail is the way there; and
 Communication shows the state without a control and says where it changes.
 4 of 4 fault cases held, and 9 of 9 on the field rules.
 `check-record-sections` gained the overlay rule. **70 checks in prebuild.**
+
+## B3 — Job search
+
+29 November 2026. The third section push, and a small one: three fields move
+and nothing else changes.
+
+**What this client is looking for, and who is looking with them.** The target
+jobs, the hours they can work and the job-search seat were on the Details
+card, which is a card about who somebody is. They are read every day by the
+person logging an application and by the Job search board, which draws the
+same three under "Looking for" - one place, two views, as the brief's landing
+mock-up puts it - and they were edited on a screen nobody doing a job search
+had a reason to open.
+
+The billing seat stayed where it is. Two people work a client (0121): the one
+who runs the search and the one who bills, and the second is Billing's, which
+is the push after next.
+
+The rail's seat line links here now, because this is where that seat is set.
+
+`check-one-place` earned its keep on the first run of this push: the three
+fields were taken out of the Details card's declaration and left in its
+markup, and the check failed with "shows assigned_staff_id, schedule,
+target_jobs and does not declare it, so those edits are dropped in silence" -
+which is exactly the bug it was written for, three pushes after it was
+written.
+
+### The Details card is nearly empty now
+
+What is left on it: the funding source, community employment, the status, the
+billing seat, the counselor, the referring office, the caseload and the WSA
+tier and dates. Billing takes most of that in its own push; the rest goes with
+Profile.
+
+### One thing to settle
+
+"Will work in" - `preferred_locations` - went to the identity sheet with the
+address and the numbers, because that is where the approved mapping put it.
+Reading the Job search landing mock-up again, it belongs with the target jobs
+and the schedule: "Warehouse · days · bus ≤45 min" is one answer to one
+question. It is the owner's to move, so it has not been moved.

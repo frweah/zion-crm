@@ -111,7 +111,11 @@ export function ClientRail({
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 className="rail-name">{name}</h2>
           <p className="rail-seat">
-            {assignedName ? `Job search ${assignedName}` : "Job search nobody"}
+            {/* Who runs the search is edited in Job search, where the person
+                doing it works; the office is Billing's and says so there. */}
+            <Link href={`/clients/${clientId}?tab=jobs`}>
+              {assignedName ? `Job search ${assignedName}` : "Job search nobody"}
+            </Link>
             {billingOffice ? ` · ${billingOffice}` : ""}
           </p>
         </div>
