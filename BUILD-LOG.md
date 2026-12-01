@@ -13941,3 +13941,38 @@ nothing.
 the screen names no warrant source or column. The mock-up still draws the
 tile, so the obvious next edit is to put it back, and the check is what
 notices.
+
+## Warrant search comes back, Admin only
+
+The owner ruling of 1 December, after the correction above: the ruling of 14
+November stands, and warrant search returns for Admin.
+
+It needed no migration and no change to any policy. `authenticated` already
+holds SELECT on every column of `warrant_lines`; the policy is
+`warrant_hands()`, which is `current_staff_role() = 'Admin'`; and the query
+runs as the person. So the same search answers the owner with rows and
+everybody else with none, and **nothing in the application repeats the rule**
+for it to drift from.
+
+Two things hold the shape of it.
+
+The read lives in `app/(app)/admin/warrants/search.ts`, because a warrant
+column may be named in that folder and nowhere else under `app/`. The search
+action calls it and never names a warrant column - and `check-warrants-stay`
+proved that was not a formality: the first version put `w.voucher` in the
+search action and was refused. The field the warrants folder hands back is
+called `number`, so the caller handles a number it cannot name.
+
+And the result opens the warrant queue carrying nothing. There is no screen
+for one warrant, but the reason that matters is the second one: an address is
+written to history, to server logs and to whatever the browser syncs, and a
+voucher number does not belong in any of them. `check-search` asserts the
+address has no digit in it.
+
+The check itself then failed on a `//` comment explaining why the number
+stays out of the URL - the same trap as C4 own warrant rule, two days
+running. It strips comments both ways now, as `check-warrants-stay` does: a
+rule that fails the explanation of itself is a rule somebody deletes the
+explanation to pass.
+
+5 of 5 fault cases held.

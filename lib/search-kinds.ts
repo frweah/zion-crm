@@ -12,7 +12,7 @@
  * can be wrong quietly. `check-search` runs them over made-up rows.
  */
 
-export const SEARCH_KINDS = ["client", "authorization", "counselor", "document"] as const;
+export const SEARCH_KINDS = ["client", "authorization", "counselor", "document", "warrant"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 /** The word on the right of a result, saying what opening it gets you. */
@@ -21,22 +21,28 @@ export const KIND_BADGE: Record<SearchKind, string> = {
   authorization: "Billing",
   counselor: "Counselor",
   document: "Document",
+  warrant: "Admin",
 };
 
 /**
- * Warrants are deliberately not searched.
+ * Warrants are searchable, and only the owner will ever find one.
  *
- * The mock-up lists them, Admin-only. They are left out for now, and the
- * reason first written here was wrong: that the RLS policy on `warrant_lines`
- * admitted Billing and so disagreed with the ruling of 14 November. That
- * policy is the one in 0092, superseded. The live policy is `warrant_hands()`
- * — `current_staff_role() = 'Admin'` — and `authenticated` holds SELECT on
- * every column, so the whole of the gate is RLS and a Billing seat reading
- * the table gets no rows rather than an error. A migration file was read and
- * believed over the database.
+ * They were left out at first, for a reason that was wrong: that the RLS
+ * policy on `warrant_lines` admitted Billing and so disagreed with the ruling
+ * of 14 November. That policy is the one in 0092, superseded. The live policy
+ * is `warrant_hands()` — `current_staff_role() = 'Admin'` — and
+ * `authenticated` holds SELECT on every column, so the whole of the gate is
+ * RLS. A Billing seat searching for a voucher gets no rows rather than an
+ * error, and nothing in the application repeats the rule for it to drift
+ * from. The owner upheld the ruling on 1 December and asked for the search
+ * back, Admin only, which is what the policy already delivers.
  *
- * So the ruling and the database agree, and always did. Nothing here asks for
- * a warrant yet, so nothing here can leak one.
+ * Two things hold the shape of it. The read lives in
+ * `app/(app)/admin/warrants/search.ts`, because a warrant column may be
+ * named there and nowhere else under `app/`; and the result opens the warrant
+ * queue rather than a warrant, because there is no screen for one and,
+ * more to the point, **a voucher number must not travel in a URL** — an
+ * address is written to history, to logs and to whatever the browser syncs.
  */
 
 /**
@@ -87,6 +93,8 @@ export function hrefFor(kind: SearchKind, id: string, clientId?: string): string
       return `/counselors/${id}`;
     case "document":
       return clientId ? `/clients/${clientId}?tab=documents` : "/admin/documents";
+    case "warrant":
+      return "/admin/warrants";
   }
 }
 
@@ -95,6 +103,7 @@ const KIND_ORDER: Record<SearchKind, number> = {
   authorization: 1,
   counselor: 2,
   document: 3,
+  warrant: 4,
 };
 
 /**

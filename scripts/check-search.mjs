@@ -60,10 +60,28 @@ const read = (p) => readFile(new URL(p, root), "utf8");
  * obvious next edit is to add them.
  */
 {
-  if (SEARCH_KINDS.includes("warrant")) {
-    fail("warrants are searchable, which the owner has not decided");
+  if (!SEARCH_KINDS.includes("warrant")) {
+    fail("warrants are not searchable, and the owner asked for them back on 1 December");
   } else {
-    ok("warrants are not among the kinds");
+    ok("a warrant can be found by its number");
+  }
+
+  /*
+   * And the number never travels in the address. There is no screen for one
+   * warrant, but the reason that matters is the second one: a URL is written
+   * to history, to server logs and to whatever the browser syncs, and a
+   * voucher number does not belong in any of them.
+   */
+  const where = hrefFor("warrant", "V1045812", "V1045812");
+  if (where !== "/admin/warrants") {
+    fail(`a warrant result opens ${where}, which is not the queue`);
+  } else {
+    ok("a warrant result opens the queue");
+  }
+  if (/\d/.test(where)) {
+    fail(`a warrant's address carries a number: ${where}`);
+  } else {
+    ok("and carries no number in the address");
   }
 
   /*
@@ -72,13 +90,49 @@ const read = (p) => readFile(new URL(p, root), "utf8");
    * left out — which would have taught the next person to delete the
    * explanation rather than keep the rule.
    */
+  /*
+   * The read itself stays where warrants are read. A warrant column may be
+   * named in app/(app)/admin/warrants/ and nowhere else under app/
+   * (check-warrants-stay holds that), so the search box calls into that
+   * folder rather than querying the table where it stands - and the field it
+   * gets back is deliberately not called what the column is called, so the
+   * caller handles a number it cannot name.
+   */
   for (const file of ["app/(app)/search-actions.ts", "app/(app)/client-search.tsx"]) {
     const src = await read(file);
     if (/\b(from|rpc)\(\s*["'`][a-z_]*warrant/i.test(src)) {
-      fail(`${file} reads a warrant table, and nothing in the search may ask for one`);
+      fail(`${file} queries a warrant table where it stands, and that read belongs under Admin → Warrants`);
+    }
+    // Comments stripped both ways, as check-warrants-stay does: the house
+    // style explains at length, and a rule that fails the explanation of
+    // itself is a rule somebody deletes the explanation to pass.
+    const code = src
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("//"))
+      .join("\n");
+    if (/\bvoucher\b/.test(code)) {
+      fail(`${file} names the voucher column, which may only be named under Admin → Warrants`);
     }
   }
-  if (!problems.length) ok("neither the search nor its box reads a warrant table");
+  const action = await read("app/(app)/search-actions.ts");
+  if (!/findWarrants\(/.test(action)) {
+    fail("the search does not ask the warrants folder for warrants, so there is nowhere the rule is kept");
+  } else {
+    ok("the search asks Admin → Warrants for them, and names no warrant column itself");
+  }
+
+  /*
+   * Only the owner is asked for. The gate is the database's - the policy on
+   * warrant_lines is warrant_hands() - and this is the saved query, not the
+   * rule; but a search that asked for warrants as anybody would be one
+   * missing read policy away from answering with one.
+   */
+  if (!/role === "Admin"/.test(action)) {
+    fail("the search asks for warrants whoever is signed in");
+  } else {
+    ok("only the owner is asked for warrants at all");
+  }
 }
 
 // ── what Enter opens ─────────────────────────────────────────

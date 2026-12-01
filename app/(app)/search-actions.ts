@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
 import { hrefFor, rankHits, worthAsking, type Hit } from "@/lib/search-kinds";
+import { findWarrants } from "./admin/warrants/search";
 
 /**
  * Finding a client from anywhere (Ctrl+K).
@@ -119,6 +120,34 @@ export async function findEverything(query: string): Promise<Hit[]> {
       detail: whose ? `document · ${whose}` : "document",
       href: hrefFor("document", d.id, d.client_id ?? undefined),
     });
+  }
+
+  /*
+   * And the warrants, which only the owner will ever get rows for (owner, 1
+   * December 2026).
+   *
+   * The read is `app/(app)/admin/warrants/search.ts`, because a warrant
+   * column may be named there and nowhere else under `app/`. The gate is the
+   * database's: the policy on warrant_lines is warrant_hands(), so a Billing
+   * seat asking gets nothing back. The role test here saves a query that
+   * would return nothing; it is not the rule, and must never become the only
+   * thing standing between a voucher and somebody who may not see one.
+   */
+  if (me.role === "Admin") {
+    for (const w of await findWarrants(q)) {
+      hits.push({
+        kind: "warrant",
+        id: w.id,
+        title: w.number,
+        detail: [w.who, w.amount == null ? null : `$${Number(w.amount).toFixed(2)}`]
+          .filter(Boolean)
+          .join(" · "),
+        ident: w.number,
+        // The queue, carrying no number: an address is written to history and
+        // to logs, and a voucher does not belong in either.
+        href: hrefFor("warrant", w.id),
+      });
+    }
   }
 
   return rankHits(hits, q).slice(0, 8);
