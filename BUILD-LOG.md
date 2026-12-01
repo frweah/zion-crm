@@ -13659,20 +13659,30 @@ be a second opinion about a question RLS already answers.
 
 ### Warrants are deliberately not searched
 
-The mock-up lists them, Admin-only. They are left out, and the reason is that
-**the access path does not agree with itself**. The RLS policy on
-`warrant_lines` (0092) admits Admin, Billing, and anybody granted
-billing-view. The ruling of 14 November makes warrants Admin's alone, and
-closed the structured routes with column grants and `warrant_hands()`.
-Reading a voucher number through PostgREST would therefore either be refused
-for everybody including Admin, or answer somebody the ruling says must not
-see it — and there is no way to tell which from the application without
-first deciding what the rule is.
+The mock-up lists them, Admin-only. They were left out, and **the reason
+given was wrong**. It is corrected here rather than rewritten, because the
+mistake is the useful part.
 
-That is the owner's decision, and not one to settle unattended at midnight
-for the sake of a search box. `check-search` asserts that neither the action
-nor the box reads a warrant table, because the mock-up listing them makes
-adding them the obvious next edit.
+What was written: that the access path did not agree with itself — the RLS
+policy on `warrant_lines` admitting Admin, Billing and anybody granted
+billing-view, against a ruling of 14 November making warrants Admin's alone —
+so reading a voucher would either be refused for everybody or answer somebody
+it must not, with no way to tell which.
+
+What is true: the live policy is `warrant_hands()`, which is
+`current_staff_role() = 'Admin'`. The policy admitting Billing is the version
+in **0092**, superseded by a later migration. The file was read and believed
+over the database, which is the drift the notes have warned about since
+October — *dump the thing before reasoning about it*. The column-grant half
+was wrong too: `authenticated` holds SELECT on all twenty columns of
+`warrant_lines`, and the whole of the gate is RLS. A Billing seat reading it
+gets **no rows, not an error**, and `verify_warrants_are_admins` has been
+asserting exactly that all along.
+
+So there was nothing to decide and nothing to narrow. The owner upheld the
+ruling on 1 December and asked for warrant search back, Admin only, which the
+policy as it stands already delivers: the same query answers the owner and
+returns nothing to anybody else.
 
 ### Two faults in the check
 
@@ -13781,8 +13791,13 @@ any file outside `app/(app)/admin/warrants/` — the ruling of 14 November, and
 the half no column grant can hold. The check caught the tile on the first
 build. A count is not a voucher number and Admin's Home is Admin's screen, so
 the tile may well be fine; but relaxing a warrant rule is the owner's to do,
-not something to do unattended at eleven at night to fit a tile in. Second
-time tonight warrants have been left alone for the same reason.
+not something to do unattended at eleven at night to fit a tile in.
+
+(Written at the time as "second time tonight warrants have been left alone
+for the same reason", which they were not. C4's reason was a misreading of a
+superseded migration and is corrected above; this one is the path rule, and
+it holds. The owner's answer on 1 December was a link to Admin → Warrants
+instead of a tile, which needs no warrant read at all.)
 
 **Four of the six "This month" rows.** Invoiced and Paid come from
 `billing_overview`. Authorized-not-yet-billed, applications logged,

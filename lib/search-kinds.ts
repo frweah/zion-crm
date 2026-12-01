@@ -26,18 +26,17 @@ export const KIND_BADGE: Record<SearchKind, string> = {
 /**
  * Warrants are deliberately not searched.
  *
- * The mock-up lists them, Admin-only, and they are left out until the owner
- * says how. The access path does not agree with itself: the RLS policy on
- * `warrant_lines` (0092) admits Admin, Billing and anybody with billing-view,
- * while the ruling of 14 November makes warrants Admin's alone and closed the
- * structured routes with column grants and `warrant_hands()`. Reading a
- * voucher number through PostgREST would therefore either be refused for
- * everybody including Admin, or answer somebody the ruling says must not see
- * it — and there is no way to tell which from here without deciding what the
- * rule is, which is the owner's to decide and not a thing to settle at
- * midnight for a search box.
+ * The mock-up lists them, Admin-only. They are left out for now, and the
+ * reason first written here was wrong: that the RLS policy on `warrant_lines`
+ * admitted Billing and so disagreed with the ruling of 14 November. That
+ * policy is the one in 0092, superseded. The live policy is `warrant_hands()`
+ * — `current_staff_role() = 'Admin'` — and `authenticated` holds SELECT on
+ * every column, so the whole of the gate is RLS and a Billing seat reading
+ * the table gets no rows rather than an error. A migration file was read and
+ * believed over the database.
  *
- * Nothing here asks for a warrant, so nothing here can leak one.
+ * So the ruling and the database agree, and always did. Nothing here asks for
+ * a warrant yet, so nothing here can leak one.
  */
 
 /**
