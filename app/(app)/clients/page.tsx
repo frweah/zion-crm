@@ -28,7 +28,7 @@ import { ClientRowActions } from "./row-actions";
 import { ColumnsPanel } from "./columns-panel";
 import { COLUMNS_KEY, columnsFor } from "@/lib/list-columns";
 import { JobBoard, type JobRow } from "./job-board";
-import { JOB_TAB, boardWeek, inJobSearch, type JobCounts } from "@/lib/job-board";
+import { JOB_TAB, arrivingFirst, boardWeek, inJobSearch, isArriving, onJobBoard, toApplyCount, type JobCounts } from "@/lib/job-board";
 import { addDays } from "@/lib/report-weeks";
 
 type Row = {
@@ -348,7 +348,10 @@ export default async function ClientsPage({
    * answer and this week's updates.
    */
   const jobWeek = boardWeek(today());
-  const jobSource = boardRows.filter((r) => inJobSearch(r));
+  // Everybody the board draws, those arriving first (owner, 1 December).
+  const jobSource = arrivingFirst(boardRows.filter((r) => onJobBoard(r)));
+  // And the ones the tiles count: nobody is applying for an intake yet.
+  const jobSearching = jobSource.filter((r) => inJobSearch(r));
   let jobRows: JobRow[] = [];
   let jobCounts: JobCounts | null = null;
 
@@ -430,6 +433,7 @@ export default async function ClientsPage({
       return {
         id: r.client_id,
         name: r.name,
+        arriving: isArriving(r),
         schedule: p?.schedule ?? null,
         preferred_locations: p?.preferred_locations ?? null,
         appliedThisWeek: appliedCount.get(r.client_id) ?? 0,
@@ -451,10 +455,10 @@ export default async function ClientsPage({
     });
 
     jobCounts = {
-      toApply: jobRows.filter((r) => r.appliedThisWeek === 0).length,
+      toApply: toApplyCount(jobRows),
       interviews: ((interviewRes.data ?? []) as unknown[]).length,
       drafted: drafted.size,
-      missing: jobSource.length - drafted.size,
+      missing: jobSearching.length - drafted.size,
     };
   }
 

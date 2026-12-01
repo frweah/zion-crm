@@ -14,6 +14,9 @@ import { readFile } from "node:fs/promises";
 import {
   JOB_STAGES,
   JOB_TAB,
+  arrivingFirst,
+  isArriving,
+  onJobBoard,
   appliedSaid,
   boardWeek,
   inJobSearch,
@@ -21,6 +24,7 @@ import {
   lookingFor,
   preferencesMissing,
   ratingSaid,
+  toApplyCount,
 } from "../lib/job-board.ts";
 import { STAGES } from "../lib/constants.ts";
 import { canReach, landingFor } from "../lib/roles.ts";
@@ -40,10 +44,69 @@ const root = new URL("../", import.meta.url);
     ok(`all ${JOB_STAGES.length} job-search stages are stages the practice has`);
   }
 
+  /*
+   * Those arriving are on the board and out of the counting (owner, 1
+   * December 2026). The job search needs to see who is coming in; nobody is
+   * applying for them yet, so a "to apply this week" tile that counted them
+   * would be large, true and no use.
+   */
   if (JOB_STAGES.includes("Intake") || JOB_STAGES.includes("Assessment")) {
-    fail("somebody not yet assessed is on the job search board, so 'to apply this week' counts people nobody is applying for");
+    fail("Intake or Assessment is counted as being in the job search, so 'to apply this week' counts people nobody is applying for");
   } else {
-    ok("the board starts after assessment");
+    ok("those arriving are not counted as being in the search");
+  }
+
+  for (const stage of ["Intake", "Assessment"]) {
+    if (!onJobBoard({ stage })) fail(`a client at ${stage} is not on the board, and the job search needs to see who is coming in`);
+    if (!isArriving({ stage })) fail(`${stage} is not treated as arriving`);
+    if (inJobSearch({ stage })) fail(`${stage} counts as being in the search`);
+  }
+  for (const stage of JOB_STAGES) {
+    if (isArriving({ stage })) fail(`${stage} is treated as arriving`);
+    if (!onJobBoard({ stage })) fail(`${stage} is not on the board`);
+  }
+  if (!problems.length) ok("those arriving are on the board, and only those in the search are in the search");
+
+  /* First, and each group in the order it came. */
+  {
+    const rows = [
+      { id: "a", stage: "Job Search" },
+      { id: "b", stage: "Intake" },
+      { id: "c", stage: "Job Coaching" },
+      { id: "d", stage: "Assessment" },
+    ];
+    const order = arrivingFirst(rows).map((r) => r.id).join("");
+    if (order !== "bdac") {
+      fail(`the board does not put those arriving first, in the order they came: ${order}`);
+    } else {
+      ok("those arriving come first, and each group keeps the order it arrived in");
+    }
+  }
+
+  {
+    const rows = [
+      { arriving: true, appliedThisWeek: 0 },
+      { arriving: true, appliedThisWeek: 0 },
+      { arriving: false, appliedThisWeek: 0 },
+      { arriving: false, appliedThisWeek: 2 },
+    ];
+    if (toApplyCount(rows) !== 1) {
+      fail(`the first tile counts ${toApplyCount(rows)} of those four, and only one is in the search with nothing out`);
+    } else {
+      ok("the first tile counts nobody who has not started");
+    }
+    const page = await readFile(new URL("app/(app)/clients/page.tsx", root), "utf8");
+    if (!/toApplyCount\(/.test(page)) {
+      fail("the screen counts them its own way, where no check can run it");
+    } else {
+      ok("the screen asks toApplyCount");
+    }
+  }
+
+  if (appliedSaid(0, true) !== "—") {
+    fail(`a client at intake is shown ${appliedSaid(0, true)} rather than a dash, which reads as a failure to apply`);
+  } else {
+    ok("a client still arriving shows a dash rather than a nought");
   }
 
   if (!inJobSearch({ stage: "Job Search" }) || inJobSearch({ stage: "Intake" })) {

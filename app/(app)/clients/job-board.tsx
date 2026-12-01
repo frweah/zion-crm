@@ -8,6 +8,8 @@ import type { NextStep } from "@/lib/next-steps";
 export type JobRow = {
   id: string;
   name: string;
+  /** On their way in rather than in the search: Intake or Assessment. */
+  arriving: boolean;
   schedule: string | null;
   preferred_locations: string | null;
   appliedThisWeek: number;
@@ -50,8 +52,8 @@ export function JobBoard({
     sort: {
       name: r.name.toLowerCase(),
       looking: lookingFor(r),
-      week: r.appliedThisWeek,
-      rating: ratingSaid(r.rating),
+      week: r.arriving ? -1 : r.appliedThisWeek,
+      rating: r.arriving ? "—" : ratingSaid(r.rating),
     },
     cells: {
       name: (
@@ -67,7 +69,7 @@ export function JobBoard({
       ) : (
         lookingFor(r)
       ),
-      week: appliedSaid(r.appliedThisWeek),
+      week: appliedSaid(r.appliedThisWeek, r.arriving),
       rating: ratingSaid(r.rating),
       next: r.next ? <ActionPill step={r.next} /> : <span className="lock">—</span>,
     },

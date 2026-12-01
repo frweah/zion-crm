@@ -24,18 +24,48 @@ import { mondayOf } from "./report-weeks.ts";
 export const JOB_TAB = "job";
 
 /**
- * Whose board this is: the stages where somebody is looking for work or has
- * just started it.
- *
- * Intake and Assessment are not here. A client who has not been assessed is
- * not yet the job search's, and putting them on the board would have made
- * "to apply for this week" count people nobody is applying for — a tile that
- * is large, true, and no use.
+ * The stages where somebody is looking for work or has just started it.
  */
 export const JOB_STAGES = ["Job Development", "Job Search", "Job Placement", "Job Coaching"] as const;
 
+/**
+ * And the ones on their way to it (owner, 1 December 2026).
+ *
+ * These were left off at first, on the reasoning that a client who has not
+ * been assessed is not yet the job search's. The owner's answer was that the
+ * job search needs to see who is coming in — so they are on the board, first,
+ * and kept out of the counting: nobody is applying for them yet, and a
+ * "to apply for this week" tile that counted them would be large, true and
+ * no use.
+ *
+ * First rather than mixed in, and with a dash rather than "0 applied", which
+ * is how the mock-up draws its one such row. A nought is a number somebody
+ * has to decide is not a problem; a dash is not a number at all.
+ */
+export const ARRIVING_STAGES = ["Intake", "Assessment"] as const;
+
 export function inJobSearch(c: { stage?: string | null }): boolean {
   return (JOB_STAGES as readonly string[]).includes((c.stage ?? "").trim());
+}
+
+export function isArriving(c: { stage?: string | null }): boolean {
+  return (ARRIVING_STAGES as readonly string[]).includes((c.stage ?? "").trim());
+}
+
+/** Everybody the board draws: those arriving, and those in the search. */
+export function onJobBoard(c: { stage?: string | null }): boolean {
+  return isArriving(c) || inJobSearch(c);
+}
+
+/**
+ * Those arriving first, each group keeping the order it came in.
+ *
+ * A stable partition rather than a sort: the rows arrive from the board's own
+ * query already ordered, and re-sorting them here would be this screen
+ * inventing an order of its own for the second time in two days.
+ */
+export function arrivingFirst<T extends { stage?: string | null }>(rows: readonly T[]): T[] {
+  return [...rows.filter(isArriving), ...rows.filter((r) => !isArriving(r))];
 }
 
 export type JobCounts = {
@@ -142,7 +172,27 @@ export function ratingSaid(r: { employer?: string | null; answer?: string | null
   return employer ? `${employer} — ${answer}` : answer;
 }
 
+/**
+ * How many the first tile counts: in the search, with nothing out since
+ * Monday.
+ *
+ * In lib rather than worked out on the screen, because the interesting half
+ * is the exclusion — a client at intake has not failed to apply, nobody has
+ * started applying for them — and an exclusion that lives in a page is one no
+ * check can run. The first version of this did live in the page, and the
+ * fault that removed the exclusion passed the check cleanly.
+ */
+export function toApplyCount(
+  rows: readonly { arriving: boolean; appliedThisWeek: number }[],
+): number {
+  return rows.filter((r) => !r.arriving && r.appliedThisWeek === 0).length;
+}
+
 /** What the "This week" column says: applications out since Monday. */
-export function appliedSaid(n: number): string {
+export function appliedSaid(n: number, arriving = false): string {
+  // A client still at intake has nothing applied for because nobody has
+  // started: that is a dash, not a nought. A nought is a number somebody has
+  // to look at and decide is not a problem.
+  if (arriving) return "—";
   return n === 0 ? "0 applied" : `${n} applied`;
 }

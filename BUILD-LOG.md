@@ -13976,3 +13976,26 @@ rule that fails the explanation of itself is a rule somebody deletes the
 explanation to pass.
 
 5 of 5 fault cases held.
+
+## Those arriving are on the job board
+
+The owner ruling of 1 December: Intake and Assessment clients appear, so the
+job search sees who is coming in. First, not mixed into the active rows, and
+with no applications yet.
+
+They had been left off on the reasoning that a client who has not been
+assessed is not yet the job search. That was the wrong half of a true
+thought: they are not in the search, and they are the search business all the
+same. So they are on the board and out of the counting. The first tile counts
+those *in* the search with nothing out since Monday; an intake has not failed
+to apply, because nobody has started applying for them.
+
+They show a dash rather than `0 applied`, which is how the mock-up draws its
+one such row. A nought is a number somebody has to look at and decide is not
+a problem; a dash is not a number at all.
+
+One of the five faults passed anyway, and it is the same lesson as the rest
+of the week. The exclusion lived in the page - `jobRows.filter((r) =>
+!r.arriving && ...)` - where no check could run it, so removing it left the
+check green. It is `toApplyCount` in lib now, run over four made-up rows, and
+the screen asks it.
