@@ -435,3 +435,58 @@ jobs:
             tail -40 idle.log 2>/dev/null || echo "nothing was timed"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ── a check that ran out of time used to say nothing ───────
+  #
+  # A job cancelled on its own timeout opens no issue and rolls nothing back.
+  # On 30 November 2026 ae98710 went out at 10:30, half an hour into the
+  # pg_stat_statements jam; its sweep was cancelled at the eighteen-minute
+  # wall with 1,094 seconds spent; and the commit stayed live and unverified
+  # for ten hours with nobody told. Of the three outcomes a check can have,
+  # silence is the only one nobody can act on.
+  #
+  # A job of its own rather than a step inside the sweep. A step would be
+  # racing the cancellation that triggered it: the runner is already tearing
+  # the job down. This one starts afterwards, and `always()` runs it even
+  # though what it reports on was cancelled.
+  #
+  # It does not roll back, and must not. A sweep that ran out of time did not
+  # find anything wrong - it did not find anything at all - and putting
+  # production back on the previous deployment on no evidence is the most
+  # expensive thing in this file.
+  told:
+    needs: [live, smoke, idle]
+    if: always() && (needs.smoke.result == 'cancelled' || needs.idle.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say that nothing is known
+        uses: actions/github-script@v7
+        env:
+          SMOKE: ${{ needs.smoke.result }}
+          IDLE: ${{ needs.idle.result }}
+          CHECKED: ${{ github.event_name == 'deployment_status' && 'https://crm.zionvocrehab.com' || inputs.url }}
+        with:
+          script: |
+            const sha = context.sha.slice(0, 7);
+            const ranOut = process.env.SMOKE === "cancelled";
+            const which = ranOut ? "The sweep" : "The screen timing";
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Deploy check ran out of time on ${sha}`,
+              assignees: ["frweah"],
+              body: [
+                `${which} for ${sha} was cancelled before it finished, so nothing is known about whether ${process.env.CHECKED} works.`,
+                "",
+                ranOut
+                  ? "**Production was left where it is.** A sweep that ran out of time found nothing wrong - it found nothing at all - and rolling back on no evidence is worse than waiting."
+                  : "**Production was left where it is.** The screens were walked and passed; only the timing was cut short.",
+                "",
+                `sweep: \`${process.env.SMOKE}\` · timing: \`${process.env.IDLE}\``,
+                "",
+                "Either the run was cancelled by hand, or a job hit its timeout. If it is the timeout: the sweep has eighteen minutes and the timing twenty-five, and a healthy sweep takes four to nine.",
+                "",
+                `[The run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
+              ].join("\n"),
+            });

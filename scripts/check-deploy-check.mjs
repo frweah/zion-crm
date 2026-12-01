@@ -202,6 +202,63 @@ if (checked === 0) {
   }
 }
 
+// ── 5. a check that ran out of time says so ──────────────────
+
+/**
+ * Of the three outcomes a deploy check can have, silence is the one nobody
+ * can act on. A job cancelled on its own timeout opens no issue and rolls
+ * nothing back: ae98710 went out at 10:30 on 30 November 2026, its sweep was
+ * cancelled at the eighteen-minute wall, and the commit stayed live and
+ * unverified for ten hours with nobody told.
+ *
+ * Asked of the workflow, because that is where the rule lives. The three
+ * things that matter are that something reports a cancelled sweep, that it
+ * is a job rather than a step inside the one being cancelled, and that it
+ * does not roll production back - a sweep that ran out of time found nothing
+ * wrong, it found nothing at all.
+ */
+{
+  const yml = readFileSync(new URL("../.github/workflows/smoke.yml", import.meta.url), "utf8");
+
+  const told = yml.slice(yml.indexOf("\n  told:"));
+  if (!yml.includes("\n  told:")) {
+    bad("nothing reports a deploy check that ran out of time, so a cancelled sweep is silence");
+  } else {
+    if (!/needs:\s*\[[^\]]*\bsmoke\b[^\]]*\]/.test(told)) {
+      bad("the job that reports a cancelled check does not wait for the sweep, so it cannot know");
+    }
+    if (!/if:\s*always\(\)/.test(told)) {
+      bad("the job that reports a cancelled check does not run with always(), so a cancelled sweep skips it too");
+    }
+    if (!/needs\.smoke\.result == 'cancelled'/.test(told)) {
+      bad("the job that reports a cancelled check does not ask whether the sweep was cancelled");
+    }
+    if (!/issues\.create/.test(told)) {
+      bad("the job that reports a cancelled check opens no issue, which is the whole of reporting it");
+    }
+    /*
+     * And it must not roll back. The rollback is gated on a screen that
+     * failed, and a sweep that ran out of time produced no screen result at
+     * all; putting production back on no evidence is the most expensive
+     * thing this workflow can do.
+     */
+    if (/rollback|promote|VERCEL_TOKEN/i.test(told)) {
+      bad("the job that reports a cancelled check touches production, and a check that found nothing is no reason to roll back");
+    }
+  }
+
+  /*
+   * The step inside the sweep stays failure-only on purpose. It reads
+   * smoke.log and the rollback's outputs, which only exist when the job got
+   * far enough to produce them - and a step added to a job being torn down
+   * is racing the cancellation that triggered it.
+   */
+  const sayso = yml.slice(yml.indexOf("- name: Say so"), yml.indexOf("\n  idle:"));
+  if (/if:\s*(always\(\)|failure\(\) \|\| cancelled\(\))/.test(sayso)) {
+    bad("the sweep's own report now runs on cancellation, where it is racing the teardown; the separate job is what reports that");
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   console.error(`\n  FAILED  ${problems.length} problem(s) with the deploy check itself`);

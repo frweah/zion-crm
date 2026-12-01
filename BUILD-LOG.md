@@ -13878,3 +13878,37 @@ Appending a bare quoted string to a `text[]` lets Postgres read the string as
 an array literal; the `format()` calls beside it are typed and were fine,
 which is exactly why it looked right. The literals are cast now, and the
 fault reports what it is supposed to.
+
+## A check that ran out of time says so
+
+A job cancelled on its own timeout opened no issue and rolled nothing back,
+which made silence one of the three things a deploy check could answer - and
+the only one nobody can act on. `ae98710` went out at 10:30 on 30 November,
+half an hour into the pg_stat_statements jam; its sweep was cancelled at the
+eighteen-minute wall with 1,094 seconds spent; and the commit stayed live and
+unverified for **ten hours** while there was no reason to think anything was
+wrong.
+
+It was found the next evening, and not by anything watching: by asking what
+the deploy check had made of the commit C1 was about to be stacked on. The
+owner asked the question. Nothing in the repository would have.
+
+The `told` job opens an issue when the sweep or the timing is cancelled,
+naming which of the two it was, what is therefore not known, and that
+production was left where it is.
+
+A **job** rather than a step inside the sweep, because a step added to a job
+being torn down is racing the cancellation that triggered it - the runner is
+already killing it. A separate job starts afterwards, and `always()` runs it
+even though what it reports on was cancelled.
+
+And it **does not roll back**, and must not. A sweep that ran out of time did
+not find something wrong; it found nothing at all, and putting production
+back on the previous deployment on no evidence is the most expensive thing in
+that file. `check-deploy-check` asserts that it waits for the sweep, runs on
+`always()`, asks whether the sweep was cancelled, opens an issue, and touches
+nothing of production - and that the sweep own failure-only report stays
+failure-only, because it reads a log and rollback outputs that a cancelled
+job never produced.
+
+7 of 7 fault cases held.

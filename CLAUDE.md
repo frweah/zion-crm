@@ -236,10 +236,23 @@ is visible. A flaky screen nothing shows is the same screen every week with
 nobody counting. Three things are not asked twice, because their answer cannot
 change in ten seconds — a session the check signed itself out of, a redirect
 to /login or the dashboard, and a redirect loop — and twelve second looks is
-all one run will pay for, because a job cancelled on its timeout opens no
-issue and rolls nothing back. The rule is `scripts/retry-screen.mjs` and
-`check-retry` asks it; the action posts are not retried, because posting twice
-is writing twice.
+all one run will pay for, because a job cancelled on its timeout still rolls
+nothing back. The rule is `scripts/retry-screen.mjs` and `check-retry` asks
+it; the action posts are not retried, because posting twice is writing twice.
+
+**A check that ran out of time says so.** It used to open no issue either,
+which made silence one of the three things a deploy check could answer — and
+the only one nobody can act on. `ae98710` went out at 10:30 on 30 November,
+its sweep was cancelled at the eighteen-minute wall with 1,094 seconds spent,
+and the commit stayed live and unverified for ten hours while the owner had
+no reason to think anything was wrong. The `told` job in `smoke.yml` opens an
+issue when the sweep or the timing is cancelled. It is a job rather than a
+step inside the sweep, because a step added to a job being torn down is
+racing the cancellation that triggered it; and it **does not roll back**, and
+must not — a sweep that ran out of time did not find something wrong, it
+found nothing at all, and putting production back on no evidence is the most
+expensive thing in that file. `check-deploy-check` asks all four, the fault
+put back.
 
 **A screen that answers 200 and draws nothing has failed**, so what the page
 must draw is part of the question the second look asks. The client threads
