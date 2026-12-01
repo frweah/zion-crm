@@ -132,6 +132,10 @@ export function everyLanding(): { role: Role; where: string; reachable: boolean 
   return ROLE_NAMES.map((role) => ({
     role,
     where: landingFor(role),
-    reachable: canReach(role, landingFor(role)),
+    // On the path alone: a landing may carry a tab — the job search lands on
+    // the Clients screen's job board (C7) — and canReach has always matched
+    // on the path, because refusing somebody a tab they can reach by
+    // clicking would be a gate that only annoys.
+    reachable: canReach(role, landingFor(role).split("?")[0]),
   }));
 }

@@ -23,6 +23,8 @@ export const ROLE_LABEL: Record<Role, string> = {
   "Case Manager": "Case Manager",
 };
 
+import { JOB_TAB } from "./job-board.ts";
+
 /**
  * Roles that are another role's work under a truer name.
  *
@@ -60,7 +62,9 @@ const LANDS_ON: Record<"Admin" | "Billing" | "Reports" | "Job Search", string> =
   Admin: "/dashboard",
   Billing: "/dashboard",
   Reports: "/my-clients",
-  "Job Search": "/my-clients",
+  // The job search board, which is a tab on Clients rather than a screen of
+  // its own (C7). "Rei never visits Home", as the mock-up puts it.
+  "Job Search": `/clients?tab=${JOB_TAB}`,
 };
 
 export function landingFor(role: Role): string {

@@ -13790,3 +13790,56 @@ placements and real contacts per active client have no function behind them
 yet — and inventing one here is precisely what the screen's own rule forbids.
 
 12 of 12 fault cases held. 74 of 83 check scripts run in prebuild.
+
+## C7 — the job search board, and where the job search lands
+
+A tab on Clients rather than a screen of its own, which is the mock-up's own
+wording: *the same board anyone can reach from Clients*. A new route would
+have meant a new navigation item, a new hub, and three checks that assume
+every screen has one above it; a tab is a parameter on a screen everybody can
+already reach. Job Search and Job Coach land on it now — *Rei never visits
+Home*, as the footnote puts it — which is C5's rule pointed at C7's board.
+
+Five columns, each one a thing somebody acts on: who they are, what they are
+looking for from their own job-search preferences, what has gone out since
+Monday, what the last employer's Friday answer said, and the one next step.
+The next step is `ActionPill`, the component the record's strip and the
+Clients board already draw, and the rows are the Board tab's own rows
+filtered to the stages after assessment — so the three screens cannot say
+different things about the same client, which is the whole reason the next
+step was moved into one engine in the first place.
+
+Three tiles, and **only two of them ever draw the eye**: clients with nothing
+applied for this week, and a Friday update nobody has drafted. Interviews
+booked are good news; a tile that shouts about every number teaches somebody
+to stop reading all of them.
+
+What each cell *says* is `lib/job-board.ts`, run over made-up clients: an
+empty preference is left out rather than drawn as a dangling separator, a
+client with none says "Not set" and offers to ask at intake, an answer reads
+"ZZ Freight — yes" rather than shouting it back, an answer survives an
+employer nobody could resolve, and the week runs Monday to Sunday as the
+weekly update's own week does.
+
+### What is not on it
+
+**Intake and Assessment**, deliberately. A client who has not been assessed
+is not yet the job search's, and counting them would have made "to apply for
+this week" a tile that is large, true and no use. The mock-up shows one such
+row, so this may be wrong — the stage list is one line if the owner wants
+them.
+
+**"Ratings waiting to be acted on."** `application_feedback` records the Yes
+or the No from the Friday text and nothing records having acted on it, so the
+tile would have had to invent its own meaning for "waiting". Third time
+tonight something has been left out rather than invented.
+
+**The "avoid" half of Looking for** — the employers-to-avoid list, which the
+B-half report already carries as unbuilt.
+
+One of the twelve faults passed anyway, and it is C3's fault again: the rule
+that the board draws the one pill was asked with a bare name, and an import
+line carries that name as surely as the call does. It asks for the drawn
+element now.
+
+12 of 12 fault cases held. 75 of 84 check scripts run in prebuild.

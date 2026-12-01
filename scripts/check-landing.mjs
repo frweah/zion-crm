@@ -98,7 +98,15 @@ const RULED = { "Job Coach": "Job Search", "Case Manager": "Reports" };
  * question from the one that will be asked at the door.
  */
 {
-  const bounced = ROLE_NAMES.filter((r) => !canReach(r, landingFor(r)));
+  /*
+   * On the path alone, because a landing may carry a tab: the job search
+   * lands on the Clients screen's job board (C7), which is `?tab=job`, and
+   * canReach has always matched on the path for the same reason — refusing
+   * somebody a tab they can reach by clicking would be a gate that only
+   * annoys.
+   */
+  const pathOf = (r) => landingFor(r).split("?")[0];
+  const bounced = ROLE_NAMES.filter((r) => !canReach(r, pathOf(r)));
   if (bounced.length) {
     for (const r of bounced) {
       fail(`${r} lands on ${landingFor(r)}, which ${r} cannot open — signing in bounces`);
@@ -110,10 +118,9 @@ const RULED = { "Job Coach": "Job Search", "Case Manager": "Reports" };
   // And it is a screen in the navigation rather than a corner of it that
   // happens to be allowed: a landing nobody can navigate back to is a trap.
   for (const r of ROLE_NAMES) {
-    const where = landingFor(r);
     const items = reachableFor(r).map((i) => i.href);
-    if (!items.includes(where)) {
-      fail(`${r} lands on ${where}, which is not in that role's navigation`);
+    if (!items.includes(pathOf(r))) {
+      fail(`${r} lands on ${landingFor(r)}, which is not in that role's navigation`);
     }
   }
   if (!problems.length) ok("every landing is a screen in that role's own navigation");

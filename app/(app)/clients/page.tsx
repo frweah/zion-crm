@@ -27,6 +27,9 @@ import { toClientBoardRows } from "@/lib/clients-board-shape";
 import { ClientRowActions } from "./row-actions";
 import { ColumnsPanel } from "./columns-panel";
 import { COLUMNS_KEY, columnsFor } from "@/lib/list-columns";
+import { JobBoard, type JobRow } from "./job-board";
+import { JOB_TAB, boardWeek, inJobSearch, type JobCounts } from "@/lib/job-board";
+import { addDays } from "@/lib/report-weeks";
 
 type Row = {
   id: string;
@@ -74,7 +77,8 @@ export default async function ClientsPage({
    * an inactive client, to search, or to put one back. The parameter is
    * `tab` rather than `view`, which the saved views already own.
    */
-  const tab = typeof raw.tab === "string" && raw.tab === "all" ? "all" : "board";
+  const tab =
+    typeof raw.tab === "string" && (raw.tab === "all" || raw.tab === JOB_TAB) ? raw.tab : "board";
 
   // Filters that the database can apply are applied there. The rest — name
   // sorting by counselor, quiet-since — need joined values, and at this
@@ -333,6 +337,127 @@ export default async function ClientsPage({
    */
   const shownColumns = columnsFor(me.role, columnsResult.data?.value);
 
+  /*
+   * The job search board (C7), read only when that tab is open.
+   *
+   * The rows are the board's own rows filtered to the job-search stages, so
+   * the client's name, stage and next step are the same values the Board tab
+   * shows — the three screens that draw a next step draw the same one. What
+   * is read here is only what the Board does not carry: the preferences, the
+   * applications since Monday, the interviews booked, the last employer's
+   * answer and this week's updates.
+   */
+  const jobWeek = boardWeek(today());
+  const jobSource = boardRows.filter((r) => inJobSearch(r));
+  let jobRows: JobRow[] = [];
+  let jobCounts: JobCounts | null = null;
+
+  if (tab === JOB_TAB) {
+    const ids = jobSource.map((r) => r.client_id);
+    const weekEnd = addDays(today(), 7);
+
+    const [prefsRes, appliedRes, interviewRes, feedbackRes, updatesRes] = await Promise.all([
+      ids.length
+        ? supabase.from("clients").select("id, schedule, preferred_locations").in("id", ids)
+        : { data: [] },
+      ids.length
+        ? supabase.from("lead_matches").select("client_id").in("client_id", ids).gte("applied_on", jobWeek)
+        : { data: [] },
+      ids.length
+        ? supabase
+            .from("lead_matches")
+            .select("id")
+            .in("client_id", ids)
+            .gte("interview_on", today())
+            .lte("interview_on", weekEnd)
+        : { data: [] },
+      ids.length
+        ? supabase
+            .from("application_feedback")
+            .select("client_id, answer, at, match_id")
+            .in("client_id", ids)
+            .order("at", { ascending: false })
+        : { data: [] },
+      ids.length
+        ? supabase.from("weekly_updates").select("client_id").eq("week_start", jobWeek).in("client_id", ids)
+        : { data: [] },
+    ]);
+
+    const prefs = new Map(
+      ((prefsRes.data ?? []) as { id: string; schedule: string | null; preferred_locations: string | null }[]).map(
+        (p) => [p.id, p],
+      ),
+    );
+
+    const appliedCount = new Map<string, number>();
+    for (const row of (appliedRes.data ?? []) as { client_id: string }[]) {
+      appliedCount.set(row.client_id, (appliedCount.get(row.client_id) ?? 0) + 1);
+    }
+
+    // The newest answer per client, and the employer behind it. Three small
+    // reads rather than an embed three tables deep: a self-joining embed is
+    // how a panel comes back empty with PGRST200 and nobody finds out.
+    const latest = new Map<string, { answer: string | null; match_id: string }>();
+    for (const row of (feedbackRes.data ?? []) as { client_id: string; answer: string | null; match_id: string }[]) {
+      if (!latest.has(row.client_id)) latest.set(row.client_id, { answer: row.answer, match_id: row.match_id });
+    }
+    const employerOf = new Map<string, string>();
+    if (latest.size) {
+      const matchIds = [...latest.values()].map((v) => v.match_id);
+      const { data: matches } = await supabase.from("lead_matches").select("id, lead_id").in("id", matchIds);
+      const leadIds = [...new Set(((matches ?? []) as { lead_id: string }[]).map((m) => m.lead_id))];
+      const { data: leads } = leadIds.length
+        ? await supabase.from("job_leads").select("id, employer_id").in("id", leadIds)
+        : { data: [] };
+      const employerIds = [...new Set(((leads ?? []) as { employer_id: string }[]).map((l) => l.employer_id))];
+      const { data: employers } = employerIds.length
+        ? await supabase.from("employers").select("id, name").in("id", employerIds)
+        : { data: [] };
+      const nameOf = new Map(((employers ?? []) as { id: string; name: string }[]).map((e) => [e.id, e.name]));
+      const leadEmployer = new Map(
+        ((leads ?? []) as { id: string; employer_id: string }[]).map((l) => [l.id, nameOf.get(l.employer_id) ?? ""]),
+      );
+      for (const m of (matches ?? []) as { id: string; lead_id: string }[]) {
+        employerOf.set(m.id, leadEmployer.get(m.lead_id) ?? "");
+      }
+    }
+
+    const drafted = new Set(((updatesRes.data ?? []) as { client_id: string }[]).map((u) => u.client_id));
+
+    jobRows = jobSource.map((r) => {
+      const p = prefs.get(r.client_id);
+      const answer = latest.get(r.client_id);
+      return {
+        id: r.client_id,
+        name: r.name,
+        schedule: p?.schedule ?? null,
+        preferred_locations: p?.preferred_locations ?? null,
+        appliedThisWeek: appliedCount.get(r.client_id) ?? 0,
+        rating: answer
+          ? { employer: employerOf.get(answer.match_id) ?? null, answer: answer.answer }
+          : null,
+        next: r.next_step
+          ? {
+              client_id: r.client_id,
+              when: null,
+              what: r.next_step,
+              who: null,
+              kind: r.next_kinds[0] ?? "",
+              action_href: r.next_step_href ?? `/clients/${r.client_id}`,
+              severity: Number(r.next_step_severity ?? 9),
+            }
+          : null,
+      };
+    });
+
+    jobCounts = {
+      toApply: jobRows.filter((r) => r.appliedThisWeek === 0).length,
+      interviews: ((interviewRes.data ?? []) as unknown[]).length,
+      drafted: drafted.size,
+      missing: jobSource.length - drafted.size,
+    };
+  }
+
   const columns = [
     ...shownColumns.map((col) => ({ key: col, label: CLIENT_SORT_LABELS[col] })),
     // Putting somebody back on the board, or taking them off (0223). Not
@@ -444,11 +569,18 @@ export default async function ClientsPage({
           <Link href="/clients" className={tab === "board" ? "on" : undefined}>
             Board ({boardRows.length})
           </Link>
+          <Link href={`/clients?tab=${JOB_TAB}`} className={tab === JOB_TAB ? "on" : undefined}>
+            Job search ({jobRows.length})
+          </Link>
           <Link href="/clients?tab=all" className={tab === "all" ? "on" : undefined}>
             All clients ({totalResult.count ?? 0})
           </Link>
         </div>
       </div>
+
+      {tab === JOB_TAB && jobCounts && (
+        <JobBoard rows={jobRows} counts={jobCounts} weekOf={jobWeek} />
+      )}
 
       {tab === "board" && (
         <>

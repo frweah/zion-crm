@@ -665,6 +665,17 @@ for (const [role, emailKey, passwordKey] of CLIENT_ROLES) {
   if (!list.ok) {
     all.push({ ...list, role, path: "/clients" });
   } else {
+    /*
+     * The job search board (C7), which is a tab rather than a screen in the
+     * navigation - so the walk, which follows the navigation, would never
+     * open it. A tab nothing opens is a screen nothing checks: it is where
+     * two roles now land, and the sweep would have reported a clean run with
+     * their front door throwing.
+     */
+    const jobTab = await open("/clients?tab=job");
+    if (!jobTab.ok) all.push({ ...jobTab, role, path: "/clients?tab=job" });
+  }
+  if (list.ok) {
     /**
      * Which client to open.
      *
