@@ -194,6 +194,27 @@ that does not exist, and it would have waited the full thirty-five minutes
 and reported nothing wrong. The short sha has the same failure: it is fine
 for `git`, and the deployments API treats it as unknown.
 
+**The database is the authority on its own state. A migration is history.**
+Any claim about what a policy, grant, function or setting does *today* is
+proven by running the verify script or querying live — never by reading a
+migration. A migration says what was done once; `create or replace` and a
+later migration say what was done after, and the file that reads most like
+the rule is usually the oldest one.
+
+This cost a feature. Warrant search was left out of C4 on the reasoning that
+the access path contradicted itself: 0092's policy on `warrant_lines` admits
+Admin, Billing and anybody with billing-view, against a ruling of 14 November
+making warrants Admin's alone. The live policy is `warrant_hands()`, which is
+`current_staff_role() = 'Admin'`, and 0092 was superseded. The column-grant
+half of the same reasoning was wrong too: `authenticated` holds SELECT on all
+twenty columns, so RLS is the whole of the gate and a Billing seat reading
+the table gets no rows rather than an error. `verify_warrants_are_admins` had
+been asserting exactly that all along and was not run until the owner asked a
+question it answered in three seconds.
+
+So: `pg_get_functiondef`, `pg_policy`, `information_schema`, or the verify
+script that already covers it. The suite is the evidence, and it is cheap.
+
 **One push at a time.** Never push while a deploy check is running on
 production: wait for the verdict. Four commits went out in half an hour on
 20 November and three of their runs overlapped, each deploy swapping
