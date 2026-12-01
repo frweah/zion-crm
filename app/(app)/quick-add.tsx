@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { CONTACT_METHODS, NEEDS_METHOD } from "@/lib/contact-methods";
 import { NOTE_TYPES, JOB_STATUSES } from "@/lib/constants";
 import { QUICK_KINDS, type QuickKind } from "@/lib/quick-add";
+import { ClientPicker } from "./client-picker";
 import { AddFileForm } from "./add-file";
 import { AddAuthorizationForm } from "./billing/billing-forms";
 import {
@@ -153,24 +154,13 @@ export function QuickAdd({
               <input type="hidden" name="what" value={kind} />
 
               {(needsClient || kind === "session") && (
-                <label className="field">
-                  Client{kind === "session" && " (optional)"}
-                  <select
-                    name="client_id"
-                    value={clientId}
-                    onChange={(e) => setClientId(e.target.value)}
-                    required={needsClient}
-                  >
-                    <option value="">
-                      {kind === "session" ? "Not about one client" : "Choose…"}
-                    </option>
-                    {options.clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <ClientPicker
+                  clients={options.clients}
+                  value={clientId}
+                  onChange={setClientId}
+                  label={kind === "session" ? "Client (optional)" : "Client"}
+                  noneLabel={kind === "session" ? "Not about one client" : undefined}
+                />
               )}
 
               {/* A file is not a quickAdd() row: its bytes go straight to
@@ -430,7 +420,12 @@ export function QuickAdd({
               {!(kind === "hours" && options.auths.length === 0) &&
                 !(kind === "interview" && (!clientId || (jobs?.length ?? 0) === 0)) && (
                 <div className="row2" style={{ marginTop: 12 }}>
-                  <button className="btn gold" type="submit" disabled={pending}>
+                  {/*
+                    A hidden field cannot be `required`, so the thing that
+                    used to stop an empty client reaching the server is gone
+                    with the select. The button holds it instead.
+                  */}
+                  <button className="btn gold" type="submit" disabled={pending || (needsClient && !clientId)}>
                     {pending
                       ? "Saving…"
                       : kind === "hours"

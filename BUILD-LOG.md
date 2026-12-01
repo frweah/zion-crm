@@ -13594,3 +13594,40 @@ Measured there, somebody on their default is told nothing at all, because
 nothing has been hidden.
 
 13 of 13 fault cases held. 71 of 80 check scripts run in prebuild.
+
+## C3 — the + finds the client by typing
+
+"One + everywhere" turned out to be already true: the "+" is rendered by the
+app layout, so every screen under it has had one since it was built. What was
+not true was the second half. The "+" asked for the client with a `<select>`
+of every client there is — fine at sixty-three, a scroll at two hundred, and
+the wrong shape for a box whose whole purpose is catching the thing somebody
+would otherwise forget between the car and the desk. The mock-up types three
+letters and picks the name out of four.
+
+The matching is `matchClients` in `lib/quick-add.ts`, which is where
+`check-quick-add` can run it over made-up names rather than over the
+practice's. The cases that matter are the ones nobody tries by hand: the
+untyped state offers the first few, because an empty box with no list under
+it reads as broken; capitals are ignored, so a name typed in a hurry still
+finds somebody; a query matching nobody offers nobody, which is how the wrong
+client gets picked by a tired hand; and at most eight come back, with a line
+saying to keep typing.
+
+**Taking the select out took a guard with it.** A hidden field cannot be
+`required`, so the thing that had been stopping an empty client reaching the
+server was gone the moment the dropdown was — and the failure would have been
+a form that posts, is refused, and loses the typing. The submit button holds
+it now, and the fault is one of the six put back.
+
+One of those six passed anyway, and it is the same shape as the two from C2:
+the rule "the picker asks matchClients" was asked with `includes()`, and the
+import line contains that name as surely as the call does, so tearing the
+call out of the body left the check perfectly green. It asks of the call now.
+
+Nothing else moved. The nine kinds, which roles may use each of them, and
+every form behind them are untouched, and the client still reaches the action
+as `client_id`, exactly as the select sent it — so no role's "+" offers
+anything different today than it did yesterday, only found differently.
+
+6 of 6 fault cases held. 71 of 80 check scripts run in prebuild.

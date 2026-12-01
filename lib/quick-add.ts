@@ -40,6 +40,32 @@ export const QUICK_KINDS = [
 
 export type QuickKind = (typeof QUICK_KINDS)[number]["key"];
 
+/** How many matches the picker offers at once. */
+export const PICKER_LIMIT = 8;
+
+/**
+ * Finding the client by typing their name (C3).
+ *
+ * The "+" asked for the client with a list of every client there is, which
+ * works at sixty-three and is a scroll at two hundred - and a list is the
+ * wrong shape for the thing quick add is for, which is catching something on
+ * the way between the car and the desk. The mock-up types three letters.
+ *
+ * Matching is a plain case-insensitive substring over the name, and the
+ * untyped state offers the first few rather than nothing: an empty box with
+ * no list under it looks broken, and somebody who opens the picker already
+ * knowing the name can still see it is working.
+ */
+export function matchClients<T extends { name: string }>(
+  clients: readonly T[],
+  query: string,
+  limit: number = PICKER_LIMIT,
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return clients.slice(0, limit);
+  return clients.filter((c) => c.name.toLowerCase().includes(q)).slice(0, limit);
+}
+
 /** Which kinds this person may use, in the order above. */
 export function kindsForRole(role: string): QuickKind[] {
   const canEdit = CAN_EDIT_CLIENTS.includes(role);
