@@ -183,6 +183,17 @@ deploy failed is reported as failed, with the reason.
 **Every report states the live production hash.** Not the local one, not the
 one that was pushed — the one the site is actually serving.
 
+**Never type a commit hash. Resolve it.** `git rev-parse` it, or take it from
+the output of the command that made it. A hash typed from memory is a hash
+that is wrong, and it fails in the worst way available: the deployments and
+workflow-runs APIs answer a sha they do not recognise with an empty list, not
+an error, so a made-up hash reads as *"no runs on that commit"* — which is
+also what a genuinely unchecked commit looks like. On the night of 30
+November three were typed in one run. One sent a check-waiter after a commit
+that does not exist, and it would have waited the full thirty-five minutes
+and reported nothing wrong. The short sha has the same failure: it is fine
+for `git`, and the deployments API treats it as unknown.
+
 **One push at a time.** Never push while a deploy check is running on
 production: wait for the verdict. Four commits went out in half an hour on
 20 November and three of their runs overlapped, each deploy swapping
