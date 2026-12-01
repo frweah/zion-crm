@@ -14,7 +14,7 @@
  */
 
 import { CLIENT_SORTS, CLIENT_SORT_LABELS, type ClientSort } from "./list-filters.ts";
-import { ROLE_NAMES, type Role } from "./roles.ts";
+import { ROLE_NAMES, baseRole, type Role } from "./roles.ts";
 
 /**
  * The one column nobody may put away.
@@ -54,10 +54,11 @@ export const DECLARED_COLUMNS: Record<"Admin" | "Billing" | "Reports" | "Job Sea
   "Job Search": ["name", "stage", "assigned", "availability", "applied", "nextInterview"],
 };
 
-const SAME_WORK: Record<"Case Manager" | "Job Coach", keyof typeof DECLARED_COLUMNS> = {
-  "Case Manager": "Reports",
-  "Job Coach": "Job Search",
-};
+/*
+ * The pairing itself is `baseRole` in lib/roles.ts now, beside the roles. It
+ * was written out here and not in the landing rule, so the columns treated a
+ * Job Coach as a Job Search seat and the front door did not.
+ */
 
 /**
  * A default is a *set*, and the order is the product's.
@@ -76,9 +77,7 @@ const inTableOrder = (cols: readonly ClientSort[]): ClientSort[] =>
 export const DEFAULT_COLUMNS: Record<Role, ClientSort[]> = Object.fromEntries(
   ROLE_NAMES.map((role) => [
     role,
-    inTableOrder(
-      role in SAME_WORK ? DECLARED_COLUMNS[SAME_WORK[role as keyof typeof SAME_WORK]] : DECLARED_COLUMNS[role as keyof typeof DECLARED_COLUMNS],
-    ),
+    inTableOrder(DECLARED_COLUMNS[baseRole(role) as keyof typeof DECLARED_COLUMNS]),
   ]),
 ) as Record<Role, ClientSort[]>;
 

@@ -13688,3 +13688,48 @@ longer row is a client now, so the kind's tie-break pulls the wrong way the
 moment the rule goes.
 
 12 of 12 fault cases held. 72 of 81 check scripts run in prebuild.
+
+## C5 — every role lands on its own work
+
+The front door named two roles. Job Search and Intake & Client Reports landed
+on their caseload; everybody else went to the practice-wide dashboard. Job
+Coach and Case Manager were added later as exactly those two roles' work
+under truer names, and nobody came back to the front door — so a Job Coach
+started the day on a view of the whole practice while the Job Search seat
+beside them opened the people they were seeing.
+
+The pairing had been **prose** in `lib/roles.ts` since October: *Job Coach is
+Job Search plus logging billable hours; Case Manager is Reports, under the
+name that says what the person actually does.* A comment is not something the
+rest of the application can ask, so every place that needed the pairing wrote
+it out again — and the place that forgot is the one that drifted. It is
+`SAME_WORK_AS` and `baseRole` now, and both the landing and the Clients
+list's columns read it; C2 had written its own copy a day earlier, which is
+why the columns had Job Coach right and the front door did not.
+
+`check-landing` asks every role where it lands and then asks **`canReach`**
+whether that role can open it. That is the same function the layout gates
+typed URLs with, so the check cannot drift from what the navigation actually
+allows, and the failure it prevents is circular: a landing somebody cannot
+reach bounces to Home, and Home sends them to the landing again. It also
+asserts the landing sits in that role's own navigation, because a screen
+reachable only by being sent to it is a trap.
+
+### Two circular assertions
+
+Both twin rules passed with the rule broken, and for the same reason: they
+asked the table under test which roles were twins, then asserted that each
+twin landed where its twin landed. That is true of *any* pairing, including a
+wrong one — pointing Job Coach at Billing passed cleanly, and so did adding
+Billing as Admin's work.
+
+The pairing is a ruling (Intake Automation Brief, 10 Oct 2026), so the check
+writes it out and compares. A roster is the wrong instrument for a list that
+grows and the right one for a ruling: a seventh role is a decision somebody
+has to come here and make on purpose.
+
+Nothing moves for Admin, Billing, Job Search or Reports — they land where
+they landed yesterday. What changes is Job Coach and Case Manager, who now
+land on `/my-clients` instead of `/dashboard`.
+
+6 of 6 fault cases held. 73 of 82 check scripts run in prebuild.

@@ -24,6 +24,50 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 /**
+ * Roles that are another role's work under a truer name.
+ *
+ * The comment above has said it in prose since October — Job Coach is Job
+ * Search plus logging billable hours, Case Manager is Reports — and prose is
+ * not something the rest of the application can ask. Every place that has to
+ * treat the two pairs alike was therefore writing the pairing out again, and
+ * the places that forgot are where the pairs quietly diverged: the Clients
+ * list's columns had it, and this file's own landing rule did not, so a Job
+ * Coach was sent to the practice-wide dashboard while the Job Search seat
+ * beside them opened their caseload.
+ */
+export const SAME_WORK_AS: Partial<Record<Role, Role>> = {
+  "Job Coach": "Job Search",
+  "Case Manager": "Reports",
+};
+
+/** The role whose work this one is. Itself, for the four that are their own. */
+export function baseRole(role: Role): Role {
+  return SAME_WORK_AS[role] ?? role;
+}
+
+/**
+ * Where a person lands when they sign in, or press Home (C5).
+ *
+ * Somebody with a caseload lands on their caseload: Job Search and Intake &
+ * Client Reports start the day asking who they are seeing and what those
+ * people need, not what is happening across the practice. Admin and Billing
+ * land on the dashboard, which is the practice-wide view they do want.
+ *
+ * Asked of `baseRole`, so the two roles that are somebody else's work land
+ * where that work lands and cannot drift apart from it again.
+ */
+const LANDS_ON: Record<"Admin" | "Billing" | "Reports" | "Job Search", string> = {
+  Admin: "/dashboard",
+  Billing: "/dashboard",
+  Reports: "/my-clients",
+  "Job Search": "/my-clients",
+};
+
+export function landingFor(role: Role): string {
+  return LANDS_ON[baseRole(role) as keyof typeof LANDS_ON];
+}
+
+/**
  * Areas Admin can give one person beyond their role (0092).
  *
  * Roles stay the default and a grant only adds. People and Admin → System are
