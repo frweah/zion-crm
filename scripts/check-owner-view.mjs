@@ -198,6 +198,25 @@ const QUIET = {
    * amount or a bare count in the component is either a number nobody read
    * from a board, or a placeholder somebody forgot.
    */
+  /*
+   * Warrants reach this screen as a link and never as a number (owner, 1
+   * December 2026). A count is a read, and a warrant read outside
+   * app/(app)/admin/warrants/ is what check-warrants-stay exists to refuse;
+   * the mock-up's fifth tile would have been exactly that. Asserted here as
+   * well, because the mock-up still draws the tile and the obvious edit is
+   * to put it back.
+   */
+  if (!/href="\/admin\/warrants"/.test(view)) {
+    fail("the owner's view does not link to Admin → Warrants, which is where warrants are matched");
+  } else {
+    ok("warrants reach the owner's view as a link");
+  }
+  if (/warrantLines|warrants_not_accounted_for|voucher/.test(view)) {
+    fail("the owner's view counts warrants, and a count is a read the path rule refuses");
+  } else {
+    ok("and never as a count");
+  }
+
   const literals = view
     .split("\n")
     .filter((l) => !l.trim().startsWith("*") && !l.trim().startsWith("//"))

@@ -13927,3 +13927,17 @@ failure-only, because it reads a log and rollback outputs that a cancelled
 job never produced.
 
 7 of 7 fault cases held.
+
+### Warrants reach the owner Home as a link
+
+The owner ruling of 1 December: no warrant tile, a link to Admin -> Warrants
+instead. A count is a read, and a warrant read outside
+`app/(app)/admin/warrants/` is exactly what `check-warrants-stay` refuses -
+so the mock-up fifth tile could not have gone on without relaxing the rule
+that holds the 14 November ruling together. A link names the screen and reads
+nothing.
+
+`check-owner-view` asserts both halves now: that the link is there, and that
+the screen names no warrant source or column. The mock-up still draws the
+tile, so the obvious next edit is to put it back, and the check is what
+notices.

@@ -31,6 +31,21 @@ export function OwnerView({
     <>
       <HomeTiles tiles={ownerTiles(counts)} />
 
+      {/*
+        A link, not a tile (owner, 1 December 2026).
+
+        The mock-up draws "Warrant lines to match" as a fifth tile with a
+        count on it, and a count is a read: check-warrants-stay refuses a
+        warrant read from any file outside app/(app)/admin/warrants/, which
+        is the half of the 14 November ruling no column grant can hold. The
+        owner's answer was a link instead. A link names the screen and reads
+        nothing, so the rule is untouched and the one place warrants live is
+        still the one place they live.
+      */}
+      <p className="lock" style={{ marginTop: 8 }}>
+        Warrant lines are matched on <Link href="/admin/warrants">Admin → Warrants</Link>
+      </p>
+
       <div className="row2" style={{ alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
         <section className="card" style={{ flex: "1 1 280px", minWidth: 0 }} aria-labelledby="owner-month">
           <h2 className="h2" id="owner-month">
