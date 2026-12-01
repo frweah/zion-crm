@@ -78,6 +78,50 @@ export function kindWord(kind: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+/**
+ * The fix a kind names, and where pressing it starts (brief, C1).
+ *
+ * A pill that says "Consent" tells somebody what is wrong. A pill that says
+ * "Record consent" and opens the place it is recorded does the first step of
+ * the work, and the difference is the hunt through six screens that used to
+ * sit between the two. The owner's examples are the three here: a form
+ * holding up billing drafts the request to the counselor, a missing consent
+ * opens the consent capture, and an unanswered client opens the thread.
+ *
+ * Where a kind has no fix it has no button. "Quiet fourteen days" is not one
+ * thing to press - it is a judgement about what to do next - and a button
+ * that opened a screen and called that a fix would be a button nobody
+ * presses twice.
+ *
+ * The href is built here rather than taken from the row, because the row's
+ * `action_href` is **where it is dealt with** and this is **what starts it**:
+ * for a form those are two different screens, and for consent the row's link
+ * went to a section that no longer exists.
+ */
+export const FIX: Record<string, { words: string; href: (clientId: string) => string }> = {
+  consent: {
+    words: "Record consent",
+    href: (id) => `/clients/${id}?tab=messages&edit=preferences#texting`,
+  },
+  form: {
+    // The compose screen picks the counselor off the record and copies the
+    // billing office; this only has to open it about the right client.
+    words: "Draft the request",
+    href: (id) => `/mail/compose?client=${id}`,
+  },
+  reply: {
+    words: "Reply",
+    href: (id) => `/clients/${id}?tab=messages`,
+  },
+};
+
+/** The fix for a step, or nothing where the kind names none. */
+export function fixFor(step: { kind: string; client_id: string | null }): { words: string; href: string } | null {
+  const fix = FIX[step.kind];
+  if (!fix || !step.client_id) return null;
+  return { words: fix.words, href: fix.href(step.client_id) };
+}
+
 /** The label a count of this kind carries on a tile. */
 export function kindCount(kind: string, n: number): string {
   const word = kindWord(kind);

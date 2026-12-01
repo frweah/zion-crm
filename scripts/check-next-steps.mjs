@@ -18,6 +18,8 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import {
   KINDS,
   KIND_WORD,
+  FIX,
+  fixFor,
   kindWord,
   kindCount,
   severityClass,
@@ -239,6 +241,69 @@ if (!/row\.next_step/.test(board)) {
   fail("the board does not show the engine's answer");
 }
 ok("the board shows one cell and its tiles filter on the same answer");
+
+/*
+ * ── a pill that names a fix starts it (brief, C1) ────────────
+ *
+ * The owner's three examples: a form holding up billing drafts the request
+ * to the counselor, a missing consent opens the consent capture, and an
+ * unanswered client opens the thread. The rest of the kinds name no fix and
+ * carry no button, which is deliberate - "quiet fourteen days" is a
+ * judgement, not a thing to press.
+ *
+ * Asked of the vocabulary and of the screens: the fix exists, it builds an
+ * address that names the client, and the three screens draw the one
+ * component rather than their own version of it. Three screens drawing this
+ * themselves is exactly how the word "stability" reached a client's record.
+ */
+{
+  for (const kind of ["form", "consent", "reply"]) {
+    const fix = fixFor({ kind, client_id: "11111111-2222-3333-4444-555555555555" });
+    if (!fix) {
+      fail(`${kind} names no fix, and the brief's C1 says its pill is a button that starts one`);
+      continue;
+    }
+    if (!fix.words || fix.words.length < 3) fail(`${kind}'s fix has no words on its button`);
+    if (!fix.href.includes("11111111-2222-3333-4444-555555555555")) {
+      fail(`${kind}'s fix does not open anything about the client it is for`);
+    }
+  }
+  // Consent is recorded behind the gear since b3c7740. Profile is gone, and
+  // the address that used to be right now opens the identity sheet.
+  const consent = fixFor({ kind: "consent", client_id: "x" });
+  if (consent && (!/edit=preferences/.test(consent.href) || /tab=profile/.test(consent.href))) {
+    fail("the consent fix does not open Preferences, which is the only place consent is recorded");
+  }
+  // A kind nobody has given a fix is not a failure; a fix for a kind the
+  // vocabulary does not know is, because nothing would ever draw it.
+  for (const kind of Object.keys(FIX)) {
+    if (!KINDS.includes(kind)) fail(`${kind} has a fix and is not a kind the engine returns`);
+  }
+  if (!problems.length) ok(`${Object.keys(FIX).length} kinds name a fix, and each opens the client it is about`);
+
+  // One component. A screen that pairs the kind's word with the severity
+  // class is drawing its own pill.
+  const PILL = "app/(app)/action-pill.tsx";
+  /*
+   * `severityClass` colours a next step, and only the pill does that now.
+   *
+   * The first version of this rule allowed a file that mentioned ActionPill
+   * anywhere, and a fault that left the import in place while drawing its
+   * own chip passed it. The call is the thing: a screen that colours a kind
+   * is drawing a pill, whatever else it imports.
+   */
+  const own = [];
+  for (const rel of sources.filter((f) => f.startsWith("app/") && f.endsWith(".tsx"))) {
+    if (rel === PILL) continue;
+    const src = readFileSync(new URL(rel, root), "utf8");
+    if (/severityClass\(/.test(src)) own.push(rel);
+  }
+  if (own.length) {
+    fail(`${own.join(", ")} draws its own pill instead of ActionPill, which is how the three drift apart`);
+  } else {
+    ok("the pill is one component, and the screens that show a next step draw that one");
+  }
+}
 
 if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);

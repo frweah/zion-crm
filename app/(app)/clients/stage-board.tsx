@@ -15,7 +15,7 @@ import {
   reportOverdue,
   type ClientBoardRow,
 } from "@/lib/clients-board-shape";
-import { kindWord, severityClass } from "@/lib/next-steps";
+import { ActionPill } from "../action-pill";
 import {
   BoardHead,
   BoardToolbar,
@@ -178,9 +178,20 @@ function NextStepCell({ row }: { row: ClientBoardRow }) {
         <Link href={row.next_step_href ?? `/clients/${row.client_id}`}>{row.next_step}</Link>
       </div>
       <div className="lock">
-        <span className={severityClass(row.next_step_severity)}>
-          {kindWord(row.next_kinds[0] ?? "")}
-        </span>
+        {/* The same pill the record and Home draw (C1): a kind that names a
+            fix is the button that starts it. */}
+        <ActionPill
+          step={{
+            client_id: row.client_id,
+            when: null,
+            what: row.next_step ?? "",
+            who: null,
+            kind: row.next_kinds[0] ?? "",
+            action_href: row.next_step_href ?? `/clients/${row.client_id}`,
+            severity: Number(row.next_step_severity ?? 9),
+          }}
+          showWhat={false}
+        />
         {rest > 0 && <> · {rest} more waiting</>}
       </div>
     </>

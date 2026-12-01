@@ -13372,3 +13372,41 @@ repository's memory notes, it has now happened three times in one day, and
 each time the fault case is what found it. The check is repaired, and every
 `.mjs`, `.ts`, `.tsx` and `.sql` in the tree was searched for the character.
 There were no others.
+
+## C1 — a pill that names a fix starts it
+
+30 November 2026. The first of the boards phase.
+
+Three screens drew the engine's answer: the record's strip, the Clients
+board's Next step cell, and the list behind Home's counters. All three said a
+word for the kind and the sentence the engine wrote, and all three sent the
+reader to the screen where the work is done - which is not the same as
+starting it.
+
+**The pill is a button where the kind names a fix.** Consent is "Record
+consent" and opens the consent capture. A form holding up billing is "Draft
+the request" and opens the letter to the counselor, which picks the recipient
+off the record and copies the billing office. An unanswered client opens the
+thread. Everything else keeps its word and no button, deliberately: "quiet
+fourteen days" is a judgement rather than a thing to press.
+
+**One component**, because three screens drawing this themselves is how the
+word "stability" reached a client's record in the first place.
+`lib/next-steps.ts` holds which kinds have a fix and what each button says,
+beside the word each kind is called, so `check-next-steps` runs the lot over
+made-up input before every build.
+
+### The fault it found
+
+The engine has told people to record consent at `?tab=profile#texting` since
+it was built. **Profile was removed yesterday**, and that address now opens
+the identity sheet - the name, the phone, the address - which is not where
+consent is recorded and has no `#texting` on it. 0414 points the row at
+Preferences, where consent moved on 29 November, and the pill builds the same
+address from the kind, so the two agree by construction rather than by
+somebody remembering.
+
+5 of 5 fault cases held. One passed first time: the rule accepted any file
+that mentioned `ActionPill` anywhere, and the fault left the import in place
+while drawing its own chip. It asks who calls `severityClass` now, which is
+the thing itself.

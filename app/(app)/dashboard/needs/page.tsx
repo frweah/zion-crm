@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/session";
 import { PRACTICE_TZ } from "@/lib/constants";
 import { createClient } from "@/lib/supabase/server";
 import { byKind, kindWord, kindCount, worstFirst, type NextStep } from "@/lib/next-steps";
+import { ActionPill } from "../../action-pill";
 import { RecordHeader } from "../../record-header";
 import { DataTable } from "../../data-table";
 
@@ -105,7 +106,9 @@ export default async function NeedsPage({
                 <>
                   <Link href={r.action_href} style={{ fontWeight: 600 }}>
                     {r.what}
-                  </Link>
+                  </Link>{" "}
+                  {/* The fix, where the kind names one (C1). */}
+                  <ActionPill step={r} showWhat={false} />
                   <div className="lock">
                     {r.client_id ? (names.get(r.client_id) ?? "a client") : "nobody's client"}
                   </div>

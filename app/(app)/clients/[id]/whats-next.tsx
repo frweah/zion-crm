@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { MONEY_WORDS } from "@/lib/money-words";
-import { kindWord, worstFirst, type NextStep } from "@/lib/next-steps";
+import { worstFirst, type NextStep } from "@/lib/next-steps";
+import { ActionPill } from "../../action-pill";
 
 /**
  * What this client needs, under their name.
@@ -33,10 +34,11 @@ export function WhatsNext({ items }: { items: NextStep[] }) {
       {worstFirst(items).map((item, i) => (
         <li key={`${item.kind}-${i}`} className={item.severity <= 1 ? "soon" : undefined}>
           <Link href={item.action_href}>
-            <span className="lock">{kindWord(item.kind)}</span>
             <b>{item.what}</b>
             {item.who && <span className="next-detail">{item.who}</span>}
-          </Link>
+          </Link>{" "}
+          {/* The pill is the fix where the kind names one (C1). */}
+          <ActionPill step={item} showWhat={false} />
         </li>
       ))}
     </ul>

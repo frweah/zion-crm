@@ -3819,6 +3819,14 @@ table.board tr.sub:hover .pin-client { background: var(--accent-soft-hover); }
   font-size: var(--text-md);
   color: var(--muted);
 }
+/* The pill that is a fix (C1). A chip's size, a button's behaviour: it sits
+   in a line of text on three screens, so it cannot have a button's padding. */
+.pill-fix {
+  padding: 1px 8px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
 .rail-gear {
   flex: 0 0 auto;
   width: 30px;
