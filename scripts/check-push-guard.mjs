@@ -379,7 +379,21 @@ const ask = (runs, stdin) =>
       cwd: root,
       input: stdin,
       encoding: "utf8",
-      env: { ...process.env, ZION_STUB_RUNS: JSON.stringify(runs), ZION_PUSH_ANYWAY: "" },
+      /**
+       * One rule at a time. `--before-push` now refuses a push in the
+       * practice's working day as well (30 November 2026,
+       * scripts/quiet-window.mjs), and that rule would answer first and
+       * every assertion below would be about the hour rather than about a
+       * check in flight - so this check, which runs in prebuild at whatever
+       * hour the owner deploys, would fail all day. The daytime rule is
+       * asked by check-quiet-window instead.
+       */
+      env: {
+        ...process.env,
+        ZION_STUB_RUNS: JSON.stringify(runs),
+        ZION_PUSH_ANYWAY: "",
+        ZION_DAYTIME_OK: "1",
+      },
       timeout: 60000,
     },
   );

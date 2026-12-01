@@ -92,6 +92,24 @@ if (BEFORE_PUSH) {
   let runs = [];
   let unknown = null;
 
+  /**
+   * And the other rule about when a push may go out, 30 November 2026: a push
+   * starts a sweep, a sweep walks every screen against production, and the
+   * working day belongs to the practice. Asked before GitHub, because a push
+   * refused for the hour of the day does not need the network to be refused.
+   *
+   * ZION_PUSH_ANYWAY passes it, as it passes the other rule - production
+   * being broken is the case that exception exists for.
+   */
+  if (reachesProduction(refs) && !anyway) {
+    const { refusal } = await import("./quiet-window.mjs");
+    const no = refusal("this push");
+    if (no) {
+      console.error(`  FAILED  ${no}`);
+      process.exit(1);
+    }
+  }
+
   // Asked only when the answer could change anything: a push to the portal
   // branch deploys nothing and must not need the network to go out.
   if (reachesProduction(refs) && !anyway) {

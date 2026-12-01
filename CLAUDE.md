@@ -120,6 +120,46 @@ Two checks need database credentials and so are run by hand rather than in
   `scripts/check-end-of-day.mjs` — behaviour that needs two connections or a
   real transaction.
 
+**The working day belongs to the practice.** The verify suite and the smoke
+sweeps build fixtures and walk every screen against production, so they do not
+run against it between **7am and 7pm Mountain on a weekday**, and a push in
+that window waits for the evening — a push starts a sweep. On 30 November 2026
+that traffic arrived on a database already labouring: from 10:01 Mountain,
+PostgREST could not reload its schema cache, the pooler could not run its
+authentication query, six pg_cron jobs reported "job startup timeout", and a
+member of staff was locked out at 12:53. The jam itself was not ours — 88 days
+of `pg_stat_statements` being read under an exclusive lock — but the suite and
+the sweeps were queued behind it and adding to it, while the owner was
+deciding what to believe and the practice was trying to work.
+
+When the owner says so: `ZION_DAYTIME_OK=1`. `ZION_PUSH_ANYWAY=1` stays what
+it was and passes this rule too, because production being broken is the case
+that exception exists for. A **migration is deliberately not refused** — a
+migration is something being done on purpose and watched, not a sweep — and
+**nothing in `prebuild` may ask the rule**, because prebuild runs inside the
+deployment and a build refused for the hour of the day would make the working
+day unshippable. The sweep a **deployment** starts is let through for the same
+reason: the push already asked, so refusing it would leave an emergency fix
+live with no check at all. That event is `deployment_status` and not `push` —
+Vercel reports the deployment and the report starts the workflow, so no push
+ever reaches the sweep. The first version of this rule trusted `push`, which
+would have refused every deploy check in the window, and the check asserted
+the same two event names the workflow cannot fire; `check-quiet-window` now
+reads `smoke.yml`'s own triggers and refuses an event the workflow cannot
+start it with. The rule is `scripts/quiet-window.mjs`, read in Mountain time
+rather than the machine's — a GitHub runner thinks in UTC, and a rule about
+the practice's morning that reads UTC refuses the evening and permits the
+morning. `check-quiet-window` asks it, by freezing the clock and running every
+entry point at both ends of the day.
+
+**A check that spends over a minute of the database is reported, not just
+run.** Nobody could say what the suite's 91 scripts cost that afternoon,
+because nothing had ever timed them — the suite printed "ok" and moved on. So
+`verify-all` now prints what each script spent, names the three slowest, says
+out loud anything over **60 seconds** of database time, and records the total
+alongside the result. Nothing is refused for being slow: a script that got
+slower is the evidence, and killing it throws the evidence away.
+
 **A check that asks a question merely near the rule passes the bug it was
 written for.** This has happened often enough to be the first thing to
 suspect: `check-nav` asserted a hub *had a page* when the rule was whether

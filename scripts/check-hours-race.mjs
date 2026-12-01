@@ -38,6 +38,8 @@
  */
 import pg from "pg";
 
+import { refuseIfWorkingDay } from "./quiet-window.mjs";
+
 const config = {
   host: process.env.SUPABASE_DB_HOST,
   port: Number(process.env.SUPABASE_DB_PORT ?? 5432),
@@ -52,6 +54,12 @@ if (!config.host || !config.password) {
   console.error("SUPABASE_DB_HOST and SUPABASE_DB_PASSWORD must be set in .env.local");
   process.exit(1);
 }
+
+// The working day belongs to the practice (30 November 2026, and
+// scripts/quiet-window.mjs says why). This one builds fixtures on production
+// and holds two connections open against each other, so it waits for the
+// evening.
+refuseIfWorkingDay("the hours race check");
 
 const problems = [];
 const ok = (m) => console.log(`  ok  ${m}`);

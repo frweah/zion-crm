@@ -11,10 +11,23 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import pg from "pg";
 
+import { refuseIfWorkingDay, spentLine } from "./quiet-window.mjs";
+
 const files = process.argv.slice(2);
 if (files.length === 0) {
   console.error("Usage: node --env-file=.env.local scripts/run-sql.mjs <file.sql> ...");
   process.exit(1);
+}
+
+/**
+ * The verify suite does not run against production in the working day (30
+ * November 2026). Asked of the files rather than of the caller, because the
+ * suite is run through this script as often as through verify-all.mjs - and
+ * a migration is deliberately not refused: a migration is a thing the owner
+ * is doing on purpose and watching, not a sweep.
+ */
+if (files.some((f) => /^verify_.*\.sql$/.test(basename(f)))) {
+  refuseIfWorkingDay("the verify suite");
 }
 
 const config = {
@@ -49,11 +62,16 @@ let failed = false;
 for (const file of files) {
   const label = basename(file);
   process.stdout.write(`${label} ... `);
+  const started = Date.now();
   try {
     const sql = await readFile(file, "utf8");
     console.log("");
     await client.query(sql);
-    console.log(`   OK  ${label}\n`);
+    console.log(`   OK  ${label}  ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    // Over a minute of the database is reported rather than just spent.
+    const said = spentLine(label, Date.now() - started);
+    if (said) console.log(said);
+    console.log("");
   } catch (err) {
     failed = true;
     console.error(`   FAILED  ${label}`);

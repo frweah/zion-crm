@@ -30,6 +30,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { hostname, userInfo } from "node:os";
 import pg from "pg";
 
+import { refuseIfWorkingDay, spentLine, DB_TIME_BUDGET_MS } from "./quiet-window.mjs";
+
 const DIR = new URL("../supabase/", import.meta.url);
 
 const config = {
@@ -48,6 +50,11 @@ if (!config.host || !config.password) {
   process.exit(2);
 }
 
+// The working day belongs to the practice (30 November 2026, and
+// scripts/quiet-window.mjs says why). Asked before the connection, because
+// the point is not to open one.
+refuseIfWorkingDay("the verify suite");
+
 const names = (await readdir(DIR)).filter((n) => /^verify_.*\.sql$/.test(n)).sort();
 const client = new pg.Client(config);
 
@@ -62,16 +69,21 @@ try {
 console.log(`${names.length} verification scripts against ${config.host}\n`);
 
 const failures = [];
+/** What each script spent, so that the slow ones can be reported rather than guessed at. */
+const spent = [];
 let passed = 0;
 
 for (const name of names) {
   const sql = await readFile(new URL(name, DIR), "utf8");
   process.stdout.write(`  ${name} `.padEnd(52, "."));
+  const started = Date.now();
   try {
     await client.query(sql);
+    spent.push({ name, ms: Date.now() - started });
     passed += 1;
-    console.log(" ok");
+    console.log(` ok  ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (err) {
+    spent.push({ name, ms: Date.now() - started });
     failures.push({ name, message: (err.message ?? "").split("\n")[0] });
     console.log(" FAILED");
     // A failed script may have left its transaction open.
@@ -85,10 +97,36 @@ for (const f of failures) {
   console.error(`          ${f.message}`);
 }
 
+/**
+ * What the suite spent on the database, and which scripts to report.
+ *
+ * The rule, 30 November 2026: a check that takes over a minute of database
+ * time is reported, not just run. Nothing is refused for being slow - a
+ * script that got slower is the evidence, and killing it throws the evidence
+ * away - but the number is said out loud, every run, so the next slowdown
+ * names itself instead of being discovered during an outage.
+ */
+const totalMs = spent.reduce((t, s) => t + s.ms, 0);
+const overBudget = spent.filter((s) => s.ms >= DB_TIME_BUDGET_MS).sort((a, b) => b.ms - a.ms);
+const slowest = [...spent].sort((a, b) => b.ms - a.ms).slice(0, 3);
+
+console.log(`  ${(totalMs / 1000).toFixed(1)}s of database time over ${spent.length} scripts`);
+console.log(`  slowest: ${slowest.map((s) => `${s.name} ${(s.ms / 1000).toFixed(1)}s`).join(", ")}`);
+for (const s of overBudget) console.log(spentLine(s.name, s.ms));
+console.log("");
+
 const ok = failures.length === 0;
-const detail = ok
-  ? `all ${passed} scripts passed`
-  : `${failures.length} of ${names.length} failed: ${failures.map((f) => f.name).join(", ")}`;
+const detail = [
+  ok
+    ? `all ${passed} scripts passed`
+    : `${failures.length} of ${names.length} failed: ${failures.map((f) => f.name).join(", ")}`,
+  `${(totalMs / 1000).toFixed(1)}s of database time`,
+  overBudget.length
+    ? `over ${DB_TIME_BUDGET_MS / 1000}s each: ${overBudget.map((s) => `${s.name} ${(s.ms / 1000).toFixed(1)}s`).join(", ")}`
+    : null,
+]
+  .filter(Boolean)
+  .join("; ");
 
 // Recorded whichever way it went, because a failing suite is exactly what the
 // Monday email exists to say out loud.

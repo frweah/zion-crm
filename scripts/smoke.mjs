@@ -29,6 +29,7 @@ import { reachableFor, navFor, navPath, hubBack, NAV_GROUPS } from "../lib/roles
 import { KINDS as NEXT_STEP_KINDS } from "../lib/next-steps.ts";
 import { CLIENT_TABS } from "../lib/client-tabs.ts";
 import { retrying } from "./retry-screen.mjs";
+import { refuseIfWorkingDay } from "./quiet-window.mjs";
 
 const env = (k) => {
   const v = process.env[k];
@@ -40,6 +41,30 @@ const env = (k) => {
 };
 const BASE = env("SMOKE_BASE_URL").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? "";
+
+/**
+ * The sweep does not walk production in the working day (30 November 2026,
+ * and scripts/quiet-window.mjs says why).
+ *
+ * The sweep a deployment starts is let through, because the push already
+ * asked: `.githooks/pre-push` refuses a daytime push, so a deployment landing
+ * in the window is one the owner overrode on purpose - and refusing its check
+ * would leave an emergency fix live with nothing looked at, which is the one
+ * thing this script exists to prevent. Anything else - a re-run by hand, a
+ * schedule, a laptop - asks the rule.
+ *
+ * The event is `deployment_status` rather than `push`, because no push ever
+ * reaches here: `.github/workflows/smoke.yml` is started by Vercel reporting
+ * the deployment, so GITHUB_EVENT_NAME is the deployment's event and never
+ * the push's. The first version of this gate asked for "push" and so would
+ * have refused every deploy check in the window - the one case it was written
+ * to let through. `check-quiet-window` now reads the workflow's own triggers
+ * and refuses an event the workflow cannot fire.
+ */
+const DEPLOY_STARTED_IT = "deployment_status";
+if (process.env.GITHUB_EVENT_NAME !== DEPLOY_STARTED_IT) {
+  refuseIfWorkingDay("the smoke sweep");
+}
 
 /**
  * The practice's one permanent fixture client.
@@ -243,11 +268,23 @@ async function openOnce(path) {
 const timings = [];
 let whose = "setup";
 
+/**
+ * Printed as it happens, not only at the end.
+ *
+ * The first version of this gathered the figures and printed them with the
+ * verdict, and the run after it was cancelled on the timeout with one gap of
+ * 640 seconds and no summary at all - because a cancelled job never reaches
+ * its last line. A slow look says so now, while it is still the slow look,
+ * and the summary at the end is for the runs that finish.
+ */
+const SAY_AFTER_MS = 5000;
+
 async function openTimed(path) {
   const started = Date.now();
   const r = await openOnce(path);
   const ms = Date.now() - started;
   timings.push({ role: whose, path, ms, ok: r.ok });
+  if (ms >= SAY_AFTER_MS) console.log(`  slow    ${(ms / 1000).toFixed(1)}s  ${whose.padEnd(12)} ${path}`);
   return { ...r, ms };
 }
 
@@ -873,6 +910,24 @@ for (const named of ["/billing?tab=hours", NAMED_TEXTS]) {
         why: `the page prints ${found[1]}, which looks like a warrant or voucher number - warrants are Admin's`,
       });
     }
+  }
+
+  /*
+   * What this pass cost, said at the end of the pass.
+   *
+   * A sweep prints nothing for minutes at a time, and the run that hit the
+   * eighteen-minute wall was cancelled before the summary - so the figures
+   * for the passes that had finished went with it. Said here, each pass is
+   * on the record the moment it is over.
+   */
+  const mine = timings.filter((t) => t.role === role);
+  if (mine.length) {
+    const spent = mine.reduce((n, t) => n + t.ms, 0);
+    const worst = [...mine].sort((a, b) => b.ms - a.ms)[0];
+    console.log(
+      `  ${role}: ${mine.length} looks, ${(spent / 1000).toFixed(0)}s, slowest ` +
+        `${(worst.ms / 1000).toFixed(1)}s on ${worst.path}`,
+    );
   }
 
   return { results, client, item, statement };

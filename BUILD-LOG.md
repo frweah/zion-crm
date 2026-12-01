@@ -13410,3 +13410,118 @@ somebody remembering.
 that mentioned `ActionPill` anywhere, and the fault left the import in place
 while drawing its own chip. It asks who calls `severityClass` now, which is
 the thing itself.
+
+## 30 November 2026 — the afternoon the database stopped answering
+
+Staff lost the CRM from about 10:00 Mountain. Statement timeouts every
+minute, pg_cron jobs that would not start, token refreshes answering 504, and
+a member of staff locked out at 12:53. The owner halted every run against
+production — the verify suite mid-run, the sweeps, the screen timing — and
+asked what was holding it.
+
+### What it was
+
+Not load, and not ours. Three rows of `pg_stat_activity` had it:
+
+```
+Supavisor (auth_query)   waiting LWLock:pg_stat_statements   188s
+Supavisor (auth_query)   waiting LWLock:pg_stat_statements   188s
+supabase/dashboard       waiting LWLock:pg_stat_statements   158s
+postgres_exporter        active on a pg_stat_statements sum  353s
+```
+
+`pg_stat_statements` had not been reset since **3 September — 88 days**. Every
+read of it had grown to 13–18 seconds, Supabase's own metrics exporter reads
+it every minute and the dashboard reads it too, so the readers queued and the
+queue never drained. Everything that has to *record* a statement queues
+behind the same lock, which is why the symptoms looked unrelated to each
+other and unrelated to statistics:
+
+- the two blocked `auth_query` backends **are** the pooler's authentication,
+  so nobody could sign in and no token could refresh — that was Marge;
+- PostgREST could not finish its schema-cache reload (76 timeouts), so the
+  API answered errors even where a connection existed;
+- six cron jobs reported "job startup timeout" from 17:45 UTC, because a new
+  backend cannot start either.
+
+Of 182 statement timeouts that afternoon, **one** was ours. Connection slots
+were never the problem: 23 backends of 60, nine active, nothing idle in
+transaction, no blocking locks, and not one application query in the list.
+
+Two things about reading it are worth keeping. A backend waiting on a
+lightweight lock **does not honour `statement_timeout`**, so the 5-second
+limit the owner asked for was set and simply could not apply to the one read
+that mattered — the diagnostic sat 370 seconds and became part of the queue
+it was measuring. And `pg_stat_statements` has no time dimension, so "the top
+ten since 10:00" does not exist in it: the figures are cumulative since the
+reset, and reading them was the jammed operation.
+
+The owner moved the compute from nano to Small and restarted. The restart
+cleared it — **55 entries reading in 27 milliseconds**, 0 backends on the
+lock, `max_connections` 90 and `shared_buffers` 512MB — so the reset the
+report recommended was never needed.
+
+### The two rules it left
+
+**The working day belongs to the practice.** The suite and the sweeps do not
+run against production between 7am and 7pm Mountain on a weekday, and a push
+in that window waits for the evening, because a push starts a sweep. The jam
+was not ours, but the suite and the sweeps were queued behind it and adding
+to it while the owner was deciding what to believe.
+
+`scripts/quiet-window.mjs` holds the hours and `check-quiet-window` asks
+them — by freezing the clock and running every entry point at both ends of
+the day, rather than by reading the source for the name of the rule. It
+asserts the deliberate exceptions too: a migration still goes in during the
+day (something done on purpose and watched, not a sweep), `ZION_PUSH_ANYWAY`
+still gets a fix out, a sweep started by a push still runs because the push
+already asked, and nothing in `prebuild` may ask the rule at all — a build
+runs inside the deployment, and a build refused for the hour of the day would
+make the working day unshippable.
+
+**A check that spends over a minute of the database is reported, not just
+run.** Nobody could say what the 91 verify scripts cost that afternoon,
+because nothing had ever timed them: the suite printed "ok" and moved on.
+`verify-all` now prints what each script spent, names its three slowest, says
+out loud anything over 60 seconds, and records the total with the result.
+Nothing is refused for being slow — a script that got slower is the evidence.
+
+### Three faults the check found in itself
+
+**`ECONNREFUSED` contains the word REFUSED.** The first version asked whether
+an entry point's output contained "REFUSED", so every entry point that failed
+to *reach* the database looked like one obeying the rule, and the check
+cheerfully reported that the suite would never run at any hour. It asks for
+the rule's own sentence now. This is the house failure exactly: a question
+asked merely near the rule.
+
+**The laptop is in Mountain time.** Delete `timeZone` from the rule and every
+answer on this machine stays right, while every answer on the GitHub runner —
+which thinks in UTC — comes out backwards, refusing the evening and
+permitting the morning. That fault passed the check until the check started
+asking the question again from a child process with `TZ=UTC`, at two instants
+where the two zones disagree about whether the practice is open.
+
+**No push ever reaches the sweep.** The gate let through
+`GITHUB_EVENT_NAME === "push"`, on the reasoning that a push had already
+asked the rule and refusing its check would leave an emergency fix live with
+nothing looked at. The reasoning holds; the event does not exist. Vercel
+reports the deployment and the report starts the workflow, so `smoke.yml`
+fires on `deployment_status` and `workflow_dispatch` and never on a push —
+which means the gate would have refused every deploy check in the working
+day, the one case it was written to let through, and `ZION_PUSH_ANYWAY=1`
+would have put a fix live with no check at all.
+
+The check had asserted it anyway, in both directions: `push` is let through,
+`schedule` is refused. Two event names the workflow cannot fire. It reads
+`smoke.yml`'s own `on:` block now, asserts that the event the sweep trusts is
+one of those triggers, runs the sweep under each of them, and refuses the
+rest. Trusting `push` fails it on both counts. 13 of 13 cases hold.
+
+It was found by asking what the deploy check had made of the live commit
+before pushing on top of it, which is the answer to a different question:
+**nothing**. `ae98710` went out at 10:30, half an hour into the jam, and its
+sweep was cancelled on its own 18-minute timeout at 10:50 with 1,094 seconds
+spent. A job cancelled on its timeout opens no issue and rolls nothing back,
+so production kept serving it and no verdict was ever written. The commit has
+been live and unchecked since.
