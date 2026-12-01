@@ -25,6 +25,8 @@ import { can } from "@/lib/roles";
 import { StageBoard } from "./stage-board";
 import { toClientBoardRows } from "@/lib/clients-board-shape";
 import { ClientRowActions } from "./row-actions";
+import { ColumnsPanel } from "./columns-panel";
+import { COLUMNS_KEY, columnsFor } from "@/lib/list-columns";
 
 type Row = {
   id: string;
@@ -98,7 +100,7 @@ export default async function ClientsPage({
   if (filters.hasImportReview) query = query.neq("import_review", "");
   if (filters.since) query = query.gte("created_at", filters.since);
 
-  const [billing, clientsResult, counselorsResult, staffResult, officesResult, viewsResult, totalResult, prefResult, boardResult, rates] =
+  const [billing, clientsResult, counselorsResult, staffResult, officesResult, viewsResult, totalResult, prefResult, columnsResult, boardResult, rates] =
     await Promise.all([
       readBillingOffices(supabase),
       query,
@@ -117,6 +119,14 @@ export default async function ClientsPage({
         .select("value")
         .eq("staff_id", me.id)
         .eq("key", "last_view:clients")
+        .maybeSingle(),
+      // Which columns this person keeps (C2). No row means their role's
+      // default, which is why nothing is written when they choose it.
+      supabase
+        .from("staff_prefs")
+        .select("value")
+        .eq("staff_id", me.id)
+        .eq("key", COLUMNS_KEY)
         .maybeSingle(),
       // The whole board in one call (0223, 0371): every active client with
       // the stage and the days in it, who it is assigned to, where the job
@@ -315,8 +325,16 @@ export default async function ClientsPage({
   const lastActivityDays = (r: Row) =>
     r.last_activity ? daysBetween(r.last_activity.slice(0, 10), today()) : null;
 
+  /*
+   * Columns default per role and are saved per person (C2). The set lives in
+   * lib/list-columns.ts so that check-list-columns can run every role's
+   * default over made-up input before the build, rather than this screen
+   * being the only place that knows.
+   */
+  const shownColumns = columnsFor(me.role, columnsResult.data?.value);
+
   const columns = [
-    ...CLIENT_SORTS.map((col) => ({ key: col, label: CLIENT_SORT_LABELS[col] })),
+    ...shownColumns.map((col) => ({ key: col, label: CLIENT_SORT_LABELS[col] })),
     // Putting somebody back on the board, or taking them off (0223). Not
     // sortable: it is a control, not a fact about the client.
     { key: "onBoard", label: "", sortable: false },
@@ -501,6 +519,8 @@ export default async function ClientsPage({
         <span className="lock">Sort by</span>
         <div className="segmented">{CLIENT_SORTS.map(sortChoice)}</div>
       </div>
+
+      <ColumnsPanel role={me.role} firstName={me.name.split(" ")[0]} shown={shownColumns} />
 
       {/* The filter bar above already searches this list, so the table does not add a second box. */}
       <div className="card" style={{ padding: 0 }}>

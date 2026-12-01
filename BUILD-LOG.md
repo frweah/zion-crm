@@ -13525,3 +13525,72 @@ sweep was cancelled on its own 18-minute timeout at 10:50 with 1,094 seconds
 spent. A job cancelled on its timeout opens no issue and rolls nothing back,
 so production kept serving it and no verdict was ever written. The commit has
 been live and unchecked since.
+
+## C2 — columns default per role, saved per person
+
+The Clients list has drawn all twelve of its sortable columns for everybody
+since it was built. A Reports seat needs seven of them and a Job Coach needs
+six, and neither set is the other's: the twelve were a superset nobody had
+ever been asked about. The owner's mock-up says it in four words — "columns
+default per role, saved per person" — and puts the standing of the current
+set on one line above the table rather than in a toolbar.
+
+For Margaret's role, Reports, the before is every column there is:
+
+    Client · # · Counselor · Office · Billing office · Stage · Staff ·
+    Referred · Last activity · Availability · Applied (7d) · Next interview
+
+and the after is the seven that intake and client reports actually work from:
+
+    Client · # · Counselor · Office · Stage · Referred · Last activity
+
+The five that go are the job search's three — availability, what has gone out,
+what is booked — and Billing's own office, and the staff assignment. Hiding
+Office and Counselor on top of that, as the mock-up draws her doing, leaves
+five columns and the line reads *Columns: Margaret's view · Counselor and
+Office hidden · change*.
+
+There is no migration. `staff_prefs` has been the per-person key and value
+store since 0012, with a policy that lets a staff member read and write their
+own rows and nobody else's, so the whole of the security here is a table that
+was already enforced and already verified. The saved views, the hints, the
+theme and the caseload toggle are all kept the same way.
+
+**Choosing the role's own default removes the row rather than storing a copy
+of it.** This is the decision the rest of the design hangs off. A copy is
+right on the day it is made and wrong every day after: change what a Job Coach
+sees by default next month and every Job Coach who had ever opened the panel
+would keep last month's columns, with nothing on screen to say why they are
+the only one still looking at Last activity. No row means "whatever my role
+sees", which is what somebody is asking for when they press Back to the
+default.
+
+The rules are `lib/list-columns.ts` and `check-list-columns` runs them over
+made-up input before every build: which columns a role starts with, what a
+saved set means when it disagrees with the columns that exist, and when a
+choice is kept rather than removed. The screen decides nothing — it asks
+`columnsFor`, and the save asks `columnsToStore`, because a decision made
+inside a server action is a decision that can only be read.
+
+### What the faults found
+
+Two of the first twelve passed anyway, and both were the same fault in the
+check rather than in the code: **the thing being asserted could not fail.**
+The defaults are put through the table's declared order on the way in, and
+that filter silently drops anything it does not recognise — so a typo in a
+default produces a role quietly missing a column, not a broken one, and an
+assertion reading the finished defaults sees nothing wrong. It reads the
+lists as they are written now. The same filter made "nothing unknown is ever
+written" unfailable, and a second `filter(isColumn)` in front of it was a
+guard that could never fire; the guard came out and the assertion aims at the
+one that does the work.
+
+A third fault was found by writing the check rather than by injecting
+anything. The line above the table measured what was hidden against all
+twelve columns, so a Reports seat who had changed nothing was told "5 columns
+hidden" — true, and about the product rather than about them. The mock-up
+names two columns, which is only possible against the role's own default.
+Measured there, somebody on their default is told nothing at all, because
+nothing has been hidden.
+
+13 of 13 fault cases held. 71 of 80 check scripts run in prebuild.
