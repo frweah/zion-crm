@@ -90,7 +90,7 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
  * their twin rather than to differ.
  */
 {
-  const WORK = ["Admin", "Billing", "Reports", "Job Search"];
+  const WORK = Object.keys(DECLARED_COLUMNS);
   const shapes = new Map();
   for (const role of WORK) shapes.set(role, (DEFAULT_COLUMNS[role] ?? []).join(","));
   const seen = new Map();
@@ -100,20 +100,39 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
     else seen.set(shape, role);
   }
   if (twinned.length) {
-    fail(`${twinned.join(", ")} see the same columns, so the default is not per role at all`);
+    fail(`${twinned.join(", ")} see the same columns, so declaring both was pointless`);
   } else {
-    ok("the four kinds of work start from four different sets");
+    ok(`the ${WORK.length} declared sets are all different`);
   }
 
-  for (const [role, twin] of [
-    ["Case Manager", "Reports"],
-    ["Job Coach", "Job Search"],
-  ]) {
-    if (!same(DEFAULT_COLUMNS[role] ?? [], DEFAULT_COLUMNS[twin] ?? [])) {
-      fail(`${role} does not see what ${twin} sees, though they do the same work`);
-    } else {
-      ok(`${role} sees what ${twin} sees`);
-    }
+  /*
+   * Only Job Coach is derived now.
+   *
+   * Case Manager was derived from Reports until 1 December, when the owner
+   * split them: the person writing the reports needs every activity column,
+   * and the person carrying the caseload needs the seven that say who is
+   * where. They still land in the same place — the pairing holds everywhere
+   * except here — so the divergence is declared rather than derived, and
+   * asserted, because a role that quietly stopped differing would be this
+   * ruling undone without a line of code changing.
+   */
+  if (!same(DEFAULT_COLUMNS["Job Coach"] ?? [], DEFAULT_COLUMNS["Job Search"] ?? [])) {
+    fail("Job Coach does not see what Job Search sees, though they do the same work");
+  } else {
+    ok("Job Coach sees what Job Search sees");
+  }
+
+  if (same(DEFAULT_COLUMNS["Case Manager"] ?? [], DEFAULT_COLUMNS["Reports"] ?? [])) {
+    fail("Case Manager sees exactly what Reports sees, and the owner split them on 1 December");
+  } else {
+    ok("Case Manager sees its own set, not Reports'");
+  }
+
+  const reports = DEFAULT_COLUMNS["Reports"] ?? [];
+  if (reports.length !== CLIENT_SORTS.length) {
+    fail(`Reports starts with ${reports.length} of the ${CLIENT_SORTS.length} columns, and writes the reports from all of them`);
+  } else {
+    ok(`Reports starts with every one of the ${CLIENT_SORTS.length} columns`);
   }
 }
 
@@ -272,15 +291,22 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
     ok("two columns put away are named, as the mock-up draws them");
   }
 
-  if (differenceSaid(mine, [...mine, "availability"]) !== "Availability added") {
-    fail(`a column shown beyond the role's default is not mentioned: ${differenceSaid(mine, [...mine, "availability"])}`);
+  /*
+   * Asked of a role whose default is not everything. Reports starts with all
+   * twelve since 1 December, so nothing can be added beyond it and these two
+   * cases had quietly become unaskable there - the first version of this
+   * reported "null" rather than a sentence.
+   */
+  const narrow = DEFAULT_COLUMNS["Billing"];
+  if (differenceSaid(narrow, [...narrow, "availability"]) !== "Availability added") {
+    fail(`a column shown beyond the role's default is not mentioned: ${differenceSaid(narrow, [...narrow, "availability"])}`);
   } else {
     ok("a column added beyond the role's default is named too");
   }
 
-  const both = [...mine.filter((c) => c !== "office"), "applied"];
-  if (differenceSaid(mine, both) !== "Office hidden, Applied (7d) added") {
-    fail(`hiding and adding at once is not said plainly: ${differenceSaid(mine, both)}`);
+  const both = [...narrow.filter((c) => c !== "counselor"), "applied"];
+  if (differenceSaid(narrow, both) !== "Counselor hidden, Applied (7d) added") {
+    fail(`hiding and adding at once is not said plainly: ${differenceSaid(narrow, both)}`);
   }
 
   const many = differenceSaid(mine, [ALWAYS]);

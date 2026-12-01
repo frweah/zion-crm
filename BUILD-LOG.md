@@ -13999,3 +13999,30 @@ of the week. The exclusion lived in the page - `jobRows.filter((r) =>
 !r.arriving && ...)` - where no check could run it, so removing it left the
 check green. It is `toApplyCount` in lib now, run over four made-up rows, and
 the screen asks it.
+
+## Reports starts with every column, and Case Manager does not
+
+The owner ruling of 1 December: Margaret writes the reports and needs every
+activity column to write them, so Reports starts with all twelve and hides
+what she does not want. Case Manager stays at seven.
+
+That splits a pair the rest of the application treats as one. Case Manager
+has been Reports work under a truer name since October - it lands where
+Reports lands, and C2 derived its columns from Reports for exactly that
+reason. Columns are where the two part: the person writing the reports needs
+every activity column, and the person carrying the caseload needs the seven
+that say who is where.
+
+So the divergence is **declared rather than derived**. Only Job Coach is
+derived now. A role that declares its own set is saying it differs on
+purpose, and `check-list-columns` asserts the split as well as the remaining
+pairing - a Case Manager that quietly went back to matching Reports would be
+this ruling undone without a line of code changing.
+
+Two assertions had to move. "A column added beyond the role default" and
+"hiding and adding at once" both used Reports as their baseline, and nothing
+can be added beyond a default that is already everything; they ask Billing
+now. The first version of the change reported `null` rather than a sentence,
+which is what an unaskable assertion looks like from the outside.
+
+14 of 14 fault cases held.

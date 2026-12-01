@@ -39,16 +39,35 @@ export const COLUMNS_KEY = "columns:clients";
  * lists to forget - so the twin is declared and the default is derived, and
  * `check-list-columns` asserts the two pairs still match.
  */
-export const DECLARED_COLUMNS: Record<"Admin" | "Billing" | "Reports" | "Job Search", ClientSort[]> = {
+export const DECLARED_COLUMNS: Record<
+  "Admin" | "Billing" | "Reports" | "Case Manager" | "Job Search",
+  ClientSort[]
+> = {
   // The owner sees the shape of the practice: who is where, with whom, and
   // who has gone quiet.
   Admin: ["name", "clientNo", "stage", "assigned", "counselor", "createdAt", "lastActivity"],
   // Billing works across open authorizations, so the payer's office matters
   // and the job search does not.
   Billing: ["name", "clientNo", "counselor", "billingOffice", "stage", "lastActivity"],
-  // Intake and client reports: when they were referred, by whom, out of which
-  // office, and how long since anybody reached them.
-  Reports: ["name", "clientNo", "createdAt", "counselor", "office", "stage", "lastActivity"],
+  /*
+   * Reports writes the reports, and needs every activity column to write
+   * them (owner, 1 December 2026). So this role is the one default that is
+   * the whole list — and the panel is how it gets shorter, which is the way
+   * round the owner asked for: start with everything and hide what you do
+   * not want, rather than start with a guess and hunt for what is missing.
+   */
+  Reports: [...CLIENT_SORTS],
+  /*
+   * Case Manager is the exception to the pairing, by the same ruling.
+   *
+   * Everywhere else Case Manager is Reports' work under a truer name, and
+   * still lands where Reports lands. Columns are where the two part: the
+   * person writing the reports needs every activity column, and the person
+   * carrying the caseload needs the seven that say who is where. Declared
+   * rather than derived, because a divergence that is derived from a
+   * sameness rule is a divergence nobody can see.
+   */
+  "Case Manager": ["name", "clientNo", "createdAt", "counselor", "office", "stage", "lastActivity"],
   // The job search is the work: when they can work, what has gone out, and
   // what is booked.
   "Job Search": ["name", "stage", "assigned", "availability", "applied", "nextInterview"],
@@ -74,10 +93,18 @@ export const DECLARED_COLUMNS: Record<"Admin" | "Billing" | "Reports" | "Job Sea
 const inTableOrder = (cols: readonly ClientSort[]): ClientSort[] =>
   CLIENT_SORTS.filter((c) => cols.includes(c));
 
+/*
+ * A role's own set if it has one, otherwise the set of the role whose work
+ * it is. Only Job Coach is derived now: Case Manager has its own since 1
+ * December, and a role that declares a set is saying it differs on purpose.
+ */
 export const DEFAULT_COLUMNS: Record<Role, ClientSort[]> = Object.fromEntries(
   ROLE_NAMES.map((role) => [
     role,
-    inTableOrder(DECLARED_COLUMNS[baseRole(role) as keyof typeof DECLARED_COLUMNS]),
+    inTableOrder(
+      DECLARED_COLUMNS[role as keyof typeof DECLARED_COLUMNS] ??
+        DECLARED_COLUMNS[baseRole(role) as keyof typeof DECLARED_COLUMNS],
+    ),
   ]),
 ) as Record<Role, ClientSort[]>;
 
