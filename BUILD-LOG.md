@@ -13843,3 +13843,38 @@ line carries that name as surely as the call does. It asks for the drawn
 element now.
 
 12 of 12 fault cases held. 75 of 84 check scripts run in prebuild.
+
+## The cron history stops growing (0415)
+
+pg_cron writes a row to `cron.job_run_details` for every run of every job and
+removes none. Eight jobs, between four and ninety-six runs a day each, since
+6 September: **26,815 rows and 13 MB** on 1 December 2026, and the table had
+never been analyzed, so counting it was a sequential scan of all of them.
+Nothing reads it but somebody looking into why a job failed, and nobody has
+ever looked further back than a week.
+
+It keeps 30 days. 11,103 rows went; 15,712 remain, the oldest from 1
+November. The file is still 13 MB, because a delete leaves the space for
+autovacuum to reuse rather than returning it to the operating system, and a
+VACUUM FULL takes a lock this table does not deserve.
+
+Two details worth the line they cost. It deletes by `end_time`, so a run
+still going when the migration is applied is never removed from under
+pg_cron. And it is scheduled at 11:12 UTC rather than on the quarter hour,
+because the practice eight jobs all fire on the quarter hour and a prune
+holding a lock on the history table while eight jobs try to write to it is
+the jam it exists to prevent, in miniature.
+
+### The verify script had the bug
+
+`verify_cron_history_is_pruned` asserts the prune is scheduled and active,
+that it runs off the quarter hour, and that nothing over 31 days old is left
+- 31 rather than 30 because the prune runs once a day, so a row that turned
+30 days old an hour after it ran is tomorrow work rather than a fault.
+
+Putting the fault back - asking for a job name that does not exist - made it
+fail with `malformed array literal` instead of the sentence it had found.
+Appending a bare quoted string to a `text[]` lets Postgres read the string as
+an array literal; the `format()` calls beside it are typed and were fine,
+which is exactly why it looked right. The literals are cast now, and the
+fault reports what it is supposed to.
