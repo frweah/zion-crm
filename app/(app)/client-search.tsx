@@ -2,7 +2,30 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { findClients, type Found } from "./search-actions";
+import { findClients, findEverything, type Found } from "./search-actions";
+import { KIND_BADGE, rankHits, type Hit } from "@/lib/search-kinds";
+
+/**
+ * A client row as a result like any other (C4).
+ *
+ * Everything the old list showed is still here: the client number after the
+ * name, the status chip when they are not active, the stage and whose they
+ * are. What changes is that a client is no longer the only thing the box can
+ * answer with, so it has to be the same shape as the rest.
+ */
+function asHit(row: Found): Hit {
+  return {
+    kind: "client",
+    id: row.id,
+    title: row.name,
+    ident: row.client_no == null ? undefined : String(row.client_no),
+    note: row.status && row.status !== "Active" ? row.status : undefined,
+    detail: [row.stage, row.assigned_name, row.counselor_name, row.recent ? "open lately" : null]
+      .filter(Boolean)
+      .join(" · "),
+    href: `/clients/${row.id}`,
+  };
+}
 
 /**
  * Get to a client from anywhere.
@@ -18,7 +41,7 @@ import { findClients, type Found } from "./search-actions";
 export function ClientSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [rows, setRows] = useState<Found[]>([]);
+  const [rows, setRows] = useState<Hit[]>([]);
   const [at, setAt] = useState(0);
   const [loading, setLoading] = useState(false);
   const box = useRef<HTMLInputElement>(null);
@@ -58,9 +81,21 @@ export function ClientSearch() {
     let live = true;
     setLoading(true);
     const timer = window.setTimeout(async () => {
-      const found = await findClients(query);
+      /*
+       * Both sources at once, and one list out of them (C4). The clients come
+       * from the database's own matcher, which knows about client numbers,
+       * USOR ids, email and phone; the rest come from findEverything. They
+       * are ranked together, so what Enter opens is the closest thing to what
+       * was typed rather than whichever table answered first.
+       *
+       * With nothing typed there is nothing to rank: the box shows the
+       * records this person had open lately, in the order the database put
+       * them.
+       */
+      const [clients, others] = await Promise.all([findClients(query), findEverything(query)]);
       if (!live) return;
-      setRows(found);
+      const all = [...clients.map(asHit), ...others];
+      setRows(query.trim() ? rankHits(all, query) : all);
       setAt(0);
       setLoading(false);
     }, query ? 160 : 0);
@@ -71,10 +106,10 @@ export function ClientSearch() {
   }, [query, open]);
 
   const go = useCallback(
-    (row: Found | undefined) => {
+    (row: Hit | undefined) => {
       if (!row) return;
       close();
-      router.push(`/clients/${row.id}`);
+      router.push(row.href);
     },
     [close, router],
   );
@@ -138,15 +173,13 @@ export function ClientSearch() {
                     onClick={() => go(row)}
                   >
                     <span className="who">
-                      <b>{row.name}</b>
-                      {row.client_no ? <span className="lock"> #{row.client_no}</span> : null}
-                      {row.status && row.status !== "Active" && <span className="chip"> {row.status}</span>}
+                      <b>{row.title}</b>
+                      {row.kind === "client" && row.ident ? <span className="lock"> #{row.ident}</span> : null}
+                      {row.note && <span className="chip"> {row.note}</span>}
                     </span>
                     <span className="lock">
-                      {row.stage}
-                      {row.assigned_name ? ` · ${row.assigned_name}` : ""}
-                      {row.counselor_name ? ` · ${row.counselor_name}` : ""}
-                      {row.recent && !query ? " · open lately" : ""}
+                      {row.detail}
+                      {row.kind !== "client" ? ` · ${KIND_BADGE[row.kind]}` : ""}
                     </span>
                   </button>
                 </li>

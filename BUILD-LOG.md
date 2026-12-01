@@ -13631,3 +13631,60 @@ as `client_id`, exactly as the select sent it — so no role's "+" offers
 anything different today than it did yesterday, only found differently.
 
 6 of 6 fault cases held. 71 of 80 check scripts run in prebuild.
+
+## C4 — search lands on the thing
+
+The box has found clients since 0109 and nothing else. So somebody holding an
+authorization number — off a letter, off a counselor's email — went to
+Billing, read a list, and clicked through to the thing already in their hand.
+The mock-up types the number and the authorization is the first row, with the
+client under it.
+
+It answers with four kinds now: clients as before, authorizations by number,
+counselors by name, documents by filename. One list, one highlight, one
+Enter.
+
+Which makes the **order** load-bearing. "Enter opens the first result" is only
+a feature if the first result is predictable, and merging four sources in
+whatever order they replied would have made it a coin toss. So closeness is a
+rule: an identifier that matches exactly comes first, then an identifier that
+starts with what was typed, then a name that does, then everything that
+merely contains it — and ties go to the kind, so the same query gives the
+same answer every time. `check-search` runs the ranking over made-up rows.
+
+Who may see what is the database's answer and not this code's. Every query
+runs as the person, so a role that may not read authorizations gets none,
+and the check asserts nothing about access because asserting it here would
+be a second opinion about a question RLS already answers.
+
+### Warrants are deliberately not searched
+
+The mock-up lists them, Admin-only. They are left out, and the reason is that
+**the access path does not agree with itself**. The RLS policy on
+`warrant_lines` (0092) admits Admin, Billing, and anybody granted
+billing-view. The ruling of 14 November makes warrants Admin's alone, and
+closed the structured routes with column grants and `warrant_hands()`.
+Reading a voucher number through PostgREST would therefore either be refused
+for everybody including Admin, or answer somebody the ruling says must not
+see it — and there is no way to tell which from the application without
+first deciding what the rule is.
+
+That is the owner's decision, and not one to settle unattended at midnight
+for the sake of a search box. `check-search` asserts that neither the action
+nor the box reads a warrant table, because the mock-up listing them makes
+adding them the obvious next edit.
+
+### Two faults in the check
+
+The warrant rule matched the word "warrant" anywhere, and so failed on the
+comment explaining why warrants are left out. A check that punishes its own
+explanation teaches the next person to delete the explanation; it asks what
+the code reads now, not what it mentions.
+
+And the case for "a number typed in full beats a longer one starting with it"
+passed with the rule broken. Both rows were authorizations, so when the exact
+match stopped outranking the prefix the alphabet put it first anyway. The
+longer row is a client now, so the kind's tie-break pulls the wrong way the
+moment the rule goes.
+
+12 of 12 fault cases held. 72 of 81 check scripts run in prebuild.
