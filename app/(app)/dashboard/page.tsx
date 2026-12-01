@@ -11,6 +11,9 @@ import { clientNoFromSubject } from "@/lib/graph";
 import { practiceWallToDate, dateToPracticeWall } from "@/lib/practice-time";
 import { DashboardTask } from "./dashboard-task";
 import { HomeTiles } from "./home-tiles";
+import { OwnerView } from "./owner-view";
+import type { OwnerCounts } from "@/lib/owner-view";
+import type { Role } from "@/lib/roles";
 import { MicrosoftCard } from "./microsoft-card";
 import { hasScope, ONLINE_MEETING_SCOPE } from "@/lib/microsoft";
 import { WorkTimer } from "../hours/work-timer";
@@ -416,6 +419,57 @@ export default async function DashboardPage({
   const microsoftNeedsAction = !connection || Boolean(connection.last_error) || Boolean(msParams.microsoft);
   const tasks = tasksResult.data ?? [];
 
+  /*
+   * Home as the owner's view (C6), read only for the owner.
+   *
+   * A second round trip rather than six more entries in the big Promise.all
+   * above, because five of the six are no use to anybody but Admin and the
+   * sixth is a count. Each number comes from the function the board it links
+   * to already uses, so Home and that board cannot give different answers —
+   * which is the whole point of the screen.
+   */
+  const isOwner = me.role === "Admin";
+  let ownerCounts: OwnerCounts | null = null;
+  let ownerMonth = { invoiced: 0, paid: 0 };
+  let ownerStaff: { name: string; role: Role }[] = [];
+  if (isOwner) {
+    // No warrant read here: warrants live on Admin → Warrants and nowhere
+    // else (14 November 2026), which check-warrants-stay enforces by path.
+    const [overview, reportRowsResult, threadsResult, stageResult, staffList] =
+      await Promise.all([
+        supabase.rpc("billing_overview"),
+        supabase.rpc("report_board_rows", { p_period: null }),
+        supabase.rpc("client_threads_board", {}),
+        supabase
+          .from("client_stage_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("outcome", "Waiting"),
+        supabase.from("staff").select("name, role").eq("active", true).eq("is_system", false).order("name"),
+      ]);
+
+    const o = ((overview.data ?? []) as Record<string, unknown>[])[0] ?? {};
+    const reportRows = (reportRowsResult.data ?? []) as { status: string | null; period: string | null }[];
+    const period = reportRows.find((r) => r.period)?.period ?? null;
+
+    ownerCounts = {
+      toBill: Number(o.to_bill ?? 0),
+      overdue: Number(o.overdue_count ?? 0),
+      // Not 'Sent' is the board's own reading of unsent: written, signed or
+      // never started, it has not gone to the counselor.
+      reportsNotSent: reportRows.filter((r) => r.status !== "Sent").length,
+      reportsPeriod: period
+        ? new Date(`${period}T12:00:00`).toLocaleDateString("en-US", { timeZone: PRACTICE_TZ, month: "long" })
+        : "This month",
+      quiet: ((threadsResult.data ?? []) as { grp: string | null }[]).filter((r) => r.grp === "quiet").length,
+      stageRequests: stageResult.count ?? 0,
+    };
+    ownerMonth = {
+      invoiced: Number(o.submitted_this_month ?? 0),
+      paid: Number(o.paid_this_month ?? 0),
+    };
+    ownerStaff = (staffList.data ?? []) as { name: string; role: Role }[];
+  }
+
   return (
     <>
       {/* The date, because "Today" on a screen somebody left open yesterday
@@ -452,6 +506,9 @@ export default async function DashboardPage({
       {/* No tile sends anybody back to Home (inventory, 11 Nov 2026): one
           whose screen this person cannot open is not drawn, rather than drawn
           and bounced by the layout's gate. check-nav holds both halves. */}
+      {isOwner && ownerCounts ? (
+        <OwnerView counts={ownerCounts} month={ownerMonth} staff={ownerStaff} />
+      ) : (
       <HomeTiles
         tiles={tilesThatLand(me, [
           {
@@ -502,6 +559,7 @@ export default async function DashboardPage({
           },
         ])}
       />
+      )}
 
       {/* ── the work session ─────────────────────────────────── */}
       {logsHours && (

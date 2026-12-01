@@ -13733,3 +13733,60 @@ they landed yesterday. What changes is Job Coach and Case Manager, who now
 land on `/my-clients` instead of `/dashboard`.
 
 6 of 6 fault cases held. 73 of 82 check scripts run in prebuild.
+
+## C6 — Home is the owner's view
+
+Home showed the same six personal tiles to everybody: what you have clocked,
+what is waiting for your reply, your tasks, your appointments, your clients,
+your notifications. For five of the six roles that is exactly right. For the
+owner it was a seventh copy of a view he already had on five other screens —
+and the things only he can act on were spread across as many screens as there
+were things.
+
+Admin's Home is now the business and the decisions that are his alone: what
+is delivered and not invoiced, the month's reports still unsent, clients
+nobody has reached in fourteen days, and stage changes waiting on him.
+Beneath them, what the month has invoiced and been paid, and where each
+person lands. **Nobody else's Home changes at all.**
+
+The mock-up's own rule is the one worth holding: *nothing here is typed in*.
+Every number comes from the function the board it links to already uses —
+`billing_overview`, `report_board_rows`, `client_threads_board`,
+`client_stage_requests` — so Home and that board cannot give different
+answers, which is the failure the client threads board was built to end.
+
+Testing that is the interesting part, because a figure written into the
+markup looks exactly like a figure read from a board. So the check moves each
+count on its own and asserts that **exactly one tile moves with it**: a count
+that changes nothing is a tile that is lying, and a count that changes two is
+a number doing two jobs.
+
+### A screen no automated check will ever open
+
+No automated account may be Admin (0295), so the deploy check cannot open
+this screen — not today and not ever, by construction. That is why
+`check-owner-view` is longer than the screen deserves: everything answerable
+without a browser is answered there. Every tile opens something Admin can
+reach, none sends him back to Home, a tile draws the eye only when its own
+number is not zero, and the landing panel asks `landingFor` rather than
+working the answer out for itself, so it cannot say one thing while the front
+door does another.
+
+It is done when the owner has opened it and said so.
+
+### Two things the mock-up shows that are not here
+
+**The warrant-lines tile.** `check-warrants-stay` refuses a warrant read from
+any file outside `app/(app)/admin/warrants/` — the ruling of 14 November, and
+the half no column grant can hold. The check caught the tile on the first
+build. A count is not a voucher number and Admin's Home is Admin's screen, so
+the tile may well be fine; but relaxing a warrant rule is the owner's to do,
+not something to do unattended at eleven at night to fit a tile in. Second
+time tonight warrants have been left alone for the same reason.
+
+**Four of the six "This month" rows.** Invoiced and Paid come from
+`billing_overview`. Authorized-not-yet-billed, applications logged,
+placements and real contacts per active client have no function behind them
+yet — and inventing one here is precisely what the screen's own rule forbids.
+
+12 of 12 fault cases held. 74 of 83 check scripts run in prebuild.
