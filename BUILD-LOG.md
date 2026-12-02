@@ -14026,3 +14026,32 @@ now. The first version of the change reported `null` rather than a sentence,
 which is what an unaskable assertion looks like from the outside.
 
 14 of 14 fault cases held.
+
+## C6 confirmed by hand, and Rei's landing stands
+
+The owner opened Home as Admin on 1 December 2026 and said so: the tiles,
+This month, Where everyone lands and the warrants line all look right.
+
+That closes C6. No automated account may be Admin (0295), so the deploy check
+cannot open that screen — not today and not ever, by construction — and nine
+green runs said nothing whatever about it. The rule is that such a change is
+done when the owner has opened it and said so, and this is that, written down
+where the next person will look rather than left in a conversation.
+
+**Rei's landing: keep.** Job Search and Job Coach land on the job search
+board, `/clients?tab=job`, as C7 shipped it. She has raised no issue with it.
+The alternative was back to `/my-clients`, where C5 had put her the day
+before; it stays on the board.
+
+### What the override cost, for the record
+
+The three changes that afternoon — the arriving clients, the Reports columns
+and the database-authority rule — went out under `ZION_DAYTIME_OK=1`, the
+owner saying so, at around four in the afternoon. Three sweeps therefore
+walked every screen against production while the practice was working, about
+ten minutes each, and all three were green: 193s, 179s and 162s.
+
+The owner called it a one-time override rather than a new pattern, and it is
+recorded here as one. The 7am–7pm rule is untouched in
+`scripts/quiet-window.mjs`, `check-quiet-window` still holds it, and this
+entry itself waited until after seven.
