@@ -14055,3 +14055,51 @@ The owner called it a one-time override rather than a new pattern, and it is
 recorded here as one. The 7am–7pm rule is untouched in
 `scripts/quiet-window.mjs`, `check-quiet-window` still holds it, and this
 entry itself waited until after seven.
+
+## The softphone said "AccessToken Expired (20104)"
+
+Reported 2 December 2026: the message on every open of the CRM. The cause was
+a tab left open overnight, and the owner confirmed it.
+
+What was ruled out first, and how. The route mints a correct hour - `iat` and
+`nbf` at now, `exp` at +3600 - and a token minted with the real function and
+decoded proved it. The route is `force-dynamic` and answers `no-store`; the
+client asks with `cache: "no-store"` and keeps nothing in `localStorage`. The
+service worker, the obvious suspect after it served stale HTML once before,
+never touches `/api` at all.
+
+The fact that settled it: **Twilio own debugger holds no alerts. Not no
+20104 - none of any code, ever.** The credentials were checked to reach the
+live account with real calls on it, and the endpoint checked to answer 200
+rather than failing quietly, because a query that cannot answer looks exactly
+like one answering "none". Twilio had never rejected a token. The 20104 was
+the SDK raising it in the browser, comparing the token own `exp` against the
+local clock, and never reaching Twilio at all.
+
+Which leaves what kept a token alive. The minute timer did - and **a timer is
+not a clock**: a backgrounded tab has its intervals throttled and a sleeping
+laptop does not run them, so a tab left open overnight woke holding a token
+hours past its hour. Nothing listened for `tokenWillExpire`, which is the
+SDK own three-minute warning.
+
+So: the warning is handled, the token is refreshed when the tab comes back as
+well as every minute, and the panel says **"Calls unavailable"** with a Try
+again that rebuilds the telephone. Rebuilding rather than reusing, because a
+Device that has raised an error may be registered, unregistered or
+half-connected and reusing it means guessing which.
+
+The SDK words no longer reach the screen. `troubleFor` chooses between two
+fixed sentences - there are two because there are two things a person can do,
+plug in a microphone or try again - and `check-voice` runs every code the SDK
+is known to raise and some it is not through it, asserting the answer is one
+the panel has words for and that those words carry no number, no token and no
+supplier name.
+
+The check found a leak while being written: the wake listener was added and
+never removed, so a torn-down telephone would have gone on asking for tokens
+every time the tab came back. And one of the nine faults passed at first -
+"no refresh when the tab comes back" - because the assertion matched the word
+anywhere, and the removal line carries it too. It asks for the listener being
+added now.
+
+9 of 9 fault cases held.

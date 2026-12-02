@@ -21,6 +21,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { GREETING, RING_SECONDS, VOICEMAIL_SECONDS, PRESENCE_REFRESH_MS, SAY_VOICE, LEAD_IN_SECONDS, SPOKEN_NAME, spokenWords, dialable, voiceToken, inboundTwiml, outboundTwiml, refusedTwiml } from "../lib/twilio-voice.ts";
 import { NOT_IN_REPORTS, NOT_IN_REPORTS_FILTER } from "../lib/contact-methods.ts";
+import { MICROPHONE_CODE, TROUBLE_WORDS, troubleFor } from "../lib/softphone-words.ts";
 
 const problems = [];
 const ok = (m) => console.log(`  ok  ${m}`);
@@ -519,6 +520,88 @@ if (namesAVoice.length > 0) {
   fail("nothing names a voice anywhere, so the line is back to whatever Twilio defaults to");
 } else {
   ok("the voice is named once, in lib/twilio-voice.ts");
+}
+
+// ── the panel says nothing the SDK wrote ─────────────────────
+
+/**
+ * On 2 December 2026 somebody opening the CRM was shown "AccessToken Expired
+ * (20104)" - a thing they do not have, in words they cannot act on, about a
+ * token they did not know existed. The error handler passed `err.message`
+ * straight to the screen, so whatever the SDK happened to say, staff read.
+ *
+ * `troubleFor` chooses between two fixed sentences and the error contributes
+ * none of its own. Asked of every code the SDK is known to raise and of some
+ * it is not, because the point is the ones nobody has seen.
+ */
+{
+  const CODES = [
+    undefined, null, 0, 20104, 20101, 20103, 31000, 31005, 31009, 31208,
+    31401, 31402, 31403, 53000, 53405, 99999,
+  ];
+
+  const said = new Set();
+  for (const code of CODES) {
+    const kind = troubleFor(code === undefined ? undefined : { code });
+    if (!(kind in TROUBLE_WORDS)) {
+      fail(`an SDK error with code ${code} gives "${kind}", which the panel has no words for`);
+    }
+    said.add(TROUBLE_WORDS[kind]);
+  }
+  if (troubleFor({ code: MICROPHONE_CODE }) !== "microphone") {
+    fail("the microphone error is not recognised, so a desk with no microphone is told calls are unavailable");
+  }
+  if (troubleFor({ code: 20104 }) !== "unavailable") {
+    fail("an expired token is not reported as calls being unavailable");
+  }
+  if (said.size !== Object.keys(TROUBLE_WORDS).length) {
+    fail(`the panel can say ${said.size} things and has words for ${Object.keys(TROUBLE_WORDS).length}`);
+  }
+
+  /*
+   * And what it says carries no code, no token, and no supplier's name. A
+   * sentence with a number in it is a sentence somebody reads out over the
+   * phone to whoever they think can fix it.
+   */
+  for (const [kind, words] of Object.entries(TROUBLE_WORDS)) {
+    if (/\d/.test(words)) fail(`"${words}" has a number in it, and ${kind} is a thing a person is being told`);
+    if (/twilio|token|sdk|error code/i.test(words)) {
+      fail(`"${words}" names our plumbing rather than their problem`);
+    }
+    if (/\.$/.test(words)) fail(`"${words}" ends in a full stop`);
+  }
+
+  const panel = readFileSync(new URL("../app/(app)/softphone.tsx", import.meta.url), "utf8");
+  if (/\berr\??\.message\b/.test(panel)) {
+    fail("the telephone panel reads the SDK's message, which is how 20104 reached a member of staff");
+  }
+  if (!/troubleFor\(/.test(panel)) {
+    fail("the panel decides for itself what to say about an error, where no check can run it");
+  }
+  if (!/TROUBLE_WORDS\[/.test(panel)) {
+    fail("the panel writes its own words rather than the ones asked of above");
+  }
+
+  /*
+   * A token that outlives its hour is the bug itself. Three things keep it
+   * alive, and the minute timer is the weakest of them: a backgrounded tab
+   * has its intervals throttled and a sleeping laptop does not run them at
+   * all, which is exactly how a tab left open overnight woke up dead.
+   */
+  if (!/on\("tokenWillExpire"/.test(panel)) {
+    fail("nothing listens for tokenWillExpire, so the SDK's own warning goes unheard");
+  }
+  // The listener being added, not the word: the removal line and the
+  // comments carry it too, and matching those passed with the listener gone.
+  if (!/addEventListener\("visibilitychange"/.test(panel)) {
+    fail("the token is not refreshed when the tab comes back, which is when it is most likely to be dead");
+  }
+  if (!/removeEventListener\("visibilitychange"/.test(panel)) {
+    fail("the wake listener is never removed, so an unmounted telephone keeps asking for tokens");
+  }
+  if (!/updateToken\(/.test(panel)) {
+    fail("nothing hands a fresh token to the Device");
+  }
 }
 
 if (problems.length) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TROUBLE_WORDS, troubleFor, type Trouble } from "@/lib/softphone-words";
 
 /**
  * The practice line, in the browser (owner, 27 November 2026, part B).
@@ -50,7 +51,17 @@ export function Softphone() {
   const [live, setLive] = useState<Ringing | null>(null);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [trouble, setTrouble] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  /**
+   * Pressing "Try again" rebuilds the telephone.
+   *
+   * The effect below depends on it, so a change tears the old Device down -
+   * including its timer and its listeners - and builds a new one with a
+   * freshly asked-for token. Rebuilding is the right shape for a retry: a
+   * Device that has raised an error may be registered, unregistered or
+   * half-connected, and reusing it means guessing which.
+   */
+  const [attempt, setAttempt] = useState(0);
 
   /** The SDK's Device, once there is one. */
   const device = useRef<{
@@ -75,6 +86,7 @@ export function Softphone() {
   useEffect(() => {
     let alive = true;
     let beat: ReturnType<typeof setInterval> | null = null;
+    let wake: (() => void) | null = null;
 
     (async () => {
       const first = await ask();
@@ -93,16 +105,35 @@ export function Softphone() {
       const d = new Device(first.token, { logLevel: "error", closeProtection: true });
       device.current = d;
 
+      /**
+       * The SDK's own words never reach the screen.
+       *
+       * On 2 December 2026 somebody opening the CRM was shown "AccessToken
+       * Expired (20104)" - a thing they do not have, in words they cannot
+       * act on. `troubleFor` chooses between two fixed sentences and the
+       * error contributes none of its own; `check-voice` holds that.
+       */
       d.on("error", (...args: unknown[]) => {
-        const err = args[0] as { message?: string; code?: number } | undefined;
-        // 31401 is the microphone: Twilio reports it as a device error rather
-        // than a permission one, and it is the single most likely thing to go
-        // wrong on a desk that has never taken a call before.
-        if (err?.code === 31401) {
+        const kind = troubleFor(args[0] as { code?: number } | undefined);
+        if (kind === "microphone") {
           setState("no microphone");
           return;
         }
-        setTrouble(err?.message ?? "The telephone stopped working. Reload the page.");
+        setTrouble(kind);
+      });
+
+      /**
+       * Three minutes before the token dies, the SDK says so. Until now
+       * nothing listened, and the only thing keeping the token alive was the
+       * minute timer below - which does not run while a laptop is asleep.
+       * A tab left open overnight woke holding a token hours past its hour,
+       * and the SDK said so in its own words.
+       */
+      d.on("tokenWillExpire", () => {
+        void (async () => {
+          const fresh = await ask();
+          if (fresh?.token && device.current) device.current.updateToken(fresh.token);
+        })();
       });
 
       d.on("incoming", (...args: unknown[]) => {
@@ -156,11 +187,33 @@ export function Softphone() {
         },
         first.refreshMs || 60_000,
       );
+
+      /**
+       * And again the moment the tab comes back.
+       *
+       * A timer is not a clock: a backgrounded tab has its intervals throttled
+       * and a sleeping laptop does not run them at all, so the beat above
+       * says nothing about how long the token has really been alive. Waking
+       * is exactly the moment it is most likely to be dead, which is the bug
+       * reported on 2 December - a tab left open overnight.
+       */
+      wake = () => {
+        if (document.visibilityState !== "visible") return;
+        void (async () => {
+          const fresh = await ask();
+          if (fresh?.token && device.current) device.current.updateToken(fresh.token);
+        })();
+      };
+      document.addEventListener("visibilitychange", wake);
     })();
 
     return () => {
       alive = false;
       if (beat) clearInterval(beat);
+      // The wake listener goes with it. A telephone that has been torn down
+      // but is still listening asks for a token every time the tab comes
+      // back, for a Device that no longer exists.
+      if (wake) document.removeEventListener("visibilitychange", wake);
       try {
         device.current?.destroy();
       } catch {
@@ -175,7 +228,7 @@ export function Softphone() {
         // The row expires on its own.
       }
     };
-  }, [ask]);
+  }, [ask, attempt]);
 
   // ── the timer, while somebody is talking ───────────────────
   useEffect(() => {
@@ -228,7 +281,21 @@ export function Softphone() {
         padding: 12,
       }}
     >
-      {trouble && <div className="alert bad">{trouble}</div>}
+      {trouble && (
+        <div className="alert bad">
+          {TROUBLE_WORDS[trouble]}{" "}
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => {
+              setTrouble(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {state === "no microphone" && (
         <div className="alert warn">Calls off — allow the microphone</div>
