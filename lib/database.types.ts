@@ -6522,6 +6522,117 @@ export type Database = {
         };
         Relationships: [];
       };
+      team_file_categories: {
+        Row: {
+          key: string;
+          label: string;
+          detail: string;
+          sort_order: number;
+          active: boolean;
+        };
+        Insert: {
+          key: string;
+          label: string;
+          detail?: string;
+          sort_order?: number;
+          active?: boolean;
+        };
+        Update: {
+          key?: string;
+          label?: string;
+          detail?: string;
+          sort_order?: number;
+          active?: boolean;
+        };
+        Relationships: [];
+      };
+      team_file_events: {
+        Row: {
+          id: string;
+          seq: number;
+          at: string;
+          file_id: string | null;
+          filename: string;
+          category: string;
+          month: string | null;
+          action: string;
+          changes: Json;
+          staff_id: string | null;
+          staff_name: string;
+        };
+        Insert: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          file_id?: string | null;
+          filename?: string;
+          category?: string;
+          month?: string | null;
+          action: string;
+          changes?: Json;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Update: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          file_id?: string | null;
+          filename?: string;
+          category?: string;
+          month?: string | null;
+          action?: string;
+          changes?: Json;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Relationships: [];
+      };
+      team_files: {
+        Row: {
+          id: string;
+          filename: string;
+          storage_path: string;
+          mime_type: string;
+          size_bytes: number;
+          category: string;
+          month: string;
+          client_id: string | null;
+          note: string;
+          uploaded_by: string | null;
+          uploaded_by_name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          filename: string;
+          storage_path: string;
+          mime_type?: string;
+          size_bytes?: number;
+          category: string;
+          month: string;
+          client_id?: string | null;
+          note?: string;
+          uploaded_by?: string | null;
+          uploaded_by_name?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          filename?: string;
+          storage_path?: string;
+          mime_type?: string;
+          size_bytes?: number;
+          category?: string;
+          month?: string;
+          client_id?: string | null;
+          note?: string;
+          uploaded_by?: string | null;
+          uploaded_by_name?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       to_file: {
         Row: {
           id: string;

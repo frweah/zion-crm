@@ -252,7 +252,28 @@ declare
     -- entitled to is that the practice asked, which is in contact_log and in
     -- the bundle above as counselor_contacts. This is the number beside it,
     -- kept because counting prose is how something gets sent three times.
-    'chase_sent'
+    'chase_sent',
+    /**
+     * A report the team left for each other, which happens to name a client
+     * (0416).
+     *
+     * Skipped, ruled by the owner on 2 December 2026, and the reason is the
+     * reason the column exists: the client link on a team file is a pointer
+     * for finding, not a filing decision. A billing monthly naming eleven
+     * people carries one client_id because somebody set out to find it again
+     * next month, and a bundle built from that link would hand one of those
+     * eleven a document about the other ten.
+     *
+     * And nothing about the client is lost. A document that belongs on a
+     * client's record belongs on their record, where the restricted rule can
+     * hold it and where the files section of this bundle already discloses
+     * it. A report in this drawer is either a copy of that, or it is about
+     * the practice's month rather than about the person.
+     *
+     * If the drawer ever becomes somewhere client documents are filed rather
+     * than shared, this is the line to delete.
+     */
+    'team_files'
   ];
 begin
   select id, user_id into v_admin, v_adm_uid from public.staff

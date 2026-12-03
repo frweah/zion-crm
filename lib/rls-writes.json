@@ -721,6 +721,21 @@
       "select",
       "update"
     ],
+    "team_file_categories": [
+      "delete",
+      "insert",
+      "select",
+      "update"
+    ],
+    "team_file_events": [
+      "select"
+    ],
+    "team_files": [
+      "delete",
+      "insert",
+      "select",
+      "update"
+    ],
     "to_file": [
       "select"
     ],

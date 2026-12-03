@@ -270,6 +270,18 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Reports",
     items: [
       { label: "Reports", href: "/client-reports", roles: EVERYONE, note: "Every client's month, and what has gone into it." },
+      /**
+       * Team files — the drawer the team leaves reports in (owner, 2
+       * December 2026). Here rather than in a group of its own because it is
+       * where somebody looks for a report they did not write: a monthly for a
+       * counselor, an intake pack, the billing summary a month was invoiced
+       * from. Everybody, with Admin alone taking one down.
+       *
+       * The group now has two items and still no hub page, which is a shape
+       * the sidebar already draws - check-nav says a group with no hub page
+       * is still a group whose screens are somebody's.
+       */
+      { label: "Team files", href: "/team-files", roles: EVERYONE, note: "Reports the team leaves for each other." },
     ],
   },
   {

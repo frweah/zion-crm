@@ -100,6 +100,12 @@ const EXPECTED = {
     // and mark Reviewed on any monthly report. Signing and sending stay
     // narrower, in report_hands (0377), not in the navigation.
     "/client-reports",
+    // "/team-files" since 2 December 2026: the drawer the team leaves
+    // reports in, the second item in the Reports group. Everybody, because
+    // a report written for a counselor is no use in the writer's inbox.
+    // Taking one down is Admin's, and that is a control on the screen
+    // rather than a screen, so it is not a line here.
+    "/team-files",
     // "/admin/hours" since 5 November 2026: everybody's clocked time, which
     // is what payroll is paid from, so it is Admin's rather than Insights'.
     // "/admin/consent" since 9 November 2026: every number the practice holds
@@ -128,12 +134,14 @@ const EXPECTED = {
   // have is a screen of blank forms and a second way to bill.
   "Job Search": [
     "/client-reports",
+    "/team-files",
     "/calendar", "/clients", "/counselors", "/dashboard",
     "/end-of-day", "/hours", "/leads", "/mail", "/communication/threads", "/team", "/messages/weekly-updates", "/my-clients", "/my-day", "/forms-and-checklists", "/paperwork", "/requests", "/sops",
     "/tasks", "/time-clock", "/updates",
   ],
   Reports: [
     "/client-reports",
+    "/team-files",
     // "/counselors" since 6 November 2026: Colleagues is a tab of it, and it
     // is the only screen where somebody who is not Admin finds a colleague's
     // number. The counselors themselves are still behind the Counselors area,
@@ -144,6 +152,7 @@ const EXPECTED = {
   ],
   Billing: [
     "/client-reports",
+    "/team-files",
     "/admin/documents",
     "/billing", "/billing/invoices", "/calendar", "/clients", "/counselors",
     "/dashboard",

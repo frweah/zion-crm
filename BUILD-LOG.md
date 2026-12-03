@@ -14103,3 +14103,69 @@ anywhere, and the removal line carries it too. It asks for the listener being
 added now.
 
 9 of 9 fault cases held.
+
+## Reports › Team files, and what the warrant rule can actually read
+
+A shared drawer for the reports the team writes for each other (owner, 2
+December 2026): a monthly written for a counselor, an intake pack, the
+billing summary a month was invoiced from. Work one person makes and another
+person needs, which until now went by email and so lived in one inbox.
+
+Built as the client documents are built, deliberately, so nobody learns two
+upload forms. The bytes go browser → storage and never through a server
+action; the row is recorded once the file is up; the four types are rows in
+`team_file_categories` with a foreign key, not a list in a file; and every
+write is logged by a trigger on the table rather than by a line in the
+screen. The second item in the Reports group, which still has no hub page -
+a group without one is a shape the sidebar already draws.
+
+Three things it refuses, and each is refused by the layer that can actually
+hold it. **No transcripts and no audio** is the bucket's own
+`allowed_mime_types`: PDF, Word and Excel, so an .m4a is refused before a
+byte of it moves, whatever a form happens to offer. **Delete is Admin's** -
+the policy answers `is_admin()`, which is a change from a client document,
+where the uploader may remove their own; a shared drawer anybody can empty is
+a drawer nobody can rely on. And **a warrant number is not prose here
+either**: 0384's `prose_is_not_a_warrant` on the name and the note, Admin
+exempt, the database's own sentence passed through unchanged.
+
+**What that last rule can read, said plainly, because the owner accepted it
+as a known edge rather than a thing to discover later.** It reads the name and
+the note. It cannot read inside a PDF, so a warrant stub uploaded as "October
+paperwork" goes in. Closing that would mean reading every upload, which is a
+different feature. The edge is in the migration, in the check and here.
+
+Two rulings on the shape. The list is **ordered by the month it covers,
+newest first, with a Month column** rather than drawn in bands: one sortable
+list filters and sorts as a whole, and `DataTable` does not group. And a team
+file that points at a client is **skipped from the records request**, with the
+reason written into `verify_records_request` - the client link is a pointer
+for finding, not a filing decision, and a bundle built from it would hand one
+of eleven people named in a billing monthly a document about the other ten. A
+document that belongs on a client's record belongs on their record.
+
+`verify_team_files.sql` asks the live database the questions that matter: the
+bucket's types, a month that is not the first of one, a non-Admin filing
+under their own name and not under anybody else's, a warrant number in the
+name and in the note, an authorization number left alone, somebody reading a
+report they did not file, the filer unable to take it down and Admin able to,
+both writes in the log with the names on them, nobody writing the log by
+hand, and an invented type refused.
+
+`check-team-files` asks the half a verify script cannot see: whether the code
+still agrees. It asks the rule rather than the roster - every extension the
+form offers is a type the bucket is declared to take, and every text column
+in the table has the refusal, read off the table rather than from a list that
+would miss the column added next month.
+
+Two of its own faults showed up while it was being written, both the same
+mistake in different clothes. The `"use server"` test matched the two words
+written in a comment explaining why they must not be there. And the column
+scan read every `text not null` in the file, so it reported `label`,
+`detail`, `action` and `staff_name` - columns on two other tables - as
+unguarded routes to a Billing seat. A third was an assertion that could not
+fire: "no warrant refusal at all" reads well and is the same branch as every
+column being unguarded, so it was removed rather than left looking like
+cover.
+
+12 of 12 fault cases held.
