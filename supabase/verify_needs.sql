@@ -132,12 +132,59 @@ begin
   insert into public.service_entries (auth_id, date, hours, staff_id, primary_code)
   values (v_monthly, public.practice_today() - interval '45 days', 2, v_admin, 'JD');
 
-  select count(*) into v_count from public.client_paperwork
-   where auth_id = v_monthly and template_id = 'usor96';
-  if v_count <> 2 then
-    failures := failures || format('FAILED: a monthly form over two months produced %s rows, not 2', v_count);
+  -- Which months, and each of them once.
+  --
+  -- This asked for a count of two and got it until 0418, which added the
+  -- months a note proves somebody worked - and the client this fixture
+  -- borrows is a real one with real notes in last month, so the number
+  -- changed without the rule being wrong. Ask the rule: the month the hours
+  -- are in, the month in hand, a month a note proves, each once, and no
+  -- month nothing happened in.
+  select count(*) into v_count from (
+    select month from public.client_paperwork
+     where auth_id = v_monthly and template_id = 'usor96'
+     group by month having count(*) > 1
+  ) d;
+  if v_count <> 0 then
+    failures := failures || format('FAILED: %s month(s) are asked for twice over', v_count);
   else
-    raise notice 'ok  a month with hours in it gets its own row, and no month is asked for twice';
+    raise notice 'ok  no month is asked for twice';
+  end if;
+
+  select state into v_state from public.client_paperwork
+   where auth_id = v_monthly and template_id = 'usor96'
+     and month = to_char(public.practice_today() - interval '45 days', 'YYYY-MM');
+  if v_state is distinct from 'Missing' then
+    failures := failures || format('FAILED: the month the hours are in reads as "%s"',
+                                   coalesce(v_state, 'nothing'));
+  else
+    raise notice 'ok  a month with hours in it gets its own row, and it is Missing';
+  end if;
+
+  -- A note of a type that would fill the form is the evidence this practice
+  -- actually leaves: service_entries has no rows in it and never has.
+  insert into public.notes (client_id, text, type, at, visible_roles)
+  values (v_client, 'ZZ worked last month', 'Job search',
+          (public.practice_today() - interval '1 month')::date,
+          array['Admin','Job Search','Reports','Billing']);
+
+  select state into v_state from public.client_paperwork
+   where auth_id = v_monthly and template_id = 'usor96'
+     and month = to_char(public.practice_today() - interval '1 month', 'YYYY-MM');
+  if v_state is distinct from 'Missing' then
+    failures := failures || format('FAILED: a month a note says was worked reads as "%s"',
+                                   coalesce(v_state, 'nothing'));
+  else
+    raise notice 'ok  a month a note says was worked, with no form, is Missing';
+  end if;
+
+  select count(*) into v_count from public.client_paperwork
+   where auth_id = v_monthly and template_id = 'usor96'
+     and month = to_char(public.practice_today() - interval '4 months', 'YYYY-MM');
+  if v_count <> 0 then
+    failures := failures || 'FAILED: a month with neither hours nor a note is asked for'::text;
+  else
+    raise notice 'ok  a month nothing happened in is not asked for';
   end if;
 
   -- ── a closed authorization asks for nothing ────────────────

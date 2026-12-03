@@ -120,6 +120,16 @@ Two checks need database credentials and so are run by hand rather than in
   `scripts/check-end-of-day.mjs` — behaviour that needs two connections or a
   real transaction.
 
+**The suite runs after the evening's last push, not only when a new table
+lands** (owner, 2 December 2026). It had been treated as a thing you run when
+you have changed the schema, and what it actually does is ask 172 questions of
+the practice's live database — most of them about rules nobody touched that
+day. Run on the night of 2 December it found three faults in the hour's work,
+and two that nobody could put a date to: the monthly USOR report had been
+asked for by nobody since 1 November, and `verify_scheduler` had been failing
+on a job scheduled on 30 November and never added to its roster. Neither would
+have been found by looking at what had just been written.
+
 **The working day belongs to the practice.** The verify suite and the smoke
 sweeps build fixtures and walk every screen against production, so they do not
 run against it between **7am and 7pm Mountain on a weekday**, and a push in

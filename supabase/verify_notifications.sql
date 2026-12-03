@@ -18,6 +18,7 @@ declare
   a_ending    uuid;
   a_flat      uuid;
   a_coaching  uuid;
+  v_personal  uuid;
   last_month  text := to_char((date_trunc('month', current_date) - interval '1 day'), 'YYYY-MM');
   last_day    date := (date_trunc('month', current_date) - interval '1 day')::date;
 begin
@@ -69,6 +70,24 @@ begin
   insert into public.notes (client_id, text, type, at, visible_roles)
   values (v_client, 'ZZ activity last month', 'Job search', last_day,
           array['Admin','Job Search','Reports','Billing']);
+
+  -- 6b. the same month, proved by a note that must not prove it.
+  --
+  -- Personal is not a service. It is the category that means this is on the
+  -- record because the practice needs it and it is nobody else's business,
+  -- and the monthly report goes to a counselor. A client whose only mark on
+  -- last month is a personal note is owed nothing, and a rule that counted
+  -- it would put a form on three roles' lists off the back of it.
+  insert into public.clients (name, counselor_id, assigned_staff_id)
+    values ('ZZ Personal Only', v_counselor, v_staff)
+    returning id into v_personal;
+  insert into public.authorizations
+    (client_id, number, service_type, total_hours, carried_used, rate_type, rate, status)
+  values (v_personal, 'ZZ-PERSONAL', 'Job Coaching', 40, 0, 'Hourly', 45, 'Authorized');
+  -- A coaching session is a contact note, so it says how it happened (0378).
+  insert into public.notes (client_id, text, type, category, method, at, visible_roles)
+  values (v_personal, 'ZZ personal note', 'Coaching session', 'Personal', 'In person',
+          last_day, array['Admin']);
 
   -- 7. counselor follow-up now due
   insert into public.contact_log (counselor_id, client_id, date, method, topic, follow_up, staff_id)
@@ -155,15 +174,44 @@ begin
     failures := failures || 'a follow-up alert did not fire'::text;
   end if;
 
-  -- The monthly reminder only applies up to the 15th, which is the rule.
-  if extract(day from current_date) <= 15 then
-    if not exists (select 1 from public.notifications
-                    where kind = 'monthly_forms' and text like '%ZZ Notify Client%'
-                      and resolved_at is null) then
-      failures := failures || 'monthly_forms did not fire before the 15th'::text;
-    end if;
+  -- The monthly USOR report.
+  --
+  -- This was its own rule with its own kind and a gate on the 15th until
+  -- 0405 folded it into the engine as a `form` item. The gate has gone with
+  -- it: a report that was due on the 15th is more overdue on the 16th, not
+  -- out of season.
+  --
+  -- This assertion named `monthly_forms` for a week after the kind stopped
+  -- existing, and it passed every night of that week, because it was gated
+  -- on the day of the month and ran out of season. The fixture above is a
+  -- client with a Job Coaching authorization and a note dated last month,
+  -- which is exactly the case the old rule caught and the engine lost: it
+  -- asked `client_paperwork` for a month with hours in it, and this practice
+  -- logs none. Nothing fired between 1 November and 0418.
+  if not exists (select 1 from public.notifications
+                  where kind = 'form' and text like '%ZZ Notify Client%'
+                    and text like '%DWS-USOR%' and resolved_at is null) then
+    failures := failures ||
+      'the monthly USOR report was not asked for, on a month a note says somebody worked'::text;
   else
-    raise notice 'past the 15th — the monthly USOR reminder is out of season, not checked';
+    raise notice 'ok  a month with a note in it and no form raises the monthly report';
+  end if;
+
+  -- A personal note is not evidence that a report is owed.
+  if exists (select 1 from public.notifications
+              where kind = 'form' and text like '%ZZ Personal Only%'
+                and resolved_at is null) then
+    failures := failures ||
+      'LEAK: a personal note put a monthly report on Admin, Billing and Job Search lists'::text;
+  else
+    raise notice 'ok  a month whose only note is Personal is owed no report';
+  end if;
+
+  -- And it does not claim nothing happened in it.
+  if exists (select 1 from public.notifications
+              where kind = 'form' and text like '%ZZ Notify Client%'
+                and text like '%0. hours logged%') then
+    failures := failures || 'the monthly report alert says "0. hours logged"'::text;
   end if;
 
   -- An overdue task must reach Admin and the role it sits with, not everyone.

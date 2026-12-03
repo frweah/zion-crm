@@ -14169,3 +14169,68 @@ column being unguarded, so it was removed rather than left looking like
 cover.
 
 12 of 12 fault cases held.
+
+
+## The month a monthly form is owed for
+
+The monthly USOR report had its own rule in the nightly alerts until 0405
+folded "what needs doing" into one engine. That rule asked two questions of a
+month: were there service hours in it, or is there a note saying somebody
+worked the case. The engine asks `client_paperwork`, and `client_paperwork`
+only ever knew about the hours.
+
+`public.service_entries` has no rows. It has never had any. This practice
+records what a coach did in the notes and bills from the authorization, so the
+one piece of evidence the fold kept is the one that does not exist here, and
+the reminder stopped without failing.
+
+What that cost, read from the data on 3 December 2026:
+
+- the last `monthly_forms` notification was raised on 1 November 2026, and
+  there have been none since. `kind = 'form'`, the engine's replacement for
+  it, had never raised one at all.
+- eighteen monthly reports for November are not on file against an
+  authorization that is live, for clients the notes say were worked that
+  month. The engine was reporting none of them. It reports sixteen now; the
+  other two are on clients outside the engine's scope.
+- the verify assertion for this named `monthly_forms` for the week after the
+  kind stopped existing, and passed every night of it, because it was gated on
+  the day of the month and ran out of season. The gate is why nothing caught
+  the fold: between 0405 going in on 27 November and 1 December there was no
+  day on which the rule was in season and wrong.
+
+So `client_paperwork` learns what the old rule knew. A month is owed a monthly
+form when hours were logged in it, or when a note of a type that would go into
+that form is dated in it. The types are the ones `lib/form-autofill.ts` reads
+to fill USOR 96 - Job search, Application submitted, Interview, Employer
+contact - plus Coaching session, which is the evidence for the monthly Job
+Coaching report. That one addition is why this raises eighteen where the old
+rule raises eight: the old four were written before the coaching note type
+existed, and a rule that cannot see the only monthly service the practice
+sells is not the rule being restored. Personal is excluded, as it is in the
+autofill, because the category means this is nobody else's business and a
+report goes to a counselor.
+
+The reach is last month and this one, which is the reach the old rule had.
+Every month on file would be the honest answer to "which monthly forms are
+missing" and a list nobody can work; if the backlog is wanted it is one line
+in `worked`.
+
+Two things fell out of rewriting the view rather than patching it. A month is
+now asked for once: the old `expected` unioned "months with hours" against
+"the current month, zero hours", and those two rows differ in `hours_logged`,
+so a current month with hours in it produced two paperwork rows - invisible,
+because nothing has ever logged an hour. And the engine's label said "0. hours
+logged" on every one of these items, which is a sentence saying nothing
+happened in a month that is on the list because something did.
+
+The assertion was put back as the rule rather than the kind: a client with a
+Job Coaching authorization and a note dated last month must be asked for the
+report, whatever day of the month it is. A second fixture client was added for
+the half that leaks rather than the half that goes quiet - one whose only mark
+on last month is a note categorised Personal, who must be asked for nothing.
+That assertion did not exist in the first draft of this, and the Personal
+fault passed the script until it did.
+
+3 of 3 fault cases held: the note evidence taken out of the state, the month a
+note proves never asked for, and Personal notes counted as evidence.
