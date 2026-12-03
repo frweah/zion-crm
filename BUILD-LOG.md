@@ -14234,3 +14234,34 @@ fault passed the script until it did.
 
 3 of 3 fault cases held: the note evidence taken out of the state, the month a
 note proves never asked for, and Personal notes counted as evidence.
+
+
+## The roster the scheduler is held to, held to the files
+
+`verify_scheduler.sql` keeps the names of the jobs the practice expects in a
+hand-written array, because a SQL script cannot read the repository. The
+second half of that check - a job running that no file accounts for - is one
+of the better questions in the suite, and it has now been wrong twice in the
+same way.
+
+0415 scheduled `zion-prune-cron-history` on the night of 30 November and
+nothing added it to the array, so from the next morning the check reported a
+job that no file accounts for, about a job a file accounts for perfectly well.
+It failed for three days. The same thing happened on 6 November with
+`zion-friday-week` and `zion-to-file`, and the comment about that is still in
+the file.
+
+The name is in the array now, which is what was asked for. The reason it could
+go missing is in `check-scheduler`, which reads every `cron.schedule` in
+`supabase/` and `supabase/migrations/` and compares that set with the array,
+both ways round: a job scheduled by a migration fails the build until the
+script that checks the live scheduler knows about it, and a name in the array
+that no file schedules fails it too - which is the enable script that went
+missing, said as a build failure rather than as a Monday email.
+
+It cannot ask the live scheduler, because prebuild runs on Vercel with no
+credentials. That half is `verify_scheduler` and stays there. What this closes
+is the gap between the two.
+
+2 of 2 fault cases held: the job taken back out of the array, and a name in
+the array that no file schedules.

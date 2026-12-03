@@ -40,7 +40,15 @@ declare
     'zion-friday-week', 'zion-to-file',
     -- Every quarter hour since 14 Nov 2026 (0346): the recordings waiting to
     -- be sent to Azure, and the jobs waiting for an answer.
-    'zion-recordings'
+    'zion-recordings',
+    -- Scheduled by 0415 on the night of 30 Nov 2026 and left out of this
+    -- roster, so this script failed from its first run the next morning and
+    -- went on failing for two days. The second half of this check was doing
+    -- its job - a job running that no file accounts for is exactly what it is
+    -- for - and the file did account for it; the roster did not. Which is why
+    -- `check-scheduler` now reads every `cron.schedule` in the repository and
+    -- refuses a build whose names this array does not match.
+    'zion-prune-cron-history'
   ];
   v_name text;
   v_n integer;

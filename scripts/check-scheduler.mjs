@@ -87,6 +87,45 @@ if (ghosts.length) {
   ok(`all ${new Set(urls).size} scheduled URLs reach a route that exists`);
 }
 
+// ── the live-scheduler roster names every job a file does ──
+//
+// `verify_scheduler.sql` holds the names of the jobs the practice expects, by
+// hand, because a SQL script cannot read the repository. That array has now
+// gone stale twice: zion-friday-week and zion-to-file on 6 Nov 2026, and
+// zion-prune-cron-history on 30 Nov, which failed the suite from the next
+// morning until 3 Dec. Both times the job was written down in a file and
+// nobody added it to the list that is compared against the database.
+//
+// So the two sides are compared here instead, where the repository can be
+// read: every name `cron.schedule` is called with, against every name that
+// array holds. A job scheduled by a migration now fails the build until the
+// script that checks the live scheduler knows about it.
+const roster = await readFile(new URL("../supabase/verify_scheduler.sql", import.meta.url), "utf8").catch(() => "");
+const expected = roster.match(/v_expected\s+text\[\]\s*:=\s*array\[([\s\S]*?)\];/);
+if (!expected) {
+  fail("verify_scheduler.sql no longer declares v_expected, so nothing holds the live scheduler to a roster");
+} else {
+  const named = new Set([...expected[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const declared = new Set([...scheduling.matchAll(/cron\.schedule\s*\(\s*(?:job_name\s*:=\s*)?'([^']+)'/g)].map((m) => m[1]));
+
+  const unlisted = [...declared].filter((n) => !named.has(n)).sort();
+  const phantom = [...named].filter((n) => !declared.has(n)).sort();
+
+  if (unlisted.length) {
+    fail(
+      `verify_scheduler.sql does not expect ${unlisted.join(", ")}, which a migration or an enable script schedules — add it to v_expected, or the suite fails on a job that is doing what it was told`,
+    );
+  }
+  if (phantom.length) {
+    fail(
+      `verify_scheduler.sql expects ${phantom.join(", ")} and no file schedules it — either the enable script went missing or the name is wrong`,
+    );
+  }
+  if (!unlisted.length && !phantom.length) {
+    ok(`the live-scheduler roster and the ${declared.size} jobs the files schedule are the same list`);
+  }
+}
+
 // ── the Monday run is Monday, twice, for one email ───────────
 // Written down because it is the one schedule in the system that is not
 // obvious from its own cron line: Utah moves an hour twice a year and the
