@@ -5,13 +5,25 @@
 -- the secret is never typed anywhere and never ends up in a file. The
 -- messages digest is turned on the same way, and for the same reason.
 --
--- **Two firings, one email, and 15:00 Mountain all year.** pg_cron thinks in
--- UTC. Utah is UTC-6 from March to November and UTC-7 the rest of the year, so
--- a job fixed at one UTC hour is three in the afternoon for half the year and
--- two for the other half. The job fires at 21:00 and 22:00 UTC on a Friday and
--- the route sends only when the hour in Utah is 15 — which is exactly one of
--- the two, whichever half of the year it is. Two http calls a week is cheaper
--- than a twice-yearly conversation about why the email arrived at two.
+-- **Three firings, two hours in Utah, and the same clock all year.** pg_cron
+-- thinks in UTC. Utah is UTC-6 from March to November and UTC-7 the rest of
+-- the year, so a job fixed at one UTC hour is three in the afternoon for half
+-- the year and two for the other half. Two hours there are wanted: the weekly
+-- updates are drafted at 14:00 and the email goes at 15:00 (part B, 9 Nov
+-- 2026). So the job fires at 20:00, 21:00 and 22:00 UTC on a Friday and the
+-- route acts on whichever firing is the hour it wants in Utah — 20:00 and
+-- 21:00 are two and three o'clock there in the summer half, 21:00 and 22:00
+-- in the winter one. Three http calls a week is cheaper than a twice-yearly
+-- conversation about why the email arrived at two.
+--
+-- **The third hour was in the database and not here for three weeks.** It went
+-- into the live job by hand the week the drafting was written, and this file
+-- was left saying two firings until 3 Dec 2026, when the owner asked why the
+-- file and the scheduler disagreed. Nothing was broken by it — the database
+-- held the right answer — but nothing would have said so either.
+-- `check-scheduler` now works the hours out from the route itself and holds
+-- this line and `verify_scheduler.sql` to them, so the next hour the route
+-- acts at fails the build until the job fires at it.
 
 do $$
 declare
@@ -26,7 +38,7 @@ begin
   exception when others then
     null;
   end;
-  perform cron.schedule('zion-friday-week', '0 21,22 * * 5',
+  perform cron.schedule('zion-friday-week', '0 20,21,22 * * 5',
     replace(v_command, '/api/cron/notify', '/api/cron/week'));
 end $$;
 

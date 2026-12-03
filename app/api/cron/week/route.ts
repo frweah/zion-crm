@@ -21,13 +21,17 @@ import { weekEmail, type Week } from "@/lib/week-report";
  * **Friday is asked here and the hour is asked here**, the pattern the Monday
  * health run set: pg_cron thinks in UTC and Utah is UTC-6 half the year and
  * UTC-7 the other half, so a job fixed at one UTC hour drifts by an hour twice
- * a year. The job fires at 21:00 and 22:00 UTC on a Friday and this sends when
- * the hour in Utah is 15 - which is three in the afternoon in both halves of
- * the year, and once, because the other firings are not three o'clock there.
+ * a year. The job fires at 20:00, 21:00 and 22:00 UTC on a Friday and this
+ * sends when the hour in Utah is 15 - which is three in the afternoon in both
+ * halves of the year, and once, because the other firings are not three
+ * o'clock there.
  *
- * Two hours are wanted now: the weekly updates are drafted at 14:00 Utah and
- * this email goes at 15:00, so the job fires at 20:00, 21:00 and 22:00 UTC
- * and each half asks for its own hour.
+ * Three firings because two hours are wanted: the weekly updates are drafted
+ * at 14:00 Utah and this email goes at 15:00, and 20:00 and 21:00 UTC are
+ * those two hours in the summer half while 21:00 and 22:00 are them in the
+ * winter one. `check-scheduler` works that out from the two hours asked for
+ * below rather than being told, because the sentence this one replaced said
+ * two firings for three weeks after the drafting made it three.
  *
  * One email each rather than one email with everybody in it. A week is a
  * person's own, and a list of five people's task counts in one message is a

@@ -126,41 +126,78 @@ if (!expected) {
   }
 }
 
-// ── the Monday run is Monday, twice, for one email ───────────
-// Written down because it is the one schedule in the system that is not
-// obvious from its own cron line: Utah moves an hour twice a year and the
-// route picks whichever firing is 7 o'clock there.
-const monday = await readFile(new URL("enable_monday_health.sql", SUPA), "utf8").catch(() => "");
-const health = await readFile(new URL("../app/api/cron/health/route.ts", import.meta.url), "utf8").catch(() => "");
-if (!monday) {
-  fail("nothing enables the Monday health run");
-} else if (!/'0 13,14 \* \* 1'/.test(monday)) {
-  fail("the Monday health run is not scheduled at 13:00 and 14:00 UTC on a Monday, so it is not 07:00 Mountain all year");
-} else if (!/America\/Denver/.test(health)) {
-  fail("the health route does not read the hour in Utah, so one of the two firings sends a second email");
-} else if (!/hour === 7/.test(health)) {
-  fail("the health route does not hold the send to 7 o'clock in Utah");
-} else {
-  ok("the Monday run fires twice in UTC and sends once, at 07:00 Mountain either half of the year");
-}
+// ── the two jobs that fire in UTC for an hour in Utah ────────
+//
+// pg_cron thinks in UTC. Utah is UTC-6 from March to November and UTC-7 the
+// rest of the year, so a route that acts at one hour there needs two UTC
+// firings and acts on whichever of them is that hour; a route that acts at
+// two needs three. These are the only two schedules in the system that are
+// not obvious from their own cron line.
+//
+// The hours are worked out from the route rather than written down beside it,
+// because the written-down kind is what went wrong. The Friday job grew a
+// second Utah hour on 9 November 2026 - the weekly updates are drafted at
+// 14:00 and the email goes at 15:00 - and the live job was widened to
+// `0 20,21,22 * * 5` by hand that week. `enable_friday_week.sql` was left at
+// two firings and this check went on asserting the two it had been written
+// for, so for three weeks the file and the database disagreed and every build
+// passed. A check that asks for the hours somebody told it about cannot see a
+// third one arrive: it has to ask the route which hours it acts at.
+//
+// So the Utah hours and the day come out of the route, the UTC firings are
+// worked out from them, and both the enable file and `verify_scheduler.sql`
+// are held to the answer. Adding a 16:00 Utah action to one of these routes
+// now fails the build until the job is widened to fire at it.
+const utahHours = (src) =>
+  [...new Set([...src.matchAll(/hour === (\d+)/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 
-// ── and the Friday week email, the same way ──────────────────
-// The second schedule in the system that is not obvious from its own cron
-// line. Asked as the same four questions rather than copied as a second
-// paragraph of prose: the shape is the point, and a new job that follows it
-// should be checkable by adding four lines.
-const friday = await readFile(new URL("enable_friday_week.sql", SUPA), "utf8").catch(() => "");
-const week = await readFile(new URL("../app/api/cron/week/route.ts", import.meta.url), "utf8").catch(() => "");
-if (!friday) {
-  fail("nothing enables the Friday week email");
-} else if (!/'0 21,22 \* \* 5'/.test(friday)) {
-  fail("the week email is not scheduled at 21:00 and 22:00 UTC on a Friday, so it is not 15:00 Mountain all year");
-} else if (!/America\/Denver/.test(week)) {
-  fail("the week route does not read the hour in Utah, so one of the two firings sends a second email");
-} else if (!/hour === 15/.test(week)) {
-  fail("the week route does not hold the send to three o'clock in Utah");
-} else {
-  ok("the Friday week email fires twice in UTC and sends once, at 15:00 Mountain either half of the year");
+const utcFiringsFor = (hours) =>
+  [...new Set(hours.flatMap((h) => [(h + 6) % 24, (h + 7) % 24]))].sort((a, b) => a - b);
+
+// `const isFriday = new Date(...).getUTCDay() === 5`, and not the other
+// getUTCDay in the week route, which works out which Monday the week began on.
+const weekdayOf = (src) =>
+  Number(src.match(/const is[A-Z]\w* = new Date\([^)]*\)\.getUTCDay\(\) === (\d)/)?.[1] ?? NaN);
+
+const scheduleFor = (file, job) =>
+  file.match(new RegExp(`cron\\.schedule\\(\\s*'${job}'\\s*,\\s*'([^']+)'`))?.[1] ?? null;
+
+for (const [what, job, enable, route] of [
+  ["Monday health run", "zion-monday-health", "enable_monday_health.sql", "health"],
+  ["Friday week email", "zion-friday-week", "enable_friday_week.sql", "week"],
+]) {
+  const file = await readFile(new URL(enable, SUPA), "utf8").catch(() => "");
+  const src = await readFile(new URL(`../app/api/cron/${route}/route.ts`, import.meta.url), "utf8").catch(() => "");
+  const utah = utahHours(src);
+  const day = weekdayOf(src);
+  const want = `0 ${utcFiringsFor(utah).join(",")} * * ${day}`;
+  const got = scheduleFor(file, job);
+
+  if (!file) {
+    fail(`nothing enables the ${what}`);
+  } else if (!src) {
+    fail(`the ${what} posts to app/api/cron/${route}, which is not there, so the hours it fires at answer to nothing`);
+  } else if (!/America\/Denver/.test(src)) {
+    fail(`the ${route} route does not read the hour in Utah, so every firing acts rather than one of them`);
+  } else if (!utah.length) {
+    fail(`the ${route} route holds nothing to an hour in Utah, so one firing cannot be told from another`);
+  } else if (!Number.isInteger(day)) {
+    fail(`the ${route} route does not hold itself to a day, so it acts on every firing of every day`);
+  } else if (got === null) {
+    fail(`${enable} no longer schedules ${job}, so the hours it fires at are written down nowhere`);
+  } else if (got !== want) {
+    fail(
+      `the ${what} acts at ${utah.join(" and ")} o'clock in Utah, which needs "${want}", and ${enable} says "${got}" — an hour it acts at is unreachable half the year, or it fires at an hour it does nothing with`,
+    );
+  } else if (!roster.includes(`'${want}'`)) {
+    fail(
+      `verify_scheduler.sql does not hold the live ${job} to "${want}", so the database can drift from this file the way it did in November and nothing would say so`,
+    );
+  } else {
+    ok(
+      `the ${what} fires at ${utcFiringsFor(utah).join(", ")} UTC, which is ${utah.join(" and ")} o'clock in Utah either half of the year`,
+    );
+  }
 }
 
 console.log("");

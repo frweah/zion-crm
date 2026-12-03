@@ -14330,3 +14330,47 @@ without a single assertion noticing, because every non-hex string in the list
 was also too short - two paths that share a start were added for it.
 
 7 of 7 fault cases held.
+
+## The hours a job fires at, worked out from what it acts on
+
+The owner asked where the Friday job's third firing came from. The file says
+`0 21,22 * * 5` and the database says `0 20,21,22 * * 5`, and if nothing
+explained the extra hour the database was to go back to the file.
+
+Something explains it. `33e30a7` on 9 November 2026 - part B of the weekly
+update - gave `/api/cron/week` a second thing to do: the updates are drafted
+at 14:00 in Utah and the email goes at 15:00. pg_cron thinks in UTC and Utah
+is UTC-6 from March to November and UTC-7 the rest of the year, so two hours
+there are three UTC firings - 20:00 and 21:00 are two and three o'clock in the
+summer half, 21:00 and 22:00 in the winter one. The live job was widened by
+hand that week; `cron.job_run_details` has the first 20:00 firing on Friday 13
+November, the first Friday after the commit.
+
+So the database held the right answer and the file was the stale half. Putting
+the database back to two firings would have stopped the drafting dead from
+March to November - and not before, because 14:00 in Utah is 21:00 UTC in the
+winter half, so nothing would have gone wrong until the clocks moved and
+nobody would have connected it to this.
+
+What let it sit for three weeks is the shape of the check. `check-scheduler`
+asserted the literal `'0 21,22 * * 5'` and `hour === 15`: the two firings and
+the one hour it had been written for in the first place. A second hour arrived
+in the same route it was reading and there was nothing in the question that
+could see it. The route's own header still carried both sentences, the old one
+above the new one, saying two firings and then three.
+
+The check now asks the route which hours in Utah it acts on - every
+`hour === N` - and which day it holds itself to, works out the UTC firings
+each of those needs in both halves of the year, and holds `enable_*.sql` and
+`verify_scheduler.sql` to the answer. Adding a 16:00 action to one of these
+routes fails the build until the job is widened to fire at it, and firing at
+an hour the route does nothing with fails too. The Monday health run goes
+through the same lines rather than its own copy of them.
+
+`verify_scheduler` had no assertion at all on this job's schedule, which is
+the half that would have caught the disagreement from the other side; it has
+one now, and the Monday one was using `<>` where a null schedule would have
+passed in silence.
+
+7 of 7 fault cases held, the first of them the November bug itself: the file
+left at two firings while the route acts at two hours.

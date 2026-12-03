@@ -123,12 +123,35 @@ begin
   -- ── the Monday run ────────────────────────────────────────
   if exists (select 1 from cron.job where jobname = 'zion-monday-health') then
     select schedule into v_name from cron.job where jobname = 'zion-monday-health';
-    if v_name <> '0 13,14 * * 1' then
+    if v_name is distinct from '0 13,14 * * 1' then
       failures := failures || format(
         'FAILED: the Monday health run is scheduled "%s" and not "0 13,14 * * 1", so it is not 07:00 Mountain all year',
         v_name);
     else
       raise notice 'ok  the Monday health run fires at 13:00 and 14:00 UTC on a Monday';
+    end if;
+  end if;
+
+  -- ── and the Friday one, which fires three times ───────────
+  -- Two hours in Utah are wanted on a Friday: the weekly updates are drafted
+  -- at 14:00 and the email goes at 15:00 (9 Nov 2026). Utah is UTC-6 half the
+  -- year and UTC-7 the other half, so those two hours are three UTC firings
+  -- and the route acts on whichever one it is there.
+  --
+  -- Asked here because nothing asked it. The third hour went into the live job
+  -- by hand the week the drafting was written, `enable_friday_week.sql` was
+  -- left saying two firings, and for three weeks the file and the database
+  -- disagreed with nothing anywhere to notice it. The owner noticed, on 3 Dec
+  -- 2026. `check-scheduler` works the three hours out from the route and holds
+  -- the enable file and this line to them; this holds the database to them.
+  if exists (select 1 from cron.job where jobname = 'zion-friday-week') then
+    select schedule into v_name from cron.job where jobname = 'zion-friday-week';
+    if v_name is distinct from '0 20,21,22 * * 5' then
+      failures := failures || format(
+        'FAILED: the Friday week email is scheduled "%s" and not "0 20,21,22 * * 5", so either the 14:00 drafting or the 15:00 email is unreachable half the year',
+        v_name);
+    else
+      raise notice 'ok  the Friday week email fires at 20:00, 21:00 and 22:00 UTC on a Friday';
     end if;
   end if;
 
