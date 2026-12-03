@@ -38,14 +38,14 @@ declare
   v_ok     boolean;
 begin
   -- ── who is asking ──────────────────────────────────────────
-  select s.id, s.user_id, s.name into v_admin
+  select s.id, s.user_id, s.name, s.role into v_admin
     from public.staff s
    where s.active and s.user_id is not null and s.role = 'Admin'
      and not coalesce(s.is_system, false)
    order by s.created_at limit 1;
 
   -- Somebody who is not Admin files the report: that is who writes them.
-  select s.id, s.user_id, s.name into v_filer
+  select s.id, s.user_id, s.name, s.role into v_filer
     from public.staff s
    where s.active and s.user_id is not null and s.role <> 'Admin'
      and not coalesce(s.is_system, false)
@@ -54,7 +54,7 @@ begin
   -- And a second non-Admin seat, in a different role where there is one, to
   -- ask the question the drawer exists for: can somebody read a report they
   -- did not file.
-  select s.id, s.user_id, s.name into v_other
+  select s.id, s.user_id, s.name, s.role into v_other
     from public.staff s
    where s.active and s.user_id is not null and s.role <> 'Admin'
      and s.id <> v_filer.id and not coalesce(s.is_system, false)
