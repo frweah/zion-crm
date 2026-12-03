@@ -207,17 +207,37 @@ begin
   -- The older of the two invoices on V0000902 is forty days old, so it is
   -- chased at the intake desk and not yet escalated. One day short of each
   -- threshold raises nothing.
-  select count(*) into v_n from public.chase_invoices(public.practice_today() - 11);
+  --
+  -- Asked of this fixture's two invoices and not of the table.
+  -- `invoice_unpaid_45` was counted practice-wide, which is a different
+  -- question with the same shape: it asserted that nobody anywhere is
+  -- forty-five days unpaid. On 30 November 2026 a real claim submitted on 16
+  -- October crossed forty-five days, its escalation was raised exactly as it
+  -- should have been, and this script reported it as a forty-day-old invoice
+  -- escalated early. The practice having an overdue claim is not this
+  -- script's business; whether the thresholds fire on its own invoices is.
+  -- Asked of the task the chase raises rather than of what the call
+  -- returned: `notify_person` answers with a row only when the bell or My
+  -- day had something new to say, so a count of returned rows is a question
+  -- about notification and not about the threshold.
+  perform public.chase_invoices(public.practice_today() - 11);
+  select count(*) into v_n from public.tasks
+   where source_kind in ('invoice_unpaid', 'invoice_unpaid_45') and status = 'Open'
+     and source_ref in (select id from public.invoices where auth_id = v_auth2);
   if v_n <> 0 then
     failures := failures || format('FAILED: %s chase(s) at twenty-nine days', v_n)::text;
   else
     raise notice 'ok  nothing is chased at twenty-nine days';
   end if;
 
-  if (select count(*) from public.chase_invoices(public.practice_today())) = 0 then
+  perform public.chase_invoices(public.practice_today());
+  if (select count(*) from public.tasks
+       where source_kind = 'invoice_unpaid' and status = 'Open'
+         and source_ref in (select id from public.invoices where auth_id = v_auth2)) = 0 then
     failures := failures || 'FAILED: a forty-day-old invoice was not chased'::text;
   elsif (select count(*) from public.tasks
-          where source_kind = 'invoice_unpaid_45' and status = 'Open') <> 0 then
+          where source_kind = 'invoice_unpaid_45' and status = 'Open'
+            and source_ref in (select id from public.invoices where auth_id = v_auth2)) <> 0 then
     failures := failures || 'FAILED: a forty-day-old invoice was escalated before forty-five days'::text;
   else
     raise notice 'ok  thirty days raises it at the intake desk and not above';
@@ -225,7 +245,8 @@ begin
 
   perform public.chase_invoices(public.practice_today() + 5);
   if (select count(*) from public.tasks
-       where source_kind = 'invoice_unpaid_45' and status = 'Open') = 0 then
+       where source_kind = 'invoice_unpaid_45' and status = 'Open'
+         and source_ref in (select id from public.invoices where auth_id = v_auth2)) = 0 then
     failures := failures || 'FAILED: forty-five days did not reach the owner'::text;
   else
     raise notice 'ok  forty-five days reaches the owner, and the earlier one stays';

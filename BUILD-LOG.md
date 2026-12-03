@@ -14265,3 +14265,36 @@ is the gap between the two.
 
 2 of 2 fault cases held: the job taken back out of the array, and a name in
 the array that no file schedules.
+
+
+## The chase assertions ask about their own invoices
+
+`verify_invoices` failed on the night of 30 November 2026 with "a forty-day-old
+invoice was escalated before forty-five days", and nothing was wrong. The
+assertion counted every open `invoice_unpaid_45` task in the practice, so what
+it actually asserted was that nobody anywhere is forty-five days unpaid. A
+claim submitted on 16 October crossed forty-five days that day, the escalation
+reached the owner exactly as it should have, and the script read its own
+correct behaviour as a fault. 30 November was the first date on which this
+assertion could have failed.
+
+The fixture's two invoices on V0000902 are forty and ten days old, which is the
+question: does thirty days raise it at the intake desk and not above, and does
+forty-five reach the owner. All three assertions are scoped to those two
+invoices now.
+
+They also ask the task the chase raises rather than the rows the call returned.
+`chase_invoices` returns whatever `notify_person` hands back, and
+`notify_person` answers with a row only when the bell or My day had something
+new to say - so a count of returned rows is a question about notification, and
+it answered zero for an invoice that had been chased properly. The first
+version of this fix was written that way and failed the forty-day case on a
+chase that had worked.
+
+3 of 3 fault cases held, each put into `chase_invoices` inside the transaction
+the script already rolls back: the owner escalated at thirty days, nothing
+chased until fifty, and forty-five days never reaching the owner.
+
+The invoice itself was not touched. Three of the practice's 164 invoices have
+no number and all three came in through the backfill rather than through
+Submit; the numbers are Melanie's to fill from the invoices themselves.
