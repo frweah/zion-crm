@@ -2,7 +2,10 @@
  * Wait until production is serving a commit, and report what the deploy
  * checks made of it.
  *
- *   node scripts/wait-for-deploy.mjs <short-sha>
+ *   node scripts/wait-for-deploy.mjs <sha>
+ *
+ * The sha may be short or full: it is compared by prefix, which is what
+ * `scripts/same-commit.mjs` is for.
  *
  * Two questions, asked in one place because they are always asked together:
  * is it live (the site's own /api/version), and did the checks pass (the
@@ -23,11 +26,13 @@
  * with no refs on stdin it answers the question about main. Exits 0 when the
  * push may go out and 1 when it may not.
  */
+import { sameCommit } from "./same-commit.mjs";
+
 const arg = (process.argv[2] ?? "").trim();
 const BEFORE_PUSH = arg === "--before-push";
 const sha = BEFORE_PUSH ? "" : arg;
 if (!BEFORE_PUSH && !sha) {
-  console.error("  FAILED  give the short sha to wait for, or --before-push to ask whether a push may go out");
+  console.error("  FAILED  give the sha to wait for, or --before-push to ask whether a push may go out");
   process.exit(2);
 }
 
@@ -181,7 +186,7 @@ async function run() {
     const body = await res.json();
     // A preview deployment's run is skipped by design; it says nothing about
     // production and should not be reported as the answer.
-    return (body.workflow_runs ?? []).find((r) => r.head_sha.startsWith(sha) && r.conclusion !== "skipped") ?? null;
+    return (body.workflow_runs ?? []).find((r) => sameCommit(r.head_sha, sha) && r.conclusion !== "skipped") ?? null;
   } catch {
     return null;
   }
@@ -195,11 +200,11 @@ while (Date.now() < DEADLINE) {
   serving = await live();
   // Asked only when it is worth asking, and never before the commit is live:
   // there is nothing for the checks to say until the deploy has landed.
-  if (serving === sha && Date.now() - asked >= GITHUB_EVERY_MS) {
+  if (sameCommit(serving, sha) && Date.now() - asked >= GITHUB_EVERY_MS) {
     r = await run();
     asked = Date.now();
   }
-  const where = serving === sha ? "live" : `live=${serving ?? "?"}`;
+  const where = sameCommit(serving, sha) ? "live" : `live=${serving ?? "?"}`;
   const said = r?.unknown ? r.unknown : r ? `checks ${r.status}/${r.conclusion ?? "running"}` : "checks not started";
   // One line per change, rather than the same line every twenty seconds.
   if (`${where} ${said}` !== lastSaid) {
@@ -208,7 +213,7 @@ while (Date.now() < DEADLINE) {
   }
   // A rate limit is worth saying at the end, not worth giving up over: it
   // lifts within the hour and the watch may outlast it.
-  if (serving === sha && r && !r.unknown && r.status === "completed") {
+  if (sameCommit(serving, sha) && r && !r.unknown && r.status === "completed") {
     if (r.conclusion === "success") {
       console.log("");
       console.log(`--- ${sha} IS LIVE AND ITS CHECKS PASSED ---`);
@@ -220,7 +225,7 @@ while (Date.now() < DEADLINE) {
   await sleep(SITE_EVERY_MS);
 }
 
-if (serving === sha) {
+if (sameCommit(serving, sha)) {
   console.error(
     r?.unknown
       ? `  UNKNOWN  ${sha} is live; ${r.unknown}, so its checks were never read`

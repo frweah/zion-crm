@@ -14298,3 +14298,35 @@ chased until fifty, and forty-five days never reaching the owner.
 The invoice itself was not touched. Three of the practice's 164 invoices have
 no number and all three came in through the backfill rather than through
 Submit; the numbers are Melanie's to fill from the invoices themselves.
+
+
+## Two shas are the same commit when one starts the other
+
+`wait-for-deploy.mjs` asks two sources what commit production is serving.
+`git` answers with forty characters or seven, depending on how it was asked,
+and `/api/version` answers with seven. The script compared them with `===`.
+
+Given the sha out of `git rev-parse HEAD` on 2 December 2026 it printed
+`live=4b9578b` for twenty minutes and then `FAILED ... did not go live
+(serving 4b9578b)` about a commit that was live the whole time with a green
+sweep. That is the one answer this script gives that reads as "put production
+back", and it gave it about nothing.
+
+The rule is prefix either way round: whichever string is shorter has to be the
+start of the longer. It is `scripts/same-commit.mjs`, which also refuses
+anything under seven characters - git's own default short sha, and the length
+`/api/version` returns - and refuses anything that is not hex, because two
+paths that share a start are not a commit.
+
+`check-same-commit` asks the rule in both directions and then asks the script
+whether it still uses it: a comparison that went back to `===` would pass
+every test of `sameCommit` ever written, so the check reads
+`wait-for-deploy.mjs` for the `===` and for the import.
+
+Two of its own assertions were written the wrong way round first. The
+too-short case was derived from `SHORTEST - 1`, so lowering the floor to four
+moved the test with it and the fault passed. And the hex test could be deleted
+without a single assertion noticing, because every non-hex string in the list
+was also too short - two paths that share a start were added for it.
+
+7 of 7 fault cases held.
