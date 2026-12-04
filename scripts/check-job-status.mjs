@@ -232,6 +232,131 @@ if (table) {
   }
 }
 
+// ── 9. and the status column has one writer ──────────────────────────
+//
+// `application_status_lands_on_the_job` writes `lead_matches.status` from the
+// history, and nothing else may. Until 4 December 2026 three screens wrote it
+// directly — the client's job editor, the leads board, and quick-add — so a
+// status could move with no record of what it had been, and the record reads
+// the history in preference to the column, so the change showed on the screen
+// that made it and nowhere else.
+//
+// `verify_job_lead_status.sql` asks the same question of the practice's own
+// rows, which is the stronger half: a row whose column disagrees with its own
+// latest entry is this rule already broken. This half gates the build, so a
+// fourth screen cannot be written that way in the first place.
+//
+// Only `.update(`. An insert carries the word a job starts at, which is a
+// real thing for a form to send, and the leads board's "Put a client forward"
+// does exactly that.
+{
+  const files = [];
+  const walk = async (dir) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      const at = new URL(`${e.name}${e.isDirectory() ? "/" : ""}`, dir);
+      if (e.isDirectory()) await walk(at);
+      else if (/\.tsx?$/.test(e.name)) files.push(at);
+    }
+  };
+  await walk(new URL("../app/", import.meta.url));
+
+  /** The text between a bracket and the one that closes it. */
+  const argOf = (src, from) => {
+    let depth = 0;
+    for (let i = from; i < src.length; i += 1) {
+      if (src[i] === "(") depth += 1;
+      else if (src[i] === ")") {
+        depth -= 1;
+        if (depth === 0) return src.slice(from + 1, i);
+      }
+    }
+    return "";
+  };
+
+  /** The text between a brace and the one that closes it. */
+  const braceOf = (src, from) => {
+    let depth = 0;
+    for (let i = from; i < src.length; i += 1) {
+      if (src[i] === "{") depth += 1;
+      else if (src[i] === "}") {
+        depth -= 1;
+        if (depth === 0) return src.slice(from + 1, i);
+      }
+    }
+    return "";
+  };
+
+  /**
+   * Whether a patch's text sets `status` as a key rather than reading one.
+   *
+   * The closing alternatives matter as much as the colon. The shape this rule
+   * exists for is the leads board's `const patch = { status };` — shorthand,
+   * one line, no colon anywhere — and the first version of this check asked
+   * for `status:` and passed it. `match.status === "Hired"` is a read and is
+   * not matched, because a dot is not one of the characters allowed before.
+   */
+  const setsStatus = (text) => /(^|[{,\s])status\s*(:|,|\}|$)/.test(text.trim());
+
+  const culprits = [];
+  for (const file of files) {
+    const src = await readFile(file, "utf8");
+    // The chain from the table to its own `.update(`, and never past another
+    // `.from(` — the gap is tempered rather than merely non-greedy.
+    //
+    // Skipping a match whose gap held a `.from(` was not enough, and is how
+    // this check passed the leads board's fault on the second attempt as well
+    // as the first: a read of lead_matches a few lines above a write of it
+    // matched first, the skip moved on, and `exec` resumed *after* the
+    // write's own `.update(` — so the real one had already been eaten by the
+    // match that was thrown away.
+    const re = /\.from\("lead_matches"\)((?:(?!\.from\()[\s\S]){0,600}?)\.update\(/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const arg = argOf(src, re.lastIndex - 1);
+      let patch = arg;
+      // `.update(patch as never)` — the object is built further up, so the
+      // name is followed back into the function it was built in.
+      const named = arg.trim().match(/^([A-Za-z_$][\w$]*)(\s+as\s+never)?$/);
+      if (named) {
+        const name = named[1];
+        const upto = src.slice(0, m.index);
+        const start = Math.max(
+          upto.lastIndexOf("export async function"),
+          upto.lastIndexOf("\nasync function"),
+          0,
+        );
+        const body = src.slice(start, re.lastIndex);
+        // Brace-matched rather than pattern-matched. Asking for a literal
+        // that ends with a closing brace on its own line found the multi-line
+        // kind and missed `const patch = { status };`, which is the shape the
+        // leads board used and the one this rule was written for.
+        const parts = [];
+        const assigned = new RegExp(`\\b${name}\\b\\s*(?::\\s*[^=;]*)?=\\s*\\{`, "g");
+        let a;
+        while ((a = assigned.exec(body)) !== null) {
+          parts.push(braceOf(body, assigned.lastIndex - 1));
+        }
+        patch = parts
+          .concat([...body.matchAll(new RegExp(`${name}\\.(\\w+)\\s*=`, "g"))].map((p) => `${p[1]}:`))
+          .concat([...body.matchAll(new RegExp(`${name}\\[["'](\\w+)["']\\]\\s*=`, "g"))].map((p) => `${p[1]}:`))
+          .join("\n");
+      }
+      if (setsStatus(patch)) {
+        culprits.push(`${file.pathname.split("/app/")[1]}`);
+      }
+    }
+  }
+
+  const named = [...new Set(culprits)];
+  if (named.length) {
+    fail(
+      `${named.join(", ")} writes lead_matches.status directly, so a status can move with no history of what it was — record it in job_status_history and let the trigger land it`,
+    );
+  } else {
+    ok("nothing writes the status column directly: it is landed from the history");
+  }
+}
+
 console.log("");
 if (problems.length) {
   for (const p of problems) console.error(`  FAILED  ${p}`);

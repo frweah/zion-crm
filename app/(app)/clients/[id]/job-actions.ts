@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
-import { CAN_EDIT_CLIENTS, JOB_STATUSES, APPLICATION_STATUSES, today, JOB_DONE, INTERVIEW_KINDS, INTERVIEW_CONFIRMED, INTERVIEW_RESULTS } from "@/lib/constants";
+import { CAN_EDIT_CLIENTS, JOB_STATUSES, APPLICATION_STATUSES, today, INTERVIEW_KINDS, INTERVIEW_CONFIRMED, INTERVIEW_RESULTS } from "@/lib/constants";
 import { ownAccess } from "@/lib/sync-callers";
 import { pushPendingEvents } from "@/lib/calendar-push";
 
@@ -64,6 +64,56 @@ function url(v: FormDataEntryValue | null): string {
   return /^https?:\/\/\S+$/i.test(s) ? s : "";
 }
 
+/**
+ * The employer this form means: the one chosen, or the one typed.
+ *
+ * Shared by adding a job and editing one, because the editor has to offer the
+ * same two ways in. Making somebody leave the client, add an employer, and
+ * come back is how a job ends up recorded as "Some Diner (?)" in a note
+ * instead.
+ *
+ * An empty id and no error means the form did not carry an employer at all,
+ * which is the editor's way of saying "leave it as it is". Adding a job
+ * refuses that case itself, because a job with no employer is not a job.
+ */
+async function employerFor(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  formData: FormData,
+  staffId: string,
+): Promise<{ id: string; error: string | null }> {
+  const chosen = String(formData.get("employer_id") ?? "").trim();
+  const typed = String(formData.get("new_employer") ?? "").trim();
+
+  if (chosen) return { id: chosen, error: null };
+  if (!typed) return { id: "", error: null };
+
+  // Matched on name first. Typing an employer that already exists should join
+  // it, not make a second one — a directory with "Smith's Diner" twice is
+  // worse than no directory.
+  const { data: existing } = await supabase
+    .from("employers")
+    .select("id")
+    .ilike("name", typed)
+    .maybeSingle();
+
+  if (existing) return { id: existing.id, error: null };
+
+  const { data: created, error } = await supabase
+    .from("employers")
+    .insert({
+      name: typed,
+      contact_name: String(formData.get("contact_name") ?? "").trim(),
+      contact_phone: String(formData.get("contact_phone") ?? "").trim(),
+      contact_email: String(formData.get("contact_email") ?? "").trim(),
+      created_by: staffId,
+    })
+    .select("id")
+    .single();
+
+  if (error) return { id: "", error: error.message };
+  return { id: created.id, error: null };
+}
+
 export async function addClientJob(_prev: JobState, formData: FormData): Promise<JobState> {
   const { me, error: denied } = await editor();
   if (!me) return { error: denied, ok: null };
@@ -84,36 +134,9 @@ export async function addClientJob(_prev: JobState, formData: FormData): Promise
   const supabase = await createClient();
 
   // ── the employer ───────────────────────────────────────────
-  let employer = employerId;
-  if (!employer) {
-    // Matched on name first. Typing an employer that already exists should
-    // join it, not make a second one — a directory with "Smith's Diner" twice
-    // is worse than no directory.
-    const { data: existing } = await supabase
-      .from("employers")
-      .select("id")
-      .ilike("name", newEmployer)
-      .maybeSingle();
-
-    if (existing) {
-      employer = existing.id;
-    } else {
-      const { data: created, error } = await supabase
-        .from("employers")
-        .insert({
-          name: newEmployer,
-          contact_name: String(formData.get("contact_name") ?? "").trim(),
-          contact_phone: String(formData.get("contact_phone") ?? "").trim(),
-          contact_email: String(formData.get("contact_email") ?? "").trim(),
-          created_by: me.id,
-        })
-        .select("id")
-        .single();
-
-      if (error) return { error: error.message, ok: null };
-      employer = created.id;
-    }
-  }
+  const { id: employer, error: employerError } = await employerFor(supabase, formData, me.id);
+  if (employerError) return { error: employerError, ok: null };
+  if (!employer) return { error: "Choose an employer, or type a new one.", ok: null };
 
   // ── the job ────────────────────────────────────────────────
   const { data: lead, error: leadError } = await supabase
@@ -162,11 +185,26 @@ export async function addClientJob(_prev: JobState, formData: FormData): Promise
 }
 
 /**
- * Moves a job along, or changes its dates.
+ * Changes the posting, the dates, and the interview's own details.
  *
- * The note is written by the trigger on the row, not here, so it happens
- * whether the status was changed from this panel, from the leads board, or by
- * a correction.
+ * Not the status. A status moves through `job_status_history` and nowhere
+ * else, which is the whole of what makes the history a history: the column
+ * has one writer, the trigger that lands the latest entry on it. Until 4
+ * December 2026 this function wrote the column directly, so a status typed
+ * here left no record of what it had been — and the chip above it reads the
+ * history in preference, so on any job that had a history the change showed
+ * in the editor and nowhere else on the screen.
+ *
+ * The posting's own four fields — position, employer, job ID and pay — live
+ * on `job_leads`, which is why they were editable nowhere until now: this
+ * function only ever wrote `lead_matches`, and fixing a typo in a title meant
+ * removing the job and adding it again.
+ *
+ * Every field is written only where the form carried it. Three screens call
+ * this with three different halves of it, and an update that blanked an
+ * interview's time because quick-add's form has no field for it is the kind
+ * of fault nobody reports, because the person who typed the time is not the
+ * person who booked the interview.
  */
 export async function updateClientJob(_prev: JobState, formData: FormData): Promise<JobState> {
   const { me, error: denied } = await editor();
@@ -174,57 +212,84 @@ export async function updateClientJob(_prev: JobState, formData: FormData): Prom
 
   const matchId = String(formData.get("match_id") ?? "");
   const clientId = String(formData.get("client_id") ?? "");
-  const status = String(formData.get("status") ?? "");
+  const leadId = String(formData.get("lead_id") ?? "");
 
-  if (!JOB_STATUSES.includes(status as never)) return { error: "Unknown status.", ok: null };
-
-  const dateOrNull = (k: string) => {
-    const v = String(formData.get(k) ?? "");
-    return isDate(v) ? v : null;
-  };
-
-  const patch: Record<string, unknown> = {
-    status,
-    interview_on: dateOrNull("interview_on"),
-    follow_up_on: dateOrNull("follow_up_on"),
-    applied_on: dateOrNull("applied_on"),
-    outcome: String(formData.get("outcome") ?? "").trim(),
-    notes: String(formData.get("notes") ?? "").trim(),
-    // The interview's own details (0117): the time puts it on the calendar at
-    // that hour, and a cancelled one stops the reminders.
-    interview_time: /^\d{2}:\d{2}$/.test(String(formData.get("interview_time") ?? "")) ? String(formData.get("interview_time")) : null,
-    interview_kind: oneOf(formData.get("interview_kind"), INTERVIEW_KINDS),
-    interview_location: String(formData.get("interview_location") ?? "").trim(),
-    interview_confirmed: oneOf(formData.get("interview_confirmed"), INTERVIEW_CONFIRMED),
-    interview_result: oneOf(formData.get("interview_result"), INTERVIEW_RESULTS),
-  };
-
-  // A date the status implies but nobody typed. Filled in rather than left
-  // blank, because "Applied" with no date is a job nobody can chase.
-  if (status === "Applied" && !patch.applied_on) patch.applied_on = today();
-  if (status === "Interview" && !patch.interview_on) patch.interview_on = today();
-  if ((JOB_DONE as readonly string[]).includes(status)) patch.decided_on = today();
+  if (!matchId) return { error: "No application given.", ok: null };
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("lead_matches")
-    .update(patch as never)
-    .eq("id", matchId);
 
-  if (error) return { error: error.message, ok: null };
+  // ── the posting ────────────────────────────────────────────
+  //
+  // One posting can be on more than one client's board, which is what a job
+  // lead and a client against it being two records buys. So this changes what
+  // the posting says for everybody on it, and the screen says so before it is
+  // saved rather than afterwards: a title that is wrong is wrong for all of
+  // them, and a quiet change to somebody else's board is not.
+  if (leadId) {
+    const title = String(formData.get("title") ?? "").trim();
+    if (!title) return { error: "What is the position?", ok: null };
+
+    const { id: employer, error: employerError } = await employerFor(supabase, formData, me.id);
+    if (employerError) return { error: employerError, ok: null };
+
+    const { error } = await supabase
+      .from("job_leads")
+      .update({
+        title,
+        wage_range: String(formData.get("wage_range") ?? "").trim(),
+        requisition: String(formData.get("requisition") ?? "").trim(),
+        ...(employer ? { employer_id: employer } : {}),
+      })
+      .eq("id", leadId);
+
+    if (error) return { error: error.message, ok: null };
+  }
+
+  // ── this client against it ─────────────────────────────────
+  const patch: Record<string, unknown> = {};
+  const date = (k: string) => {
+    if (!formData.has(k)) return;
+    const v = String(formData.get(k) ?? "");
+    patch[k] = isDate(v) ? v : null;
+  };
+  const text = (k: string) => {
+    if (formData.has(k)) patch[k] = String(formData.get(k) ?? "").trim();
+  };
+  const from = (k: string, list: readonly string[]) => {
+    if (formData.has(k)) patch[k] = oneOf(formData.get(k), list);
+  };
+
+  date("applied_on");
+  date("interview_on");
+  date("follow_up_on");
+  text("outcome");
+  text("notes");
+  // The interview's own details (0117): the time puts it on the calendar at
+  // that hour, and a cancelled one stops the reminders.
+  if (formData.has("interview_time")) {
+    const t = String(formData.get("interview_time") ?? "");
+    patch.interview_time = /^\d{2}:\d{2}$/.test(t) ? t : null;
+  }
+  from("interview_kind", INTERVIEW_KINDS);
+  text("interview_location");
+  from("interview_confirmed", INTERVIEW_CONFIRMED);
+  from("interview_result", INTERVIEW_RESULTS);
+
+  if (Object.keys(patch).length > 0) {
+    const { error } = await supabase
+      .from("lead_matches")
+      .update(patch as never)
+      .eq("id", matchId);
+
+    if (error) return { error: error.message, ok: null };
+  }
 
   await pushForMe(supabase, me.id);
 
   revalidatePath(`/clients/${clientId}`);
   revalidatePath("/leads");
   revalidatePath("/tasks");
-  return {
-    error: null,
-    ok:
-      status === "Hired"
-        ? "Saved. Create the placement when you are ready — it is a separate step on purpose."
-        : "Saved, and noted on the record.",
-  };
+  return { error: null, ok: "Saved." };
 }
 
 /**

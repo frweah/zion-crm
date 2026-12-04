@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
-import { today } from "@/lib/constants";
+import { today, APPLICATION_STATUSES } from "@/lib/constants";
 
 export type LeadState = { error: string | null; ok: string | null };
 
@@ -158,6 +158,23 @@ export async function createMatch(_prev: LeadState, formData: FormData): Promise
   return { error: null, ok: "Added, and noted on the client record." };
 }
 
+/**
+ * Moves an application along, from the leads board.
+ *
+ * Through `job_status_history`, which is how the client's own board does it:
+ * the status column has one writer, the trigger that lands the latest entry
+ * on it. Until 4 December 2026 this wrote the column directly, so a status
+ * changed here left no history at all — and the client's record reads the
+ * history in preference to the column, so the change showed on this board
+ * and not on the person's own.
+ *
+ * The four date branches that used to be here have gone with it. They named
+ * 'Interview', 'Follow-up', 'Not selected' and 'Withdrawn', none of which has
+ * been one of the ten words since 0322 — so they were dead, and the
+ * constraint on the column would have refused anything that reached them.
+ * `application_status_lands_on_the_job` fills the dates now, and fills only
+ * the blank ones: a date somebody typed is not ours to move.
+ */
 export async function setMatchStatus(_prev: LeadState, formData: FormData): Promise<LeadState> {
   const { me, error: denied } = await editor();
   if (!me) return { error: denied, ok: null };
@@ -166,24 +183,35 @@ export async function setMatchStatus(_prev: LeadState, formData: FormData): Prom
   const leadId = String(formData.get("lead_id") ?? "");
   const status = String(formData.get("status") ?? "");
 
-  const patch: Record<string, unknown> = { status };
-  if (status === "Applied") patch.applied_on = today();
-  if (status === "Interview") patch.interview_on = today();
-  if (status === "Follow-up") patch.follow_up_on = today();
-  // "Declined" was renamed to "Not selected" in 0034. Left as it was, a
-  // rejection would have stopped recording the day it happened.
-  if (status === "Hired" || status === "Not selected" || status === "Withdrawn") patch.decided_on = today();
+  if (!matchId) return { error: "No application given.", ok: null };
+  if (!APPLICATION_STATUSES.includes(status as never)) {
+    return { error: "Choose where the application got to.", ok: null };
+  }
 
   const supabase = await createClient();
-  const { error } = await supabase
+
+  // Whose record this lands on, so the record is redrawn with it. The board
+  // used to write a note onto a client page it never revalidated, so the
+  // person reading that page saw the change on the next load and not this one.
+  const { data: match } = await supabase
     .from("lead_matches")
-    .update(patch as never)
-    .eq("id", matchId);
+    .select("client_id")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  const { error } = await supabase.from("job_status_history").insert({
+    match_id: matchId,
+    status,
+    at: today(),
+    reported_by: me.id,
+    reported_by_name: me.name,
+  });
 
   if (error) return { error: error.message, ok: null };
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
+  if (match?.client_id) revalidatePath(`/clients/${match.client_id}`);
   return {
     error: null,
     ok:

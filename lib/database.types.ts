@@ -3026,6 +3026,7 @@ export type Database = {
           note: string;
           automatic: boolean;
           created_at: string;
+          from_status: string;
         };
         Insert: {
           id?: string;
@@ -3037,6 +3038,7 @@ export type Database = {
           note?: string;
           automatic?: boolean;
           created_at?: string;
+          from_status?: string;
         };
         Update: {
           id?: string;
@@ -3048,6 +3050,7 @@ export type Database = {
           note?: string;
           automatic?: boolean;
           created_at?: string;
+          from_status?: string;
         };
         Relationships: [];
       };
@@ -7666,6 +7669,7 @@ export type Database = {
           latest: boolean | null;
           title: string | null;
           employer_name: string | null;
+          from_status: string | null;
         };
         Relationships: [];
       };

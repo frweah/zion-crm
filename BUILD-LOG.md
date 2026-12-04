@@ -14411,3 +14411,74 @@ gone from the code altogether; and each schedule written once. The seven cases
 from `719daa5` were re-run against the changed check and all hold. One of them
 had to be pointed at the new shape, because the line it faulted no longer
 exists — a fault harness goes stale the moment the code it reaches into moves.
+
+## The posting is editable, and a status says what it moved from
+
+Rei asked for three things on the client's job board, through the owner on 4
+December 2026. This is the first: edit the posting on any application, and a
+status that keeps a history — date, from, to, who, never overwritten.
+
+Three of those four were already here. `job_status_history` has recorded where
+an application got to since 0270, append-only with a trigger that refuses an
+update as well as a delete, and `application_status_lands_on_the_job` lands the
+latest entry on the job's own column. What it never recorded was where the
+application came *from*, so the history read as a list of arrivals with no
+journeys in it: 'Interviewed 4 Dec' cannot say whether that followed an
+interview being booked or came out of nowhere. 0419 adds `from_status`, filled
+by a trigger from the row rather than taken from the form — two people on the
+same job in the same minute would each send the word their page was drawn with,
+and one of them would be wrong.
+
+**The reason she asked is that the status really was being overwritten.** The
+editor's own Status select wrote `lead_matches.status` directly, so the
+previous word was gone with no record of it; and the chip above it reads the
+history in preference to the column, so on any job that had a history her
+change showed in the editor and nowhere else on the screen. The leads board's
+status control wrote the column directly too, which left the person's own
+record with no entry at all. Both now record an entry and let the trigger land
+it, so the column has one writer. Four date branches went with the leads
+board's version: they named 'Interview', 'Follow-up', 'Not selected' and
+'Withdrawn', none of which has been one of the ten words since 0322 — dead for
+a month, and the constraint on the column would have refused anything reaching
+them.
+
+Quick-add was worse than dead. Booking an interview from the "+" sent
+'Interview' as a status to `updateClientJob`, which checks the word against
+the ten and answers "Unknown status", so **every interview booked that way had
+failed**, silently enough that nobody said so. It records 'Interview
+scheduled' now.
+
+The four fields Rei actually wanted — position, employer, job ID, pay — live on
+`job_leads`, which is why they were editable nowhere: `updateClientJob` only
+ever wrote `lead_matches`, and fixing a typo in a title meant removing the job
+and adding it again. The editor carries them now, with the directory's own
+employer control, and says before saving when the posting sits on other
+clients' boards, because one posting with several clients against it is what
+makes the leads board and the record two views of one pipeline. Edit in place
+rather than fork, on the owner's ruling: a title that is wrong is wrong for
+everybody.
+
+Every field is now written only where the form carried it. Three screens call
+this action with three different halves of it, and the read-back quick-add did
+to protect four of them never covered the interview's time, kind, location or
+result — so every booking from the "+" had been clearing those as well, in the
+world where it got far enough to save anything.
+
+**The new build check passed the fault it was written for, twice.** The rule is
+that nothing writes the status column directly. First version asked for
+`status:` and missed `const patch = { status };` — shorthand, one line, no
+colon — which is the exact shape the leads board used. Second version brace-
+matched the object and still missed it: a *read* of `lead_matches` a few lines
+above the write matched first, the skip moved on, and `exec` resumed after the
+write's own `.update(`, so the real one had already been eaten by the match
+that was thrown away. The gap is tempered now so it can never span another
+`.from(`. Three faults held after that, one per shape the fault took in the
+code.
+
+The verify script asks the stronger half, of the practice's own 275
+applications rather than of a fixture: every one holds the word its own history
+last recorded. Nought disagreed before the change and nought after, which is
+what makes it a guard rather than a cleanup. Both halves were proved by
+putting the fault back inside the script's own begin/rollback — the trigger
+dropped, and a status written onto a live application behind the history's
+back.

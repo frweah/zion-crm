@@ -8,7 +8,7 @@ import { today } from "@/lib/constants";
 import { kindsForRole, type QuickKind } from "@/lib/quick-add";
 import { categoryForStage } from "@/lib/report-shape";
 import { addNote, addTask, addPlacement } from "./clients/[id]/actions";
-import { addClientJob, updateClientJob } from "./clients/[id]/job-actions";
+import { addClientJob, updateClientJob, recordApplicationStatus } from "./clients/[id]/job-actions";
 import { logSession } from "./hours/actions";
 import { logServiceEntry } from "./billing/actions";
 
@@ -230,31 +230,45 @@ export async function quickAdd(
     if (!matchId) return { error: "Which job is the interview for?", ok: null };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) return { error: "What date?", ok: null };
 
-    // Read the job back rather than trusting the page for the fields this
-    // update would otherwise blank — updateClientJob writes the whole row.
-    const supabase = await createClient();
-    const { data: match } = await supabase
-      .from("lead_matches")
-      .select("applied_on, follow_up_on, outcome, notes")
-      .eq("id", matchId)
-      .maybeSingle();
-
+    // The date only. The read-back that used to be here existed because
+    // `updateClientJob` wrote the whole row and would have blanked whatever
+    // this form had no field for; it now writes only the fields it is sent,
+    // so there is nothing to read back and nothing left to blank. It never
+    // covered the interview's own time, kind or location anyway, so those
+    // four were being cleared by every booking made from the "+".
     const result = await updateClientJob(
       _prev,
       pass({
         match_id: matchId,
         client_id: clientId,
-        status: "Interview",
         interview_on: on,
-        applied_on: match?.applied_on ?? "",
-        follow_up_on: match?.follow_up_on ?? "",
-        outcome: match?.outcome ?? "",
-        notes: match?.notes ?? "",
       }),
     );
 
-    return result.error
-      ? result
+    if (result.error) return result;
+
+    /**
+     * And booking it is where the application got to, so it goes in the
+     * history like every other move.
+     *
+     * This used to send 'Interview' as a status, which has not been one of
+     * the ten words since 0322 — so `updateClientJob` refused it as "Unknown
+     * status" and every interview booked from the "+" failed. The date on the
+     * entry is the interview's own, which is what
+     * `application_status_lands_on_the_job` reads it as for this status.
+     */
+    const recorded = await recordApplicationStatus(
+      _prev,
+      pass({
+        match_id: matchId,
+        client_id: clientId,
+        status: "Interview scheduled",
+        at: on,
+      }),
+    );
+
+    return recorded.error
+      ? recorded
       : { error: null, ok: `Interview set for ${on}, with prep and the appointment.` };
   }
 

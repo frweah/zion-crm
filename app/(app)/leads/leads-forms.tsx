@@ -14,7 +14,7 @@ import {
   createPlacementFromMatch,
   type LeadState,
 } from "./actions";
-import { today, JOB_STATUSES } from "@/lib/constants";
+import { today, JOB_STATUSES, APPLICATION_STATUSES } from "@/lib/constants";
 
 const initial: LeadState = { error: null, ok: null };
 
@@ -23,6 +23,17 @@ const initial: LeadState = { error: null, ok: null };
 // Jobs crash of 21 Sept 2026).
 // One list, in lib/constants.ts — see the note there about the four copies.
 export const MATCH_STATUSES = JOB_STATUSES;
+/**
+ * The words a client already on a lead can be moved to.
+ *
+ * The nine, not the ten. 'Saved' is where an application starts and not
+ * somewhere it can be sent back to: it is not one of the words
+ * `job_status_history` accepts, and a job that should never have been applied
+ * for is a job to take down rather than one to un-apply for. Not exported —
+ * a list exported from a "use client" file reaches a server page as a
+ * reference rather than an array, which is the Jobs crash of 21 Sept 2026.
+ */
+const MOVE_STATUSES = APPLICATION_STATUSES;
 export const EMPLOYER_STATUSES = ["Prospect", "Active partner", "Do not use"];
 
 type Option = { id: string; name: string };
@@ -317,8 +328,13 @@ export function MatchStatusControl({
       <form action={action} style={{ display: "inline-flex", gap: 6 }}>
         <input type="hidden" name="match_id" value={matchId} />
         <input type="hidden" name="lead_id" value={leadId} />
-        <select name="status" defaultValue={status} style={{ maxWidth: 145 }}>
-          {MATCH_STATUSES.map((s) => (
+        <select name="status" defaultValue={MOVE_STATUSES.includes(status as never) ? status : ""} style={{ maxWidth: 145 }}>
+          {/* A job still only saved has not got anywhere yet, so the control
+              opens on nothing rather than on a word that cannot be chosen. */}
+          <option value="" disabled>
+            Choose…
+          </option>
+          {MOVE_STATUSES.map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>

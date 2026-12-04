@@ -1009,7 +1009,7 @@ export default async function ClientPage({
       // whole tab rather than one per job.
       supabase
         .from("client_application_status")
-        .select("id, match_id, status, at, note, automatic, reported_by_name")
+        .select("id, match_id, status, at, note, automatic, reported_by_name, from_status")
         .eq("client_id", id)
         .order("at", { ascending: false })
         .order("created_at", { ascending: false })
@@ -1030,6 +1030,29 @@ export default async function ClientPage({
         .order("seq", { ascending: false })
         .limit(400),
     ]);
+
+    /**
+     * How many other clients each posting on this tab is on.
+     *
+     * The editor changes the posting itself — one `job_leads` row, however
+     * many clients are against it — so it has to be able to say whose boards
+     * that touches. Counted here rather than on the panel, because the panel
+     * only ever holds one client's rows and would answer "nobody else" every
+     * time. Distinct clients rather than rows: somebody can be against the
+     * same posting twice.
+     */
+    const leadIds = [...new Set(((jobs ?? []) as JobRow[]).map((j) => j.lead_id))];
+    const alsoOn = leadIds.length
+      ? await supabase.from("lead_matches").select("lead_id, client_id").in("lead_id", leadIds)
+      : { data: [] };
+    const others = new Map<string, Set<string>>();
+    for (const m of (alsoOn.data ?? []) as { lead_id: string; client_id: string }[]) {
+      if (m.client_id === id) continue;
+      const seen = others.get(m.lead_id) ?? new Set<string>();
+      seen.add(m.client_id);
+      others.set(m.lead_id, seen);
+    }
+    const sharedByLead = Object.fromEntries([...others].map(([lead, who]) => [lead, who.size]));
 
     const rows = (placements ?? []) as PlacementRow[];
     // The six indicators per placement, from the database (0112) so the
@@ -1066,6 +1089,7 @@ export default async function ClientPage({
           feedback={(feedback ?? []) as FeedbackRow[]}
           canEdit={canEdit}
           canRecordStatus={canRecordStatus}
+          sharedByLead={sharedByLead}
         />
         <h2 className="h2" style={{ margin: "22px 0 8px" }}>Placements</h2>
         <PlacementsTab

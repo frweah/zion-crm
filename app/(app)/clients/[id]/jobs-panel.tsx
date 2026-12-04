@@ -83,6 +83,8 @@ export type StatusRow = {
   note: string;
   automatic: boolean;
   reported_by_name: string;
+  /** The word it moved from (0419). Empty on the first entry of all. */
+  from_status: string;
 };
 
 /** "14:30:00" as "2:30 pm". */
@@ -200,8 +202,16 @@ function WhereItGotTo({
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: "var(--text-sm)" }}>
               {statuses.map((h) => (
                 <li key={h.id}>
-                  <b>{h.status}</b> {h.at}
+                  {/* Where it came from, where it went, when and who. An entry
+                      with nothing before it says the one word, because
+                      "— → Applied" is punctuation pretending to be a fact. */}
+                  <b>
+                    {h.from_status && `${h.from_status} → `}
+                    {h.status}
+                  </b>{" "}
+                  {h.at}
                   {h.reported_by_name && ` · ${h.reported_by_name}`}
+                  {h.automatic && !h.reported_by_name && " · recorded by a rule"}
                   {h.note && ` — ${h.note}`}
                 </li>
               ))}
@@ -225,17 +235,22 @@ function JobItem({
   statuses,
   said,
   canRecordStatus,
+  employers,
+  shared,
 }: {
   job: JobRow;
   clientId: string;
   statuses: StatusRow[];
   said: FeedbackRow | null;
   canRecordStatus: boolean;
+  employers: { id: string; name: string }[];
+  /** How many other clients have this same posting on their board (0419). */
+  shared: number;
 }) {
   const [state, action, pending] = useActionState(updateClientJob, initial);
   const [remState, remAction, removing] = useActionState(removeClientJob, initial);
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState(job.status);
+  const [newEmployer, setNewEmployer] = useState(false);
   const latest = statuses[0] ?? null;
 
   return (
@@ -362,17 +377,56 @@ function JobItem({
           <form action={action} style={{ marginTop: 10 }}>
             <input type="hidden" name="match_id" value={job.match_id} />
             <input type="hidden" name="client_id" value={clientId} />
+            <input type="hidden" name="lead_id" value={job.lead_id} />
+
+            {/* The posting itself, which until now was editable nowhere: a
+                typo in a title meant removing the job and adding it again.
+                Status is not here — it moves through "Where it got to" above,
+                which keeps the history. */}
+            {shared > 0 && (
+              <div className="alert warn">
+                This posting is on {shared} other {shared === 1 ? "board" : "boards"}, so the change
+                shows there too
+              </div>
+            )}
             <div className="row2">
-              <label className="field">
-                Status
-                <select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                  {JOB_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+              <label className="field" style={{ flex: 2 }} htmlFor={`title-${job.match_id}`}>
+                Position
+                <input id={`title-${job.match_id}`} name="title" defaultValue={job.title} required />
               </label>
+              <label className="field" style={{ flex: 2 }} htmlFor={`emp-${job.match_id}`}>
+                Employer
+                {newEmployer ? (
+                  <input name="new_employer" required placeholder="Name of the employer" />
+                ) : (
+                  <select id={`emp-${job.match_id}`} name="employer_id" defaultValue={job.employer_id}>
+                    {employers.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => setNewEmployer(!newEmployer)}
+                  style={{ marginTop: 4 }}
+                >
+                  {newEmployer ? "Choose from the directory instead" : "Not in the directory yet"}
+                </button>
+              </label>
+              <label className="field" htmlFor={`req-${job.match_id}`}>
+                Job ID
+                <input id={`req-${job.match_id}`} name="requisition" defaultValue={job.requisition} placeholder="Requisition #" />
+              </label>
+              <label className="field" htmlFor={`wage-${job.match_id}`}>
+                Pay
+                <input id={`wage-${job.match_id}`} name="wage_range" defaultValue={job.wage_range} placeholder="$16–18/hr" />
+              </label>
+            </div>
+
+            <div className="row2">
               <label className="field">
                 Applied
                 <input type="date" name="applied_on" defaultValue={job.applied_on ?? ""} />
@@ -632,6 +686,7 @@ export function JobsPanel({
   feedback,
   canEdit,
   canRecordStatus,
+  sharedByLead,
 }: {
   clientId: string;
   jobs: JobRow[];
@@ -640,6 +695,15 @@ export function JobsPanel({
   feedback: FeedbackRow[];
   canEdit: boolean;
   canRecordStatus: boolean;
+  /**
+   * How many other clients each posting is on, by lead (0419).
+   *
+   * Counted on the page from `lead_matches` rather than worked out here: the
+   * editor changes the posting for everybody on it, and a warning drawn from
+   * the rows this tab happens to hold would say "no other boards" for every
+   * posting, because this tab only ever holds one client's.
+   */
+  sharedByLead: Record<string, number>;
 }) {
   const newest = newestByMatch(feedback);
   /**
@@ -715,6 +779,8 @@ export function JobsPanel({
                     statuses={history.get(job.match_id) ?? []}
                     said={newest.get(job.match_id) ?? null}
                     canRecordStatus={canRecordStatus}
+                    employers={employers}
+                    shared={sharedByLead[job.lead_id] ?? 0}
                   />
                 ),
                 status: (

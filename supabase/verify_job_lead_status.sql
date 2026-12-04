@@ -27,6 +27,15 @@
 --   The history follows the application through a merge, because the client is
 --   reached through it rather than copied onto it.
 --
+--   An entry says what it moved from (0419), read from the application rather
+--   than taken from whoever sent it, and saying nothing at all where it was
+--   filed for a day earlier than an entry already recorded.
+--
+--   Every application the practice holds carries the word its own history
+--   last recorded. The column has one writer, which is the trigger, and a row
+--   that disagrees with its own latest entry means something has gone back to
+--   writing the column directly.
+--
 -- Everything is rolled back.
 
 begin;
@@ -405,6 +414,85 @@ begin
     failures := failures || 'FAILED: an application has no single latest status'::text;
   else
     raise notice 'ok  every application has exactly one latest status';
+  end if;
+
+  -- ── and an entry says what it moved from (0419) ────────────
+  --
+  -- Date, from, to, who. Three of the four were here from 0270; the fourth
+  -- was asked for through the owner on 4 December 2026, because a history of
+  -- arrivals with no journeys in it cannot say whether 'Interviewed' followed
+  -- an interview being booked or came out of nowhere.
+  perform set_config('role', 'postgres', true);
+  insert into public.lead_matches (lead_id, client_id, status, created_by)
+  values (v_third_lead, v_theirs, 'Saved', v_admin) returning id into v_fresh;
+
+  insert into public.job_status_history (match_id, status, at, automatic)
+  values (v_fresh, 'Applied', public.practice_today() - 3, true);
+  select from_status into v_word from public.job_status_history
+   where match_id = v_fresh and status = 'Applied';
+  if v_word is distinct from 'Saved' then
+    failures := failures || format(
+      'FAILED: the first entry on a saved job says it moved from "%s" and not from "Saved"', v_word);
+  else
+    raise notice 'ok  an entry says what the application moved from';
+  end if;
+
+  -- What it moved from is a fact about the row, so it is read from the row.
+  -- A screen that sends its own answer is a screen drawn before somebody else
+  -- recorded something, and one of the two would be wrong.
+  insert into public.job_status_history (match_id, status, at, from_status, automatic)
+  values (v_fresh, 'Interview scheduled', public.practice_today() - 2, 'Offer', true);
+  select from_status into v_word from public.job_status_history
+   where match_id = v_fresh and status = 'Interview scheduled';
+  if v_word is distinct from 'Applied' then
+    failures := failures || format(
+      'FAILED: an entry was filed as moving from "%s", which is what it was sent rather than what the application held', v_word);
+  else
+    raise notice 'ok  and it is read from the application, not taken from whoever sent it';
+  end if;
+
+  -- An entry filed for a day earlier than one already recorded did not move
+  -- the application from where it stands now, so it says nothing rather than
+  -- something untrue.
+  insert into public.job_status_history (match_id, status, at, automatic)
+  values (v_fresh, 'Employer responded', public.practice_today() - 5, true);
+  select from_status into v_word from public.job_status_history
+   where match_id = v_fresh and status = 'Employer responded';
+  if v_word <> '' then
+    failures := failures || format(
+      'FAILED: a back-dated entry claims it moved from "%s", which is where the application got to later', v_word);
+  else
+    raise notice 'ok  and a back-dated entry does not claim a journey it cannot know';
+  end if;
+
+  -- ── the column has one writer ──────────────────────────────
+  --
+  -- Asked of the practice's own applications rather than of a fixture. The
+  -- status column is written by `application_status_lands_on_the_job` and by
+  -- nothing else: until 4 December 2026 the client's job editor, the leads
+  -- board and quick-add all wrote it directly, so a status could be moved
+  -- with no history of what it had been. A row whose column disagrees with
+  -- its own latest entry is that happening again.
+  -- This transaction's own fixtures are left out on purpose: several of them
+  -- set the column directly to prove the constraint on it, which is this
+  -- script testing the column and not the practice using it.
+  select count(*) into v_n
+    from public.lead_matches m
+    join public.clients c on c.id = m.client_id
+    join (
+      select distinct on (h.match_id) h.match_id, h.status
+        from public.job_status_history h
+       order by h.match_id, h.at desc, h.created_at desc
+    ) l on l.match_id = m.id
+   where m.status is distinct from l.status
+     and c.name not like 'ZZ %';
+  if v_n > 0 then
+    failures := failures || format(
+      'FAILED: %s %s a status that is not their latest recorded entry, so something is writing the column instead of the history',
+      v_n,
+      case when v_n = 1 then 'application holds' else 'applications hold' end);
+  else
+    raise notice 'ok  every application holds the word its own history last recorded';
   end if;
 
   if array_length(failures, 1) > 0 then
