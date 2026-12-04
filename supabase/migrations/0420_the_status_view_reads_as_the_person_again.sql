@@ -1,0 +1,33 @@
+-- The status view reads as the person again.
+--
+-- Tolerates the old code: it changes no column and no signature, only whose
+-- rights a view is read with.
+--
+-- 0419 added `from_status` to `client_application_status` with `create or
+-- replace view`, on the reasoning — written into that migration as a comment —
+-- that replacing a view keeps its grant and its `security_invoker` setting
+-- where a drop and recreate would not. Half of that is true. The grant
+-- survives. **The options do not**: `create or replace view` with no `with`
+-- clause resets `reloptions`, so the view came back reading with its owner's
+-- rights instead of the reader's, and the policies on `job_status_history`,
+-- `lead_matches`, `job_leads` and `employers` stopped being consulted for
+-- anybody reading it.
+--
+-- Caught twenty minutes later by dumping the live definitions to write the
+-- next migration against, which is the only reason it was caught at all:
+-- `verify_view_grants` asks for `security_invoker` on views `authenticated`
+-- can *write* through, and this one is granted SELECT and nothing else. The
+-- practical exposure was nil, because every table under it has the same read
+-- policy — `is_active_staff()`, which is everybody on the staff — so no row
+-- reached anybody it would not have reached anyway. The rule was still off,
+-- and a rule that is off is only safe by coincidence.
+--
+-- Two things come out of it. This, and a new assertion in
+-- `verify_view_grants.sql`: every view in `public` bar `client_documents`
+-- reads as the invoker, asked of the catalogue rather than of a list, with the
+-- fault put back.
+--
+-- 0419's comment is left as it was. A migration is history, and the history is
+-- that the claim was made and was wrong.
+
+alter view public.client_application_status set (security_invoker = true);

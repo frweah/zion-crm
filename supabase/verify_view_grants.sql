@@ -68,6 +68,9 @@ declare
   $q$;
   v_name     text;
   v_detail   text;
+  -- The views that read with their owner's rights rather than the reader's,
+  -- read from the catalogue and compared against the four that may (5).
+  v_owner_read text[];
   v_n        integer;
   v_rows     integer;
   v_blanked  integer;
@@ -223,6 +226,75 @@ begin
       raise notice 'ok  Billing sees all % documents, % of them blanked rather than missing', v_rows, v_blanked;
     end if;
   end if;
+
+  -- ── 5. and every other view reads as the person asking ────
+  --
+  -- Section 3 asks this only of views `authenticated` can write through, and
+  -- there are none, so for a read-only view nothing asked it at all. On 4
+  -- December 2026 that let a live one through: 0419 added a column to
+  -- `client_application_status` with `create or replace view`, which keeps a
+  -- view's grants and **resets its options**, so it came back reading with
+  -- its owner's rights and the policies under it stopped being consulted.
+  -- Nothing was exposed - every table beneath it admits all active staff
+  -- anyway - but the rule was off, and off by accident.
+  --
+  -- The four that read as their owner each do it for a reason, so they are
+  -- named with the reason rather than skipped by a pattern. A fifth appearing
+  -- fails this, which is the point: losing the option is indistinguishable
+  -- from never setting it, and a view added next month is judged without
+  -- being added to anything.
+  --
+  -- `option_value::boolean` rather than `reloptions like '%=true%'`, which is
+  -- what section 3 does and is wrong: six live views spell it
+  -- `security_invoker=on`, and 'on' is as true as 'true' to Postgres but not
+  -- to a LIKE. Nothing has been bitten by it because no view is writable, so
+  -- the clause it sits in never selects anything.
+  select coalesce(array_agg(c.relname order by c.relname), '{}') into v_owner_read
+    from pg_class c
+    join pg_namespace ns on ns.oid = c.relnamespace
+   where ns.nspname = 'public' and c.relkind = 'v'
+     and not coalesce(
+       (select option_value::boolean from pg_options_to_table(c.reloptions)
+         where option_name = 'security_invoker'), false);
+
+  -- Alphabetical, because that is the order the catalogue is read in and
+  -- array equality in Postgres is positional: the reasons go in comments
+  -- rather than in the ordering.
+  if v_owner_read <> array[
+       -- These three gate themselves in their own WHERE, so the owner's
+       -- rights buy nothing: payment_waiting_for_its_warrant ends
+       -- `and (select warrant_hands())`, which is Admin alone.
+       'authorization_economics',
+       'authorization_record',
+       -- Blanks a restricted document rather than dropping it; section 4.
+       'client_documents',
+       'payment_waiting_for_its_warrant'
+     ]::text[] then
+    failures := failures || format(
+      'FAILED: the views reading with their owner''s rights are now %s, and the four that may are client_documents, authorization_economics, authorization_record and payment_waiting_for_its_warrant — a view that lost security_invoker reads every row its base tables hold',
+      array_to_string(v_owner_read, ', '))::text;
+  else
+    raise notice 'ok  every view bar the four that gate themselves reads as the person asking';
+  end if;
+
+  -- And it is reading something. A view with the option taken off has to be
+  -- found, or the clause above is a question nothing can fail - which is
+  -- exactly what section 3 was for a read-only view.
+  create view public.zz_owner_door as select id, status from public.authorizations;
+  select coalesce(array_agg(c.relname order by c.relname), '{}') into v_owner_read
+    from pg_class c
+    join pg_namespace ns on ns.oid = c.relnamespace
+   where ns.nspname = 'public' and c.relkind = 'v'
+     and not coalesce(
+       (select option_value::boolean from pg_options_to_table(c.reloptions)
+         where option_name = 'security_invoker'), false);
+  if not ('zz_owner_door' = any (v_owner_read)) then
+    failures := failures ||
+      'FAILED: a view created with no security_invoker was not noticed'::text;
+  else
+    raise notice 'ok  and one put in on purpose is noticed';
+  end if;
+  drop view public.zz_owner_door;
 
   if array_length(failures, 1) > 0 then
     raise exception '%', array_to_string(failures, E'\n');
