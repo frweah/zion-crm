@@ -51,6 +51,7 @@ declare
     'zion-prune-cron-history'
   ];
   v_name text;
+  v_want text;
   v_n integer;
   v_stuck integer;
   v_life numeric;
@@ -121,14 +122,23 @@ begin
   end if;
 
   -- ── the Monday run ────────────────────────────────────────
+  --
+  -- One variable holds what is expected, and the comparison, the failure and
+  -- the notice all read it. Each of these two blocks used to write the
+  -- schedule twice - once in the `if` and again inside the message - and on
+  -- 3 Dec 2026, proving the Friday assertion could fail, the fault went into
+  -- the comparison alone and the failure came out as: scheduled
+  -- "0 20,21,22 * * 5" and not "0 20,21,22 * * 5". The rule held. The sentence
+  -- said nothing, and the sentence is the half somebody acts on.
   if exists (select 1 from cron.job where jobname = 'zion-monday-health') then
+    v_want := '0 13,14 * * 1';
     select schedule into v_name from cron.job where jobname = 'zion-monday-health';
-    if v_name is distinct from '0 13,14 * * 1' then
+    if v_name is distinct from v_want then
       failures := failures || format(
-        'FAILED: the Monday health run is scheduled "%s" and not "0 13,14 * * 1", so it is not 07:00 Mountain all year',
-        v_name);
+        'FAILED: the Monday health run is scheduled "%s" and not "%s", so it is not 07:00 Mountain all year',
+        v_name, v_want);
     else
-      raise notice 'ok  the Monday health run fires at 13:00 and 14:00 UTC on a Monday';
+      raise notice 'ok  the Monday health run is scheduled "%", so one of its two firings is 07:00 Mountain either half of the year', v_want;
     end if;
   end if;
 
@@ -145,13 +155,14 @@ begin
   -- 2026. `check-scheduler` works the three hours out from the route and holds
   -- the enable file and this line to them; this holds the database to them.
   if exists (select 1 from cron.job where jobname = 'zion-friday-week') then
+    v_want := '0 20,21,22 * * 5';
     select schedule into v_name from cron.job where jobname = 'zion-friday-week';
-    if v_name is distinct from '0 20,21,22 * * 5' then
+    if v_name is distinct from v_want then
       failures := failures || format(
-        'FAILED: the Friday week email is scheduled "%s" and not "0 20,21,22 * * 5", so either the 14:00 drafting or the 15:00 email is unreachable half the year',
-        v_name);
+        'FAILED: the Friday week email is scheduled "%s" and not "%s", so either the 14:00 drafting or the 15:00 email is unreachable half the year',
+        v_name, v_want);
     else
-      raise notice 'ok  the Friday week email fires at 20:00, 21:00 and 22:00 UTC on a Friday';
+      raise notice 'ok  the Friday week email is scheduled "%", so 14:00 and 15:00 in Utah are both reachable either half of the year', v_want;
     end if;
   end if;
 

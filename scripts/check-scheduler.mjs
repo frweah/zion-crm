@@ -162,6 +162,15 @@ const weekdayOf = (src) =>
 const scheduleFor = (file, job) =>
   file.match(new RegExp(`cron\\.schedule\\(\\s*'${job}'\\s*,\\s*'([^']+)'`))?.[1] ?? null;
 
+// A comment quotes the fault it was written for, so the count below is asked
+// of the code. Whole-line `--` only: stripping to the end of every line would
+// cut the inside of a string that happens to hold two dashes.
+const sqlCode = (src) =>
+  src
+    .split("\n")
+    .filter((l) => !/^\s*--/.test(l))
+    .join("\n");
+
 for (const [what, job, enable, route] of [
   ["Monday health run", "zion-monday-health", "enable_monday_health.sql", "health"],
   ["Friday week email", "zion-friday-week", "enable_friday_week.sql", "week"],
@@ -189,9 +198,23 @@ for (const [what, job, enable, route] of [
     fail(
       `the ${what} acts at ${utah.join(" and ")} o'clock in Utah, which needs "${want}", and ${enable} says "${got}" — an hour it acts at is unreachable half the year, or it fires at an hour it does nothing with`,
     );
-  } else if (!roster.includes(`'${want}'`)) {
+  } else if (!sqlCode(roster).includes(`'${want}'`)) {
     fail(
       `verify_scheduler.sql does not hold the live ${job} to "${want}", so the database can drift from this file the way it did in November and nothing would say so`,
+    );
+  } else if (sqlCode(roster).split(want).length - 1 > 1) {
+    // The hours themselves, not `'the hours'`. The second copy this is written
+    // for sat inside the failure message - `and not "0 20,21,22 * * 5"` -
+    // where the hours are text in a string and not a SQL literal at all, so a
+    // count of the quoted form passed it. That is how this check read the
+    // fault put back at it on 3 Dec 2026, half an hour after it was written.
+    //
+    // The defect: the comparison and the message each held their own copy, the
+    // fault went into one, and the failure came out as scheduled
+    // "0 20,21,22 * * 5" and not "0 20,21,22 * * 5". One variable, and this
+    // holds it to one.
+    fail(
+      `verify_scheduler.sql writes "${want}" more than once, so a fault in one copy leaves the other saying the opposite — hold it in one variable that the comparison and the message both read`,
     );
   } else {
     ok(

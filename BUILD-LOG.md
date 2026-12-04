@@ -14374,3 +14374,40 @@ passed in silence.
 
 7 of 7 fault cases held, the first of them the November bug itself: the file
 left at two firings while the route acts at two hours.
+
+## The expected schedule written once, so the failure can say what it is
+
+The night's suite passed — 172 of 172, 82.5 seconds of database time, nothing
+over the minute — and then the Friday assertion from `719daa5` was faulted to
+prove it could fail rather than only pass. It failed, and said this:
+
+    FAILED: the Friday week email is scheduled "0 20,21,22 * * 5" and not
+    "0 20,21,22 * * 5", so either the 14:00 drafting or the 15:00 email is
+    unreachable half the year
+
+The rule was sound. The sentence was useless, and the sentence is the half
+somebody acts on at seven in the evening. Both blocks wrote the schedule
+twice — once in the `if`, once inside the `format` — so a fault in one left the
+other asserting the opposite and the reader was told the live value differs
+from itself. `v_want` now holds it once per block, and the comparison, the
+failure and the notice all read it. The Monday block had the same two copies
+and goes the same way.
+
+**The check written to keep it that way passed the fault it was written for,
+half an hour after it was written.** `check-scheduler` grew a rule that the
+expected schedule appears once in `verify_scheduler.sql`, and it counted
+`'0 20,21,22 * * 5'` — the SQL literal. The second copy it exists to catch is
+not a literal: it sits inside the message as `and not "0 20,21,22 * * 5"`, text
+in a string, so the count saw one copy and passed. The original defect was put
+back and the check was green. It now counts the hours themselves over the
+file's code lines, comments stripped — the comment above the rule quotes that
+failure, and a comment is not a second copy, which is what the first run of the
+proof flagged.
+
+Six of six cases held afterwards: each expectation faulted, where the failure
+has to name the live schedule *and* what it wanted — precisely what the old
+shape could not do; the defect put back as a second copy in the code; the hours
+gone from the code altogether; and each schedule written once. The seven cases
+from `719daa5` were re-run against the changed check and all hold. One of them
+had to be pointed at the new shape, because the line it faulted no longer
+exists — a fault harness goes stale the moment the code it reaches into moves.
