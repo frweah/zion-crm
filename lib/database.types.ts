@@ -60,6 +60,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      application_error_changes: {
+        Row: {
+          id: string;
+          seq: number;
+          at: string;
+          match_id: string;
+          action: string;
+          staff_id: string | null;
+          staff_name: string;
+        };
+        Insert: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          match_id: string;
+          action: string;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Update: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          match_id?: string;
+          action?: string;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Relationships: [];
+      };
       application_feedback: {
         Row: {
           id: string;

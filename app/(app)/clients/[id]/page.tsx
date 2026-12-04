@@ -1125,6 +1125,7 @@ export default async function ClientPage({
           canRecordStatus={canRecordStatus}
           sharedByLead={sharedByLead}
           removed={removed}
+          isAdmin={isAdmin}
         />
         <h2 className="h2" style={{ margin: "22px 0 8px" }}>Placements</h2>
         <PlacementsTab

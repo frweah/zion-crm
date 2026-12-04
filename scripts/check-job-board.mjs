@@ -410,6 +410,121 @@ const root = new URL("../", import.meta.url);
   }
 }
 
+// ── putting a mistake back ───────────────────────────────────
+//
+// Admin's alone (owner, 4 December 2026), and the database refuses the rest
+// (0423). What that trigger cannot do is keep the button off a screen, so
+// these are the questions about the half of the rule that lives in the code:
+// who is shown it, who may post it, and whether anything else in the app
+// clears a mark without asking either question.
+
+/**
+ * The <JobsPanel> element and nothing after it.
+ *
+ * The first draft read from `<JobsPanel` to the end of the file and passed
+ * with the prop taken away, because `isAdmin={isAdmin}` is handed to another
+ * panel 400 lines further down.
+ */
+function jobsPanelElement(page) {
+  const open = page.indexOf("<JobsPanel");
+  if (open < 0) return "";
+  const close = page.indexOf("/>", open);
+  return page.slice(open, close < 0 ? undefined : close);
+}
+
+/**
+ * What the trigger does when it is handed a row whose mark is being cleared.
+ *
+ * Asked of the branch rather than of the file, for the same reason: the file
+ * names is_admin() in the log's read policy too, so a put-back with its guard
+ * taken away still left the word in the migration.
+ */
+function putBackBranch(sql) {
+  const open = sql.indexOf("if new.in_error_at is null then");
+  if (open < 0) return "";
+  const close = sql.indexOf("return new;", open);
+  return sql.slice(open, close < 0 ? undefined : close);
+}
+
+{
+  const actions = await readFile(new URL("app/(app)/clients/[id]/job-actions.ts", root), "utf8");
+  const panel = await readFile(new URL("app/(app)/clients/[id]/jobs-panel.tsx", root), "utf8");
+  const page = await readFile(new URL("app/(app)/clients/[id]/page.tsx", root), "utf8");
+
+  const start = actions.indexOf("export async function putClientJobBack");
+  if (start < 0) {
+    fail("there is no putClientJobBack action, so nothing on the screen can put a removed job back");
+  } else {
+    // To the end of the file or to whatever is declared next, whichever comes
+    // first: the body is what has to hold the guard, not the module.
+    const after = actions.indexOf("\nexport ", start + 1);
+    const body = actions.slice(start, after < 0 ? undefined : after);
+    const guard = body.search(/me\.role\s*!==\s*"Admin"/);
+    const write = body.indexOf(".update(");
+    if (guard < 0) {
+      fail("the put-back action does not ask whether the person is Admin");
+    } else if (write < 0) {
+      fail("the put-back action writes nothing, so the job stays removed");
+    } else if (guard > write) {
+      fail("the put-back action writes before it asks whether the person is Admin");
+    } else {
+      ok("the put-back action asks for Admin before it writes");
+    }
+
+    /*
+     * And it is the only thing in the app that clears a mark. A second writer
+     * is how the rule goes quietly: the trigger would still refuse one posted
+     * by the wrong role, but a path that nobody asked this question of is a
+     * path where the sentence somebody sees is the database's rather than the
+     * screen's, and where a later role added to CAN_EDIT_CLIENTS arrives with
+     * an undo nobody decided to give it.
+     */
+    const clears = [];
+    for (const [file, text] of [["job-actions.ts", actions], ["jobs-panel.tsx", panel], ["page.tsx", page]]) {
+      for (const m of text.matchAll(/in_error_at:\s*null/g)) {
+        const inside = file === "job-actions.ts" && m.index > start && (after < 0 || m.index < after);
+        if (!inside) clears.push(`${file}:${text.slice(0, m.index).split("\n").length}`);
+      }
+    }
+    if (clears.length) {
+      fail(`${clears.join(", ")} clears a mark outside the put-back action`);
+    } else {
+      ok("nothing else on the client's record clears a mark");
+    }
+  }
+
+  // Shown to Admin and to nobody else. The page fills the Removed list in for
+  // Admin only, which is true today and is not the rule - so the control says
+  // its own rule, in the only place a reader of this file would look for it.
+  const unguarded = panel
+    .split("\n")
+    .map((l, i) => [i + 1, l])
+    .filter(([, l]) => /<PutBack|key: "back"|^\s*\.\.\.\(.*\bback:/.test(l) && !l.includes("isAdmin"));
+  if (!panel.includes("<PutBack")) {
+    fail("the Removed list offers nobody a way to put a job back");
+  } else if (unguarded.length) {
+    fail(`jobs-panel.tsx line ${unguarded.map(([n]) => n).join(", ")} offers the put-back without asking whether the person is Admin`);
+  } else if (!/isAdmin=\{isAdmin\}/.test(jobsPanelElement(page))) {
+    fail("the client record does not tell the jobs panel who is Admin, so the control is offered on whatever the default is");
+  } else {
+    ok("the put-back is offered to Admin and the page says who that is");
+  }
+
+  // The log is both halves or it is a record of half of it.
+  const back = await readFile(
+    new URL("supabase/migrations/0423_an_application_put_back.sql", root),
+    "utf8",
+  );
+  const logged = ["'Marked'", "'Put back'"].filter((a) => !back.includes(`values (new.id, ${a}`));
+  if (!/is_admin\(\)/.test(putBackBranch(back))) {
+    fail("the put-back is not refused to anybody by the database");
+  } else if (logged.length) {
+    fail(`${logged.join(" and ")} is not written to the log, so that half of what happened is not recorded`);
+  } else {
+    ok("the database refuses a put-back to everybody but Admin, and logs both halves");
+  }
+}
+
 console.log("");
 if (problems.length) {
   for (const p of problems) console.error(`  FAILED  ${p}`);

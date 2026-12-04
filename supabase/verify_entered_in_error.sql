@@ -14,7 +14,8 @@
 --   Who marked it and when are the database's answer. A screen sending a date
 --   of its own, or somebody else's name, is overruled.
 --
---   It stays marked. There is no undo, and nothing arrives already marked.
+--   It stays marked for everybody but Admin, who can put one back (0423).
+--   Nothing arrives already marked.
 --
 --   Whoever may record a job search may mark one. A Billing seat cannot, even
 --   for a client assigned to them: the application status rule admits assigned
@@ -193,12 +194,18 @@ begin
     raise notice 'ok  who marked it and when are the database''s answer, not the screen''s';
   end if;
 
-  -- ── it stays marked ────────────────────────────────────────
+  -- ── it stays marked, for the seat that marked it ───────────
+  --
+  -- Admin can put one back (0423, owner, 4 December 2026) and nobody else
+  -- can, which is still what the claims here are: the Job Search seat that
+  -- marked it. The refusal moved with the rule - it is the access sentence
+  -- now rather than the paired-null one - and verify_putting_it_back asks the
+  -- other half.
   begin
     update public.lead_matches set in_error_at = null, in_error_by = null where id = v_match;
-    failures := failures || 'FAILED: a mark can be sent away again'::text;
-  exception when check_violation then
-    raise notice 'ok  a mark cannot be undone';
+    failures := failures || 'FAILED: the seat that marked an application could unmark it'::text;
+  exception when insufficient_privilege then
+    raise notice 'ok  a mark cannot be undone by whoever made it';
   end;
 
   -- A day later, which is a different value: re-sending the same instant

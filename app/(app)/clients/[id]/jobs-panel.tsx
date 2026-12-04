@@ -6,6 +6,7 @@ import {
   addClientJob,
   updateClientJob,
   removeClientJob,
+  putClientJobBack,
   recordApplicationStatus,
   addJobsFromPaste,
   type JobState,
@@ -847,6 +848,31 @@ function PasteJobs({
   );
 }
 
+/**
+ * Puts one removed job back, from the Removed list it is sitting in.
+ *
+ * One button and no question. The mark it undoes has its own record either
+ * way (0423), so the expensive mistake here is not an accidental click - it is
+ * a mistaken application nobody can get off the board, which is what this
+ * exists to answer.
+ */
+function PutBack({ clientId, matchId }: { clientId: string; matchId: string }) {
+  const [state, action, pending] = useActionState(putClientJobBack, initial);
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="match_id" value={matchId} />
+      <input type="hidden" name="client_id" value={clientId} />
+      <button className="btn ghost" type="submit" disabled={pending}>
+        {pending ? "…" : "Put it back"}
+      </button>
+      {state.error && (
+        <div style={{ color: "var(--bad)", fontSize: "var(--text-sm)" }}>{state.error}</div>
+      )}
+    </form>
+  );
+}
+
 export function JobsPanel({
   clientId,
   jobs,
@@ -857,6 +883,7 @@ export function JobsPanel({
   canRecordStatus,
   sharedByLead,
   removed,
+  isAdmin,
 }: {
   clientId: string;
   jobs: JobRow[];
@@ -879,6 +906,14 @@ export function JobsPanel({
    * Admin and leaves empty for everybody else.
    */
   removed: RemovedJobRow[];
+  /**
+   * Whether the person reading this is Admin, which is who may put one back
+   * (owner, 4 December 2026). Asked for rather than inferred from `removed`
+   * being filled in: the two happen to agree today, and a button whose rule
+   * is "whoever the page happened to give rows to" is a button nobody can
+   * check. The database refuses the rest either way (0423).
+   */
+  isAdmin: boolean;
 }) {
   const newest = newestByMatch(feedback);
   /**
@@ -997,6 +1032,7 @@ export function JobsPanel({
               { key: "applied", label: "Applied" },
               { key: "who", label: "Removed by" },
               { key: "when", label: "Removed" },
+              ...(isAdmin ? [{ key: "back", label: "", sortable: false }] : []),
             ]}
             rows={removed.map((r) => ({
               key: r.match_id,
@@ -1016,6 +1052,7 @@ export function JobsPanel({
                     {r.in_error_at ? r.in_error_at.slice(0, 10) : "—"}
                   </span>
                 ),
+                ...(isAdmin ? { back: <PutBack clientId={clientId} matchId={r.match_id} /> } : {}),
               },
             }))}
             empty="Nothing removed"

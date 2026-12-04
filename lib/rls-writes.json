@@ -7,6 +7,9 @@
     "agent_heartbeat": [
       "select"
     ],
+    "application_error_changes": [
+      "select"
+    ],
     "application_feedback": [
       "select"
     ],

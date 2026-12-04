@@ -538,3 +538,49 @@ export async function removeClientJob(_prev: JobState, formData: FormData): Prom
   revalidatePath("/tasks");
   return { error: null, ok: "Removed. It stays on the record as entered in error." };
 }
+
+/**
+ * Puts an application that was marked as entered in error back on the board.
+ *
+ * Admin's alone (owner, 4 December 2026), and asked here only so the button
+ * nobody else is shown cannot be posted at anyway. The rule itself is in the
+ * database: the trigger refuses a put-back from any other role, so a role
+ * added to CAN_EDIT_CLIENTS later does not quietly inherit this.
+ *
+ * Who put it back and when are not sent from here either. They are stamped
+ * into application_error_changes alongside the mark that preceded them
+ * (0423), which is where the history lives now that clearing the two columns
+ * is what puts the row back on all nineteen readers.
+ *
+ * The interview it had booked comes back onto the calendar with it, by the
+ * reminder trigger being told about the column (0421). That is the same
+ * reminder the mark took away, and it still sends no text.
+ */
+export async function putClientJobBack(_prev: JobState, formData: FormData): Promise<JobState> {
+  const { me, error: denied } = await editor();
+  if (!me) return { error: denied, ok: null };
+  if (me.role !== "Admin") {
+    return { error: "Only Admin can put a removed job back on the board.", ok: null };
+  }
+
+  const clientId = String(formData.get("client_id") ?? "");
+  const matchId = String(formData.get("match_id") ?? "");
+  if (!matchId) return { error: "No job given.", ok: null };
+
+  const supabase = await createClient();
+  const { data: back, error } = await supabase
+    .from("lead_matches")
+    .update({ in_error_at: null })
+    .eq("id", matchId)
+    .select("id");
+
+  if (error) return { error: error.message, ok: null };
+  if (!back || back.length === 0) {
+    return { error: "Nothing was put back — open the record again and see whether the job is still listed as removed.", ok: null };
+  }
+
+  revalidatePath(`/clients/${clientId}`);
+  revalidatePath("/leads");
+  revalidatePath("/tasks");
+  return { error: null, ok: "Back on the board." };
+}
