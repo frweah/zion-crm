@@ -26,6 +26,7 @@ import {
   ratingSaid,
   toApplyCount,
 } from "../lib/job-board.ts";
+import { SCHEDULES, parseJobLine, parseJobPaste } from "../lib/job-paste.ts";
 import { STAGES } from "../lib/constants.ts";
 import { canReach, landingFor } from "../lib/roles.ts";
 
@@ -270,6 +271,142 @@ const root = new URL("../", import.meta.url);
     fail("the board draws its own next step instead of the one pill the other screens draw");
   } else {
     ok("the board asks the lib for every cell, and draws the one pill");
+  }
+}
+
+// ── jobs pasted in her own shape ─────────────────────────────
+//
+// Rei keeps the openings she finds one to a line, and the box on the client's
+// job board reads them (owner, 3 December 2026). Every line below is a shape a
+// real paste arrives in: her own format, the fields in another order, an en
+// dash where a careers site put one, no marker at all, an address with no dash
+// in front of it, a field this does not keep, and two lines that cannot be
+// read at all.
+//
+// What this is really guarding is that nothing is guessed. A parser that fills
+// in an employer, or quietly drops "Closes: Friday", is a parser that creates
+// rows nobody typed.
+
+{
+  const line = (s) => parseJobLine(s, 1);
+
+  const hers = line(
+    "-PART-TIME - Dishwasher | Mountain View Cafe - (820 E 400 S) | Job ID: 44812 | Salary: $14/hr",
+  );
+  const wrong = [];
+  if (hers.title !== "Dishwasher") wrong.push(`title "${hers.title}"`);
+  if (hers.employer !== "Mountain View Cafe") wrong.push(`employer "${hers.employer}"`);
+  if (hers.location !== "820 E 400 S") wrong.push(`address "${hers.location}"`);
+  if (hers.requisition !== "44812") wrong.push(`job id "${hers.requisition}"`);
+  if (hers.wage_range !== "$14/hr") wrong.push(`pay "${hers.wage_range}"`);
+  if (hers.schedule !== "Part-time") wrong.push(`schedule "${hers.schedule}"`);
+  if (hers.problem) wrong.push(`problem "${hers.problem}"`);
+  if (hers.ignored.length) wrong.push(`ignored ${hers.ignored.join(", ")}`);
+  if (wrong.length) {
+    fail(`the line Rei actually writes comes out with ${wrong.join(", ")}`);
+  } else {
+    ok("the line Rei actually writes comes out as the five fields and the hours");
+  }
+
+  // The marker is read as a marker, not split on its own hyphen. "PART-TIME"
+  // has a dash inside it, and the first version of this made a job called
+  // "TIME - Dishwasher".
+  const schedules = [
+    ["-FULL-TIME - Cook | Diner", "Full-time", "Cook"],
+    ["-PART-TIME - Cook | Diner", "Part-time", "Cook"],
+    ["-FLEXIBLE - Cook | Diner", "Flexible", "Cook"],
+    ["–PART–TIME – Cook | Diner", "Part-time", "Cook"],
+    ["part time - Cook | Diner", "Part-time", "Cook"],
+    ["Cook | Diner", "", "Cook"],
+    // A marker is a marker only where a dash sets it off. "Part-Time Cook" is
+    // a job title employers advertise, and a parser that read the first word
+    // as the hours would rename the job to "Cook". The hours are left unsaid
+    // and the Hours field on the editor says them, which is a blank she can
+    // see rather than a title she did not type.
+    ["Part-time Cook - Evenings | Diner", "", "Part-time Cook - Evenings"],
+  ];
+  const misread = schedules.filter(([text, schedule, title]) => {
+    const j = line(text);
+    return j.schedule !== schedule || j.title !== title;
+  });
+  if (misread.length) {
+    fail(
+      `${misread.length} of ${schedules.length} line(s) read the hours or the title wrongly: ${misread
+        .map(([t]) => `"${t}" became "${line(t).schedule}" / "${line(t).title}"`)
+        .join("; ")}`,
+    );
+  } else {
+    ok("the hours marker is read as a marker, in any of the three dashes, and the title keeps its own");
+  }
+
+  // The labelled fields say what they are, so their order is hers.
+  const reordered = line("Cook | Diner | Salary: $15 | Job ID: 7 | Address: 1 Main St");
+  if (reordered.requisition !== "7" || reordered.wage_range !== "$15" || reordered.location !== "1 Main St") {
+    fail("the labelled fields are read by position rather than by what they say");
+  } else {
+    ok("a labelled field is read by its label, in any order");
+  }
+
+  // Nothing is guessed, and nothing is dropped without saying so.
+  const extra = line("Cook | Diner | Closes: Friday");
+  if (!extra.ignored.includes("Closes: Friday")) {
+    fail("a field this does not keep is dropped without saying so");
+  } else if (extra.problem) {
+    fail("a field this does not keep makes the whole line unreadable");
+  } else {
+    ok("a field this does not keep is named as not used, and does not stop the line");
+  }
+
+  const twice = line("Cook | Diner | Job ID: 7 | Job ID: 9");
+  if (twice.requisition !== "7" || !twice.ignored.includes("Job ID: 9")) {
+    fail("a field said twice overwrites the first one instead of being shown as not used");
+  } else {
+    ok("a field said twice keeps the first and shows the second");
+  }
+
+  const unreadable = [
+    ["| Diner | Job ID: 7", "title"],
+    ["-PART-TIME - Cook", "employer"],
+  ];
+  const quiet = unreadable.filter(([text]) => !line(text).problem);
+  if (quiet.length) {
+    fail(`${quiet.length} line(s) with nothing to make a job from came back as a job anyway`);
+  } else {
+    ok("a line with no title or no employer comes back as a line, not as a job");
+  }
+
+  // The block, and what it does with the blank lines a paste always has.
+  const block = parseJobPaste(
+    "\n-PART-TIME - Cook | Diner\n\n  \nBaker | Bakery | Salary: $16\n",
+  );
+  if (block.length !== 2) {
+    fail(`a pasted block of two jobs and three blank lines came out as ${block.length} line(s)`);
+  } else if (block[1].line !== 5) {
+    fail(`a line in a pasted block does not say which line it was (${block[1].line})`);
+  } else {
+    ok("a pasted block skips its blank lines and each line says which one it was");
+  }
+
+  // The schedule the parser produces has to be a word the column accepts.
+  const scheduleWords = new Set(SCHEDULES);
+  const made = schedules.map(([t]) => line(t).schedule).filter((s) => s !== "");
+  const notAWord = made.filter((s) => !scheduleWords.has(s));
+  if (notAWord.length) {
+    fail(`the parser produces ${notAWord.join(", ")}, which the posting's schedule column does not accept`);
+  } else {
+    ok("every schedule the parser produces is a word the posting's column accepts");
+  }
+
+  // And the migration's constraint is the same four.
+  const schedule = await readFile(
+    new URL("supabase/migrations/0422_how_many_hours_the_posting_is.sql", root),
+    "utf8",
+  );
+  const missing = SCHEDULES.filter((s) => !schedule.includes(`'${s}'`));
+  if (missing.length) {
+    fail(`the posting's schedule column does not accept ${missing.join(", ")}`);
+  } else {
+    ok("the column and the parser mean the same four things by the hours");
   }
 }
 

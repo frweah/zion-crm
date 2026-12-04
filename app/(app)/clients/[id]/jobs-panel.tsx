@@ -7,8 +7,10 @@ import {
   updateClientJob,
   removeClientJob,
   recordApplicationStatus,
+  addJobsFromPaste,
   type JobState,
 } from "./job-actions";
+import { parseJobPaste, SCHEDULES } from "@/lib/job-paste";
 import { createPlacementFromMatch } from "../../leads/actions";
 import { JOB_STATUSES, JOB_DONE, APPLICATION_STATUSES, INTERVIEW_KINDS, INTERVIEW_CONFIRMED, INTERVIEW_RESULTS, applicationStatusTone } from "@/lib/constants";
 import { DataTable } from "../../data-table";
@@ -46,6 +48,8 @@ export type JobRow = {
   apply_url: string;
   hours_week: string;
   industry: string;
+  /** Full-time, Part-time, Flexible, or blank, as the posting says it (0422). */
+  schedule: string;
   /** Set when somebody marked this job as entered in error (0421). */
   in_error_at: string | null;
   in_error_by: string | null;
@@ -300,6 +304,7 @@ function JobItem({
         )}
         <div style={{ fontSize: "var(--text-sm)", color: "var(--muted)" }}>
           {job.title}
+          {job.schedule && ` · ${job.schedule}`}
           {job.hours_week && ` · ${job.hours_week}`}
           {job.location && ` · ${job.location}`}
           {job.wage_range && ` · ${job.wage_range}`}
@@ -444,6 +449,19 @@ function JobItem({
               <label className="field" htmlFor={`wage-${job.match_id}`}>
                 Pay
                 <input id={`wage-${job.match_id}`} name="wage_range" defaultValue={job.wage_range} placeholder="$16–18/hr" />
+              </label>
+              {/* The posting's hours (0422). The paste box can set this, so the
+                  editor has to be able to correct it. */}
+              <label className="field" htmlFor={`sched-${job.match_id}`}>
+                Hours
+                <select id={`sched-${job.match_id}`} name="schedule" defaultValue={job.schedule ?? ""}>
+                  <option value="">Not said</option>
+                  {SCHEDULES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
 
@@ -699,6 +717,136 @@ function AddJob({
  * the question "what have we tried" are asked together and were two screens
  * apart.
  */
+/**
+ * A list of openings, pasted in the shape Rei already writes them (0422).
+ *
+ * The parser is `lib/job-paste`, and this screen runs the same one the action
+ * does — so the table below is what will be made, rather than a guess at it.
+ * A line it cannot read is shown as the line she typed, and the two marks that
+ * matter before she commits are the employer the directory has never heard of
+ * and the job this client is already on.
+ */
+function PasteJobs({
+  clientId,
+  employers,
+  jobs,
+}: {
+  clientId: string;
+  employers: { id: string; name: string }[];
+  jobs: JobRow[];
+}) {
+  const [state, action, pending] = useActionState(addJobsFromPaste, initial);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const read = text.trim() ? parseJobPaste(text) : [];
+  const good = read.filter((j) => !j.problem);
+  const known = new Set(employers.map((e) => e.name.trim().toLowerCase()));
+  const onBoard = new Set(
+    jobs.map((j) => `${j.employer_name.trim().toLowerCase()}|${j.title.trim().toLowerCase()}`),
+  );
+
+  if (!open) {
+    return (
+      <button className="btn ghost" type="button" onClick={() => setOpen(true)}>
+        Paste a list
+      </button>
+    );
+  }
+
+  return (
+    <div>
+      <h3 className="h3">Paste a list</h3>
+      {state.error && <div className="alert bad">{state.error}</div>}
+      {state.ok && <div className="alert ok">{state.ok}</div>}
+      <form action={action}>
+        <input type="hidden" name="client_id" value={clientId} />
+        <textarea
+          id="pasted-jobs"
+          name="lines"
+          rows={6}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="-PART-TIME - Dishwasher | Mountain View Cafe - (820 E 400 S) | Job ID: 44812 | Salary: $14/hr"
+          style={{ width: "100%" }}
+        />
+
+        {read.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <table className="table" data-layout="what the box made of each pasted line, before any of it is saved">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Employer</th>
+                  <th>Hours</th>
+                  <th>Job ID</th>
+                  <th>Pay</th>
+                </tr>
+              </thead>
+              <tbody>
+                {read.map((j) =>
+                  j.problem ? (
+                    <tr key={j.line}>
+                      <td colSpan={5}>
+                        <span className="chip bad">{j.problem}</span>{" "}
+                        <span className="sub">{j.raw}</span>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={j.line}>
+                      <td>
+                        {j.title}
+                        {onBoard.has(`${j.employer.toLowerCase()}|${j.title.toLowerCase()}`) && (
+                          <span className="chip warn" style={{ marginLeft: 6 }}>
+                            already on the board
+                          </span>
+                        )}
+                        {j.ignored.length > 0 && (
+                          <span className="chip" style={{ marginLeft: 6 }}>
+                            not used: {j.ignored.join(", ")}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {j.employer}
+                        {!known.has(j.employer.toLowerCase()) && (
+                          <span className="chip warn" style={{ marginLeft: 6 }}>
+                            new employer
+                          </span>
+                        )}
+                        {j.location && <div className="sub">{j.location}</div>}
+                      </td>
+                      <td>{j.schedule || "—"}</td>
+                      <td>{j.requisition || "—"}</td>
+                      <td>{j.wage_range || "—"}</td>
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="row2" style={{ gap: 6, marginTop: 8 }}>
+          <button className="btn" type="submit" disabled={pending || good.length === 0}>
+            {pending ? "Adding…" : `Add ${good.length} ${good.length === 1 ? "job" : "jobs"}`}
+          </button>
+          <button
+            className="btn ghost"
+            type="button"
+            onClick={() => {
+              setText("");
+              setOpen(false);
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function JobsPanel({
   clientId,
   jobs,
@@ -831,6 +979,12 @@ export function JobsPanel({
       {canEdit && (
         <div style={{ marginTop: 10 }}>
           <AddJob clientId={clientId} employers={employers} saidNo={saidNo} />
+        </div>
+      )}
+
+      {canEdit && (
+        <div style={{ marginTop: 10 }}>
+          <PasteJobs clientId={clientId} employers={employers} jobs={jobs} />
         </div>
       )}
 

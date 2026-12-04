@@ -2954,6 +2954,7 @@ export type Database = {
           requisition: string;
           posting_url: string;
           apply_url: string;
+          schedule: string | null;
         };
         Insert: {
           id?: string;
@@ -2974,6 +2975,7 @@ export type Database = {
           requisition?: string;
           posting_url?: string;
           apply_url?: string;
+          schedule?: string | null;
         };
         Update: {
           id?: string;
@@ -2994,6 +2996,7 @@ export type Database = {
           requisition?: string;
           posting_url?: string;
           apply_url?: string;
+          schedule?: string | null;
         };
         Relationships: [];
       };
@@ -7791,6 +7794,7 @@ export type Database = {
           industry: string | null;
           in_error_at: string | null;
           in_error_by: string | null;
+          schedule: string | null;
         };
         Relationships: [];
       };

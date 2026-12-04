@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
 import { CAN_EDIT_CLIENTS, JOB_STATUSES, APPLICATION_STATUSES, today, INTERVIEW_KINDS, INTERVIEW_CONFIRMED, INTERVIEW_RESULTS } from "@/lib/constants";
+import { parseJobPaste, SCHEDULES } from "@/lib/job-paste";
 import { ownAccess } from "@/lib/sync-callers";
 import { pushPendingEvents } from "@/lib/calendar-push";
 
@@ -185,6 +186,126 @@ export async function addClientJob(_prev: JobState, formData: FormData): Promise
 }
 
 /**
+ * Adds the openings from a pasted block, one to a line (0422).
+ *
+ * The text is parsed here rather than taken from the screen. The screen runs
+ * the same parser so that what she confirms is what this makes, but what it
+ * sends is the lines she typed: an action that trusted a parsed list would be
+ * an action that creates whatever was posted at it.
+ *
+ * A line with a Job ID joins the posting that already has that number at that
+ * employer, rather than making a second one. That is what a requisition is
+ * for, and it is how two clients end up on one posting instead of on two
+ * copies of it — which is what the shared-posting warning in the editor is
+ * about.
+ */
+export async function addJobsFromPaste(_prev: JobState, formData: FormData): Promise<JobState> {
+  const { me, error: denied } = await editor();
+  if (!me) return { error: denied, ok: null };
+
+  const clientId = String(formData.get("client_id") ?? "");
+  if (!clientId) return { error: "No client given.", ok: null };
+
+  const lines = parseJobPaste(String(formData.get("lines") ?? ""));
+  const jobs = lines.filter((j) => !j.problem);
+  if (jobs.length === 0) {
+    return { error: "No line in that box has both a job title and an employer.", ok: null };
+  }
+
+  const supabase = await createClient();
+
+  // ── the employers, one read for all of them ────────────────
+  const names = [...new Set(jobs.map((j) => j.employer.toLowerCase()))];
+  const { data: known } = await supabase.from("employers").select("id, name");
+  const byName = new Map(
+    ((known ?? []) as { id: string; name: string }[]).map((e) => [e.name.trim().toLowerCase(), e.id]),
+  );
+
+  for (const name of names) {
+    if (byName.has(name)) continue;
+    const typed = jobs.find((j) => j.employer.toLowerCase() === name)?.employer ?? "";
+    const { data: made, error } = await supabase
+      .from("employers")
+      .insert({ name: typed, created_by: me.id })
+      .select("id")
+      .single();
+    if (error) return { error: error.message, ok: null };
+    byName.set(name, made.id);
+  }
+
+  // ── the postings and this client against each ──────────────
+  let added = 0;
+  let already = 0;
+  const refused: string[] = [];
+
+  for (const job of jobs) {
+    const employer = byName.get(job.employer.toLowerCase()) as string;
+
+    let leadId = "";
+    if (job.requisition) {
+      const { data: same } = await supabase
+        .from("job_leads")
+        .select("id")
+        .eq("employer_id", employer)
+        .eq("requisition", job.requisition)
+        .limit(1);
+      leadId = (same ?? [])[0]?.id ?? "";
+    }
+
+    if (!leadId) {
+      const { data: lead, error } = await supabase
+        .from("job_leads")
+        .insert({
+          employer_id: employer,
+          title: job.title,
+          wage_range: job.wage_range,
+          location: job.location,
+          requisition: job.requisition,
+          schedule: job.schedule,
+          source: "Pasted list",
+          owner_staff_id: me.id,
+          created_by: me.id,
+        })
+        .select("id")
+        .single();
+      if (error) return { error: error.message, ok: null };
+      leadId = lead.id;
+    }
+
+    const { error: matchError } = await supabase.from("lead_matches").insert({
+      lead_id: leadId,
+      client_id: clientId,
+      status: "Saved",
+      created_by: me.id,
+    });
+
+    // Already on this client's board, which is one posting and one client
+    // twice. Counted and said at the end rather than refusing the whole
+    // paste: the other nineteen lines are not wrong.
+    if (matchError?.code === "23505") already += 1;
+    else if (matchError) refused.push(`${job.employer} — ${matchError.message}`);
+    else added += 1;
+  }
+
+  revalidatePath(`/clients/${clientId}`);
+  revalidatePath("/leads");
+
+  if (refused.length) return { error: refused[0], ok: null };
+
+  const skipped = lines.length - jobs.length;
+  return {
+    error: null,
+    ok: [
+      `${added} ${added === 1 ? "job" : "jobs"} added`,
+      already > 0 && `${already} already on the board`,
+      skipped > 0 && `${skipped} ${skipped === 1 ? "line" : "lines"} left alone`,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
+
+/**
  * Changes the posting, the dates, and the interview's own details.
  *
  * Not the status. A status moves through `job_status_history` and nowhere
@@ -238,6 +359,11 @@ export async function updateClientJob(_prev: JobState, formData: FormData): Prom
         title,
         wage_range: String(formData.get("wage_range") ?? "").trim(),
         requisition: String(formData.get("requisition") ?? "").trim(),
+        // Only where the form carried it (0422). Quick-add has no Hours field,
+        // and an update that blanked the posting's hours because the form it
+        // came from has no box for them is the same fault as the interview
+        // time above.
+        ...(formData.has("schedule") ? { schedule: oneOf(formData.get("schedule"), SCHEDULES) } : {}),
         ...(employer ? { employer_id: employer } : {}),
       })
       .eq("id", leadId);
