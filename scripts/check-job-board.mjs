@@ -510,6 +510,25 @@ function putBackBranch(sql) {
     ok("the put-back is offered to Admin and the page says who that is");
   }
 
+  /*
+   * And so is the line that says it happened (0424). The view would answer a
+   * Job Search seat with no rows whatever this page did, so these two are
+   * about the heading and the read rather than about the data: a "Put back"
+   * heading over an empty table on everybody's screen, and a round trip made
+   * for every seat to fetch nothing.
+   */
+  const drawn = (panel.match(/putBacks\.map/g) ?? []).length;
+  const reads = page.slice(page.indexOf("const putBackRows"), page.indexOf('.from("client_put_backs")'));
+  if (!panel.includes("isAdmin && putBacks.length > 0")) {
+    fail("the Put back list is drawn without asking whether the person is Admin");
+  } else if (drawn !== 1) {
+    fail(`the Put back list is drawn in ${drawn} places, so one of them is not the one that asks`);
+  } else if (!/isAdmin\s*\?/.test(reads)) {
+    fail("the client record reads the put-back list for everybody, not for Admin");
+  } else {
+    ok("the Put back list is drawn for Admin, and read for nobody else");
+  }
+
   // The log is both halves or it is a record of half of it.
   const back = await readFile(
     new URL("supabase/migrations/0423_an_application_put_back.sql", root),

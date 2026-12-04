@@ -7917,6 +7917,18 @@ export type Database = {
         };
         Relationships: [];
       };
+      client_put_backs: {
+        Row: {
+          client_id: string | null;
+          match_id: string | null;
+          seq: number | null;
+          at: string | null;
+          staff_name: string | null;
+          employer_name: string | null;
+          title: string | null;
+        };
+        Relationships: [];
+      };
       client_retention: {
         Row: {
           client_id: string | null;

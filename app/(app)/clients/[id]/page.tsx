@@ -22,7 +22,7 @@ import { BoardGrid } from "../../billing/board-grid";
 import { readBoard } from "@/lib/billing-board";
 import { byClient } from "@/lib/billing-board-shape";
 import { readHours, readJobs, readLastContact, readReport } from "@/lib/client-dashboard";
-import { JobsPanel, type JobRow, type StatusRow, type FeedbackRow, type RemovedJobRow } from "./jobs-panel";
+import { JobsPanel, type JobRow, type StatusRow, type FeedbackRow, type RemovedJobRow, type PutBackRow } from "./jobs-panel";
 import {
   DirectoryHistory,
   DIRECTORY_CHANGE_COLUMNS,
@@ -1088,6 +1088,22 @@ export default async function ClientPage({
       by_name: staffName.get(r.in_error_by ?? "") ?? "",
     }));
 
+    /**
+     * And the ones put back (0424). Admin only, like the list above it, and
+     * from a view rather than from the rows already here: an application put
+     * back is on the board saying nothing about it, and one put back and then
+     * marked again is on neither list.
+     */
+    const putBackRows = isAdmin
+      ? await supabase
+          .from("client_put_backs")
+          .select("seq, match_id, at, staff_name, employer_name, title")
+          .eq("client_id", id)
+          .order("seq", { ascending: false })
+          .limit(200)
+      : { data: [] };
+    const putBacks = (putBackRows.data ?? []) as PutBackRow[];
+
     const rows = (placements ?? []) as PlacementRow[];
     // The six indicators per placement, from the database (0112) so the
     // figure here and anything else that asks cannot disagree.
@@ -1125,6 +1141,7 @@ export default async function ClientPage({
           canRecordStatus={canRecordStatus}
           sharedByLead={sharedByLead}
           removed={removed}
+          putBacks={putBacks}
           isAdmin={isAdmin}
         />
         <h2 className="h2" style={{ margin: "22px 0 8px" }}>Placements</h2>

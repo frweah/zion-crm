@@ -22,6 +22,10 @@
 --   every active staff member; the log is only shown on the Removed list,
 --   which is Admin's.
 --
+--   The line under Removed names the job and who put it back, and it is the
+--   log's own policy that gates it - which is only true while the view reads
+--   as the person reading it rather than as its owner.
+--
 --   The application comes back to the readers that dropped it, and its
 --   interview comes back onto the calendar - the same reminder the mark took
 --   away.
@@ -196,6 +200,46 @@ begin
   else
     raise notice 'ok  the log says who put it back';
   end if;
+
+  -- ── the line under Removed ─────────────────────────────────
+  --
+  -- What Admin reads on the client's record (0424). The log holds a match_id
+  -- and nothing else, so the view is what makes the line name the job.
+  select count(*) into v_n from public.client_put_backs where client_id = v_client;
+  if v_n <> 1 then
+    failures := failures || format('FAILED: the put-back list says %s line(s) where one job was put back', v_n);
+  else
+    select employer_name, staff_name into v_said, v_name
+      from public.client_put_backs where client_id = v_client;
+    if v_said is distinct from 'ZQ Back Employer' or v_name is distinct from 'ZZ Back Admin' then
+      failures := failures || format('FAILED: the put-back line says %s put back by %s',
+        coalesce(v_said, 'nothing'), coalesce(v_name, 'nobody'));
+    else
+      raise notice 'ok  the put-back line names the job and who put it back';
+    end if;
+  end if;
+
+  -- And it is the log's policy that gates it, which is only true while the
+  -- view reads as the person reading it. A `create or replace view` clears
+  -- that option while keeping the grants (0419, 0420).
+  if not exists (
+    select 1 from pg_class
+     where oid = 'public.client_put_backs'::regclass
+       and 'security_invoker=true' = any (reloptions)
+  ) then
+    failures := failures || 'FAILED: the put-back list reads as its owner, so the log''s policy does not gate it'::text;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_searcher_uid, 'role', 'authenticated')::text, true);
+  select count(*) into v_n from public.client_put_backs where client_id = v_client;
+  if v_n <> 0 then
+    failures := failures || format('FAILED: a Job Search seat reads %s line(s) of the put-back list', v_n);
+  else
+    raise notice 'ok  the put-back list is not readable by a Job Search seat';
+  end if;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_admin_uid, 'role', 'authenticated')::text, true);
 
   -- ── the readers have it again ──────────────────────────────
   perform set_config('role', 'none', true);

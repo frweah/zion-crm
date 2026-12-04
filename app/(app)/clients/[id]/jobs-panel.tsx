@@ -63,6 +63,19 @@ export type JobRow = {
  * and nothing on the client's own timeline (owner, 3 December 2026). `by_name`
  * is filled in on the page from the staff list it already holds.
  */
+/**
+ * One application put back onto the board after being marked as entered in
+ * error (0424). Admin's, by the log's own policy rather than by this page.
+ */
+export type PutBackRow = {
+  seq: number;
+  match_id: string;
+  at: string;
+  staff_name: string;
+  employer_name: string;
+  title: string | null;
+};
+
 export type RemovedJobRow = {
   match_id: string;
   title: string;
@@ -883,6 +896,7 @@ export function JobsPanel({
   canRecordStatus,
   sharedByLead,
   removed,
+  putBacks,
   isAdmin,
 }: {
   clientId: string;
@@ -906,6 +920,12 @@ export function JobsPanel({
    * Admin and leaves empty for everybody else.
    */
   removed: RemovedJobRow[];
+  /**
+   * The ones put back, newest first (0424), which the page fills in for Admin
+   * and leaves empty for everybody else - and which the view would leave
+   * empty anyway for anybody whose seat cannot read the log.
+   */
+  putBacks: PutBackRow[];
   /**
    * Whether the person reading this is Admin, which is who may put one back
    * (owner, 4 December 2026). Asked for rather than inferred from `removed`
@@ -1056,6 +1076,41 @@ export function JobsPanel({
               },
             }))}
             empty="Nothing removed"
+          />
+        </div>
+      )}
+
+      {/*
+        And the ones that came back. Removed above says what is off the board
+        now; this says what was taken off and put back, which is the only
+        place a person reads that it happened - the row itself is back on the
+        board saying nothing about it.
+      */}
+      {isAdmin && putBacks.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h2 className="h2">Put back</h2>
+          <DataTable
+            columns={[
+              { key: "job", label: "Job" },
+              { key: "who", label: "Put back by" },
+              { key: "when", label: "Put back" },
+            ]}
+            rows={putBacks.map((p) => ({
+              key: String(p.seq),
+              sort: { job: p.employer_name, who: p.staff_name, when: p.at },
+              text: [p.employer_name, p.title ?? "", p.staff_name].filter(Boolean).join(" "),
+              cells: {
+                job: (
+                  <span>
+                    <b>{p.employer_name}</b>
+                    {p.title && ` · ${p.title}`}
+                  </span>
+                ),
+                who: <span>{p.staff_name || "—"}</span>,
+                when: <span style={{ whiteSpace: "nowrap" }}>{p.at.slice(0, 10)}</span>,
+              },
+            }))}
+            empty="Nothing put back"
           />
         </div>
       )}
