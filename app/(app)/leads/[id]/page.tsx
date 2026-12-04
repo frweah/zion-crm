@@ -41,7 +41,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     supabase
       .from("lead_matches")
       .select("id, client_id, status, applied_on, interview_on, decided_on, notes, placement_id")
-      .eq("lead_id", id),
+      .eq("lead_id", id)
+      // Not the ones entered in error (0421). This list is also what decides
+      // who can still be put forward for this opening, so a mistake left in
+      // it would keep the client it was typed against off the opening for
+      // good.
+      .is("in_error_at", null),
     supabase.from("clients").select("id, name").eq("status", "Active").order("name"),
     supabase.from("staff").select("id, name"),
   ]);

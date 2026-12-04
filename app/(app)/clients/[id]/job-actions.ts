@@ -276,12 +276,21 @@ export async function updateClientJob(_prev: JobState, formData: FormData): Prom
   from("interview_result", INTERVIEW_RESULTS);
 
   if (Object.keys(patch).length > 0) {
-    const { error } = await supabase
+    // Not one that was entered in error (0421). The editor is never drawn for
+    // one, so this is about a form posted at the action rather than at the
+    // screen — and it is asked for in the statement rather than in a read
+    // before it, so there is no moment between the two.
+    const { data: saved, error } = await supabase
       .from("lead_matches")
       .update(patch as never)
-      .eq("id", matchId);
+      .eq("id", matchId)
+      .is("in_error_at", null)
+      .select("id");
 
     if (error) return { error: error.message, ok: null };
+    if (!saved || saved.length === 0) {
+      return { error: "That job is not there to change — it was removed as entered in error.", ok: null };
+    }
   }
 
   await pushForMe(supabase, me.id);
@@ -324,6 +333,20 @@ export async function recordApplicationStatus(
   if (at && !isDate(at)) return { error: "That date is not a date.", ok: null };
 
   const supabase = await createClient();
+
+  // Not onto one that was entered in error (0421). The history is append-only,
+  // so an entry recorded against a mistake could not be taken off again — and
+  // it would sit in the client's own records request with nothing around it to
+  // say the application never happened.
+  const { data: match } = await supabase
+    .from("lead_matches")
+    .select("in_error_at")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (match?.in_error_at) {
+    return { error: "That job was removed as entered in error — record this on the one that replaced it.", ok: null };
+  }
+
   const { error } = await supabase.from("job_status_history").insert({
     match_id: matchId,
     status,
@@ -343,25 +366,49 @@ export async function recordApplicationStatus(
   return { error: null, ok: "Recorded." };
 }
 
-/** Removes a job that should not have been added. The note it wrote stays. */
+/**
+ * Marks a job as entered in error (0421).
+ *
+ * It looks like Delete to the person doing it and it is not one. A mistaken
+ * application has three things hanging off it on delete cascade: the client's
+ * own answer to the Friday text, its status history, and its weekly update
+ * items. Deleting the line would take the client's words with it, so the row
+ * stays, says it should never have been there, and drops out of every board
+ * and count.
+ *
+ * Who did it and when are the database's answer, stamped by a trigger that
+ * also refuses a second go — so the date sent from here is only what the row
+ * would have said if nothing were watching, and a double click comes back
+ * with the rule's own sentence rather than moving the date.
+ *
+ * It used to be a delete, and a delete on this table is Admin's alone. For
+ * everybody else it affected no rows, raised nothing, and said "Removed."
+ */
 export async function removeClientJob(_prev: JobState, formData: FormData): Promise<JobState> {
   const { me, error: denied } = await editor();
   if (!me) return { error: denied, ok: null };
 
   const clientId = String(formData.get("client_id") ?? "");
-  const supabase = await createClient();
+  const matchId = String(formData.get("match_id") ?? "");
+  if (!matchId) return { error: "No job given.", ok: null };
 
-  const { error } = await supabase
+  const supabase = await createClient();
+  const { data: marked, error } = await supabase
     .from("lead_matches")
-    .delete()
-    .eq("id", String(formData.get("match_id") ?? ""));
+    .update({ in_error_at: new Date().toISOString(), in_error_by: me.id })
+    .eq("id", matchId)
+    .select("id");
 
   if (error) return { error: error.message, ok: null };
+  // No error and no row is the row not being there to mark. The rule that
+  // could refuse this is the same five roles `editor` has already asked about,
+  // so this is the only thing left that it can be.
+  if (!marked || marked.length === 0) {
+    return { error: "Nothing was removed — open the record again and see whether the job is still there.", ok: null };
+  }
 
   revalidatePath(`/clients/${clientId}`);
   revalidatePath("/leads");
-  return {
-    error: null,
-    ok: "Removed. The notes it wrote stay on the record — they are what happened.",
-  };
+  revalidatePath("/tasks");
+  return { error: null, ok: "Removed. It stays on the record as entered in error." };
 }

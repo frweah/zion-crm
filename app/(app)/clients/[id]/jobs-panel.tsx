@@ -46,6 +46,27 @@ export type JobRow = {
   apply_url: string;
   hours_week: string;
   industry: string;
+  /** Set when somebody marked this job as entered in error (0421). */
+  in_error_at: string | null;
+  in_error_by: string | null;
+};
+
+/**
+ * A job somebody removed as entered in error (0421).
+ *
+ * Admin's list, and nowhere else: the ruling was the columns and this list,
+ * and nothing on the client's own timeline (owner, 3 December 2026). `by_name`
+ * is filled in on the page from the staff list it already holds.
+ */
+export type RemovedJobRow = {
+  match_id: string;
+  title: string;
+  employer_name: string;
+  applied_on: string | null;
+  status: string;
+  in_error_at: string | null;
+  in_error_by: string | null;
+  by_name?: string;
 };
 
 /**
@@ -687,6 +708,7 @@ export function JobsPanel({
   canEdit,
   canRecordStatus,
   sharedByLead,
+  removed,
 }: {
   clientId: string;
   jobs: JobRow[];
@@ -704,6 +726,11 @@ export function JobsPanel({
    * posting, because this tab only ever holds one client's.
    */
   sharedByLead: Record<string, number>;
+  /**
+   * The jobs marked as entered in error (0421), which the page fills in for
+   * Admin and leaves empty for everybody else.
+   */
+  removed: RemovedJobRow[];
 }) {
   const newest = newestByMatch(feedback);
   /**
@@ -804,6 +831,41 @@ export function JobsPanel({
       {canEdit && (
         <div style={{ marginTop: 10 }}>
           <AddJob clientId={clientId} employers={employers} saidNo={saidNo} />
+        </div>
+      )}
+
+      {removed.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          <h2 className="h2">Removed</h2>
+          <DataTable
+            columns={[
+              { key: "job", label: "Job" },
+              { key: "applied", label: "Applied" },
+              { key: "who", label: "Removed by" },
+              { key: "when", label: "Removed" },
+            ]}
+            rows={removed.map((r) => ({
+              key: r.match_id,
+              sort: { job: r.employer_name, applied: r.applied_on, who: r.by_name ?? "", when: r.in_error_at },
+              text: [r.employer_name, r.title, r.by_name ?? ""].filter(Boolean).join(" "),
+              cells: {
+                job: (
+                  <span>
+                    <b>{r.employer_name}</b>
+                    {r.title && ` · ${r.title}`}
+                  </span>
+                ),
+                applied: <span style={{ whiteSpace: "nowrap" }}>{r.applied_on ?? "—"}</span>,
+                who: <span>{r.by_name || "—"}</span>,
+                when: (
+                  <span style={{ whiteSpace: "nowrap" }}>
+                    {r.in_error_at ? r.in_error_at.slice(0, 10) : "—"}
+                  </span>
+                ),
+              },
+            }))}
+            empty="Nothing removed"
+          />
         </div>
       )}
     </section>

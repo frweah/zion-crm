@@ -135,6 +135,9 @@ export async function jobsForClient(
     .from("client_job_history")
     .select("match_id, employer_name, title, status, interview_on")
     .eq("client_id", clientId)
+    // Not the ones entered in error (0421): booking an interview against one
+    // would put it back on the calendar the mark took it off.
+    .is("in_error_at", null)
     .order("status_rank", { ascending: false });
 
   return (data ?? [])

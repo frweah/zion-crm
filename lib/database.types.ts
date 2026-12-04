@@ -3171,6 +3171,8 @@ export type Database = {
           interview_location: string;
           interview_confirmed: string;
           interview_result: string;
+          in_error_at: string | null;
+          in_error_by: string | null;
         };
         Insert: {
           id?: string;
@@ -3192,6 +3194,8 @@ export type Database = {
           interview_location?: string;
           interview_confirmed?: string;
           interview_result?: string;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Update: {
           id?: string;
@@ -3213,6 +3217,8 @@ export type Database = {
           interview_location?: string;
           interview_confirmed?: string;
           interview_result?: string;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Relationships: [];
       };
@@ -7783,6 +7789,8 @@ export type Database = {
           apply_url: string | null;
           hours_week: string | null;
           industry: string | null;
+          in_error_at: string | null;
+          in_error_by: string | null;
         };
         Relationships: [];
       };

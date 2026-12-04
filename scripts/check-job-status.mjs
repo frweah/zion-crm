@@ -357,6 +357,71 @@ if (table) {
   }
 }
 
+// ── 10. and every read of an application says which half it wants ────
+//
+// An application marked as entered in error (0421) stays on the record and
+// comes off every board and count. Four views and six functions do that in the
+// database, where nothing can forget. `client_job_history` deliberately does
+// not: it is the one reader that keeps those rows, because Admin's Removed
+// list on the client's record is read from it.
+//
+// So a chain that reads `client_job_history` or `lead_matches` has to say
+// which half it means, and this asks the code that it does. Eleven chains did
+// not when this feature was written - the clients board's three, the leads
+// board's two, the opening's own page, the monthly report sent to the
+// counselor, the Friday facts' dashboard read, and quick-add's list of jobs to
+// book an interview against. The last of those would have put the interview
+// back on the calendar the mark had just taken it off.
+//
+// Reads only. A chain that writes says what it is doing in the values it
+// sends, and `removeClientJob` is a write whose whole purpose is this column.
+{
+  const files = [];
+  const walk = async (dir) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      const at = new URL(`${e.name}${e.isDirectory() ? "/" : ""}`, dir);
+      if (e.isDirectory()) await walk(at);
+      else if (/\.tsx?$/.test(e.name)) files.push(at);
+    }
+  };
+  await walk(new URL("../app/", import.meta.url));
+  await walk(new URL("../lib/", import.meta.url));
+
+  const WROTE = /\.(update|insert|upsert|delete)\(/;
+  const culprits = [];
+
+  for (const file of files) {
+    const src = await readFile(file, "utf8");
+    for (const relation of ["lead_matches", "client_job_history"]) {
+      const start = new RegExp(`\\.from\\(["']${relation}["']\\)`, "g");
+      let m;
+      while ((m = start.exec(src)) !== null) {
+        // The chain, which ends at whatever reads a different table next.
+        const rest = src.slice(m.index + m[0].length, m.index + 1200);
+        const next = rest.search(/\.from\(/);
+        // Comments go first. "entered in error" is prose; `in_error_at` in a
+        // comment must not answer a question about what the chain sends.
+        const chain = (next === -1 ? rest : rest.slice(0, next)).replace(/\/\/[^\n]*/g, "");
+
+        if (!chain.includes(".select(")) continue;
+        if (WROTE.test(chain)) continue;
+        if (chain.includes("in_error")) continue;
+
+        const line = src.slice(0, m.index).split("\n").length;
+        culprits.push(`${file.pathname.split("/zion-crm/")[1] ?? file.pathname}:${line}`);
+      }
+    }
+  }
+
+  if (culprits.length) {
+    fail(
+      `${culprits.join(", ")} reads applications without saying whether it wants the ones entered in error — add .is("in_error_at", null), or .not("in_error_at", "is", null) for the Removed list`,
+    );
+  } else {
+    ok("every read of an application says whether it wants the ones entered in error");
+  }
+}
+
 console.log("");
 if (problems.length) {
   for (const p of problems) console.error(`  FAILED  ${p}`);

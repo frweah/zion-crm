@@ -185,6 +185,8 @@ export default async function ClientsPage({
           .from("lead_matches")
           .select("client_id, status, applied_on, interview_on, interview_result")
           .in("client_id", shownIds)
+          // Not the ones entered in error (0421).
+          .is("in_error_at", null)
       : Promise.resolve({ data: [] as never[] }),
   ]);
 
@@ -364,13 +366,19 @@ export default async function ClientsPage({
         ? supabase.from("clients").select("id, schedule, preferred_locations").in("id", ids)
         : { data: [] },
       ids.length
-        ? supabase.from("lead_matches").select("client_id").in("client_id", ids).gte("applied_on", jobWeek)
+        ? supabase
+            .from("lead_matches")
+            .select("client_id")
+            .in("client_id", ids)
+            .is("in_error_at", null)
+            .gte("applied_on", jobWeek)
         : { data: [] },
       ids.length
         ? supabase
             .from("lead_matches")
             .select("id")
             .in("client_id", ids)
+            .is("in_error_at", null)
             .gte("interview_on", today())
             .lte("interview_on", weekEnd)
         : { data: [] },
@@ -407,7 +415,15 @@ export default async function ClientsPage({
     const employerOf = new Map<string, string>();
     if (latest.size) {
       const matchIds = [...latest.values()].map((v) => v.match_id);
-      const { data: matches } = await supabase.from("lead_matches").select("id, lead_id").in("id", matchIds);
+      // Not the ones entered in error (0421). The client's answer stays on
+      // their record either way — they said it, and a line typed by mistake
+      // does not unsay it — but it stops being a signal on this board, which
+      // is a board of what is live.
+      const { data: matches } = await supabase
+        .from("lead_matches")
+        .select("id, lead_id")
+        .in("id", matchIds)
+        .is("in_error_at", null);
       const leadIds = [...new Set(((matches ?? []) as { lead_id: string }[]).map((m) => m.lead_id))];
       const { data: leads } = leadIds.length
         ? await supabase.from("job_leads").select("id, employer_id").in("id", leadIds)
@@ -437,7 +453,10 @@ export default async function ClientsPage({
         schedule: p?.schedule ?? null,
         preferred_locations: p?.preferred_locations ?? null,
         appliedThisWeek: appliedCount.get(r.client_id) ?? 0,
-        rating: answer
+        // `employerOf` holds every application the read above came back with,
+        // so an answer whose application is not in it is an answer about one
+        // that was entered in error.
+        rating: answer && employerOf.has(answer.match_id)
           ? { employer: employerOf.get(answer.match_id) ?? null, answer: answer.answer }
           : null,
         next: r.next_step

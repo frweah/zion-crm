@@ -95,6 +95,8 @@ export async function readJobs(supabase: Supabase, clientId: string): Promise<Jo
       .from("client_job_history")
       .select("match_id, status, status_rank, applied_on, interview_on, follow_up_on, employer_name, title, interview_time, updated_at")
       .eq("client_id", clientId)
+      // Not the ones entered in error (0421).
+      .is("in_error_at", null)
       .order("status_rank")
       .order("updated_at", { ascending: false }),
     supabase

@@ -99,6 +99,9 @@ export async function buildReportText(
         "employer_name, title, status, applied_on, interview_on, follow_up_on, decided_on, outcome, wage_range, location",
       )
       .eq("client_id", clientId)
+      // Not the ones entered in error (0421). This is the report that goes to
+      // the counselor, so a job nobody applied for must not be in it.
+      .is("in_error_at", null)
       .order("status_rank", { ascending: false }),
   ]);
 

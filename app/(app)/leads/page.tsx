@@ -49,6 +49,8 @@ export default async function LeadsPage({
     supabase
       .from("client_job_history")
       .select("match_id, client_id, status, applied_on, interview_on, interview_time, interview_kind, interview_location, interview_confirmed, interview_result, outcome, notes, title, employer_name, wage_range, hours_week, requisition, posting_url, apply_url")
+      // Not the ones somebody marked as entered in error (0421).
+      .is("in_error_at", null)
       .order("applied_on", { ascending: false, nullsFirst: false }),
     supabase.from("clients").select("id, name, assigned_staff_id"),
   ]);
@@ -58,7 +60,7 @@ export default async function LeadsPage({
   // rather than with the board (stress test, owner 16 Oct 2026).
   const leadIds = (leadsResult.data ?? []).map((l) => l.id);
   const matchesResult = leadIds.length
-    ? await supabase.from("lead_matches").select("id, lead_id, status").in("lead_id", leadIds)
+    ? await supabase.from("lead_matches").select("id, lead_id, status").in("lead_id", leadIds).is("in_error_at", null)
     : { data: [] as { id: string; lead_id: string; status: string }[] };
 
   const history = historyResult.data ?? [];

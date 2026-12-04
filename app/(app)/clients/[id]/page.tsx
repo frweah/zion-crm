@@ -22,7 +22,7 @@ import { BoardGrid } from "../../billing/board-grid";
 import { readBoard } from "@/lib/billing-board";
 import { byClient } from "@/lib/billing-board-shape";
 import { readHours, readJobs, readLastContact, readReport } from "@/lib/client-dashboard";
-import { JobsPanel, type JobRow, type StatusRow, type FeedbackRow } from "./jobs-panel";
+import { JobsPanel, type JobRow, type StatusRow, type FeedbackRow, type RemovedJobRow } from "./jobs-panel";
 import {
   DirectoryHistory,
   DIRECTORY_CHANGE_COLUMNS,
@@ -998,10 +998,14 @@ export default async function ClientPage({
   // ── Jobs ───────────────────────────────────────────────────
   if (tab === "jobs") {
     const [{ data: jobs }, { data: employers }, { data: statuses }, { data: placements }, { data: feedback }] = await Promise.all([
+      // The board, which is every application except the ones somebody marked
+      // as entered in error (0421). client_job_history is the one reader that
+      // keeps those, because the Removed list below is read from it too.
       supabase
         .from("client_job_history")
         .select("*")
         .eq("client_id", id)
+        .is("in_error_at", null)
         .order("status_rank")
         .order("updated_at", { ascending: false }),
       supabase.from("employers").select("id, name").order("name"),
@@ -1043,7 +1047,14 @@ export default async function ClientPage({
      */
     const leadIds = [...new Set(((jobs ?? []) as JobRow[]).map((j) => j.lead_id))];
     const alsoOn = leadIds.length
-      ? await supabase.from("lead_matches").select("lead_id, client_id").in("lead_id", leadIds)
+      ? await supabase
+          .from("lead_matches")
+          .select("lead_id, client_id")
+          .in("lead_id", leadIds)
+          // A posting on somebody's board, not one that was entered in error
+          // (0421): the warning says whose boards an edit here touches, and a
+          // removed line is not a board.
+          .is("in_error_at", null)
       : { data: [] };
     const others = new Map<string, Set<string>>();
     for (const m of (alsoOn.data ?? []) as { lead_id: string; client_id: string }[]) {
@@ -1053,6 +1064,29 @@ export default async function ClientPage({
       others.set(m.lead_id, seen);
     }
     const sharedByLead = Object.fromEntries([...others].map(([lead, who]) => [lead, who.size]));
+
+    /**
+     * The jobs somebody removed as entered in error (0421), for Admin.
+     *
+     * A read of its own rather than the board's rows split in two, so that
+     * every chain reading this view says in the chain which half it wants and
+     * check-job-status can ask that of the code. One more round trip, for
+     * Admin only, on a tab that already makes five.
+     */
+    const removedRows = isAdmin
+      ? await supabase
+          .from("client_job_history")
+          .select("match_id, title, employer_name, applied_on, status, in_error_at, in_error_by")
+          .eq("client_id", id)
+          .not("in_error_at", "is", null)
+          .order("in_error_at", { ascending: false })
+          .limit(200)
+      : { data: [] };
+    const staffName = new Map(((staffRows ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
+    const removed = ((removedRows.data ?? []) as RemovedJobRow[]).map((r) => ({
+      ...r,
+      by_name: staffName.get(r.in_error_by ?? "") ?? "",
+    }));
 
     const rows = (placements ?? []) as PlacementRow[];
     // The six indicators per placement, from the database (0112) so the
@@ -1090,6 +1124,7 @@ export default async function ClientPage({
           canEdit={canEdit}
           canRecordStatus={canRecordStatus}
           sharedByLead={sharedByLead}
+          removed={removed}
         />
         <h2 className="h2" style={{ margin: "22px 0 8px" }}>Placements</h2>
         <PlacementsTab

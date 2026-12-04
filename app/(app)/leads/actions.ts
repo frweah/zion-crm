@@ -195,9 +195,15 @@ export async function setMatchStatus(_prev: LeadState, formData: FormData): Prom
   // person reading that page saw the change on the next load and not this one.
   const { data: match } = await supabase
     .from("lead_matches")
-    .select("client_id")
+    .select("client_id, in_error_at")
     .eq("id", matchId)
     .maybeSingle();
+
+  // Not onto one that was entered in error (0421). The history is append-only,
+  // so this could not be taken off again.
+  if (match?.in_error_at) {
+    return { error: "That application was removed as entered in error — record this on the one that replaced it.", ok: null };
+  }
 
   const { error } = await supabase.from("job_status_history").insert({
     match_id: matchId,
@@ -244,11 +250,16 @@ export async function createPlacementFromMatch(
 
   const { data: match } = await supabase
     .from("lead_matches")
-    .select("id, client_id, status, placement_id, lead_id")
+    .select("id, client_id, status, placement_id, lead_id, in_error_at")
     .eq("id", matchId)
     .maybeSingle();
 
   if (!match) return { error: "That match no longer exists.", ok: null };
+  // A placement carries the retention checks and the placement fee, so it is
+  // the last thing that should be built on an application entered in error.
+  if (match.in_error_at) {
+    return { error: "That application was removed as entered in error — a placement cannot be made from it.", ok: null };
+  }
   if (match.status !== "Hired") {
     return { error: "Mark the match as Hired first.", ok: null };
   }
