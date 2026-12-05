@@ -112,20 +112,37 @@ begin
     raise notice 'ok  the seat that marked one cannot put it back';
   end;
 
-  -- Nor can an identity with no staff row behind it at all.
+  -- Nor can an identity with no staff row behind it at all - and that one is
+  -- refused a row earlier than the trigger. `lead_matches_update` admits the
+  -- five roles, so a seat with none of them updates no rows at all: no
+  -- exception, nothing changed. The first draft read that silence as the
+  -- put-back going through and said so.
   perform set_config('request.jwt.claims',
     json_build_object('sub', v_nobody_uid, 'role', 'authenticated')::text, true);
   begin
     update public.lead_matches set in_error_at = null where id = v_match;
-    failures := failures || 'FAILED: somebody with no staff row put a removed job back'::text;
+    get diagnostics v_n = row_count;
+    if v_n > 0 then
+      failures := failures || 'FAILED: somebody with no staff row put a removed job back'::text;
+    else
+      raise notice 'ok  an identity with no staff row cannot put one back - no row to update';
+    end if;
   exception when insufficient_privilege then
-    raise notice 'ok  an identity with no staff row cannot put one back';
+    raise notice 'ok  an identity with no staff row cannot put one back - refused';
   end;
 
+  -- Asked as the database rather than as the seat that was just refused. A
+  -- `select into` that returns no rows leaves the variable null, and that
+  -- seat cannot read lead_matches either - so the question "is it still
+  -- marked?" came back null and was read as "the mark is gone".
+  perform set_config('role', 'none', true);
   select in_error_at into v_at from public.lead_matches where id = v_match;
   if v_at is null then
     failures := failures || 'FAILED: one of the refused put-backs went through anyway'::text;
+  else
+    raise notice 'ok  the job is still marked after both refusals';
   end if;
+  perform set_config('role', 'authenticated', true);
 
   -- ── the log is Admin''s to read ────────────────────────────
   perform set_config('request.jwt.claims',
@@ -158,7 +175,17 @@ begin
     raise notice 'ok  Admin reads the log';
   end if;
 
-  update public.lead_matches set in_error_at = null where id = v_match;
+  -- The screen sends the one column, because that is the field it has. If the
+  -- trigger stops clearing the other one, the paired-null check refuses the
+  -- row - and with the fault put back, that refusal came out as the
+  -- constraint's own name rather than as anything a person could act on. A
+  -- script that dies in somebody else's words is a script nobody can read.
+  begin
+    update public.lead_matches set in_error_at = null where id = v_match;
+  exception when check_violation then
+    failures := failures ||
+      'FAILED: putting it back left the row half marked, and the paired-null rule refused it'::text;
+  end;
 
   select in_error_at, in_error_by into v_at, v_by from public.lead_matches where id = v_match;
   if v_at is not null then
@@ -261,8 +288,18 @@ begin
   end if;
 
   -- ── a put-back is not a one-way door ───────────────────────
+  -- Wrapped for the same reason as the put-back above: with the put-back
+  -- broken, the row is still marked here, and marking it again is refused by
+  -- the rule against re-dating a mark. That refusal took the script down
+  -- before it could raise the failure it had already recorded - so the one
+  -- sentence a person would have read was the trigger's, about a rule that
+  -- was working.
   perform set_config('role', 'authenticated', true);
-  update public.lead_matches set in_error_at = now(), in_error_by = v_admin where id = v_match;
+  begin
+    update public.lead_matches set in_error_at = now(), in_error_by = v_admin where id = v_match;
+  exception when check_violation then
+    failures := failures || 'FAILED: an application that came back could not be marked again'::text;
+  end;
 
   select in_error_at, in_error_by into v_at, v_by from public.lead_matches where id = v_match;
   if v_at is null then
