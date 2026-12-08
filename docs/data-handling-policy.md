@@ -149,6 +149,36 @@ Where a repair by hand is the only way, it names the person whose act it is,
 and it is written down here with what was changed and why - the way the two
 corrections of 24 November 2026 were.
 
+### 7 December 2026 - three client files, recorded by hand
+
+The same gap, on a table the rule does not reach. A Claude session working for
+the owner added the narrative of three November progress reports to the client
+files they belong to - clients #1011, #1006 and #1041 - so that the next
+monthly report builds on what was actually reported instead of on a draft
+nobody used. The three reports had been written
+by hand and emailed from service@zionvocrehab.com, and the CRM held no copy.
+
+The content is right; it is the text of the mail that went. The write was not
+answerable. It went in with a database key rather than through a screen, and
+the object it added named a date and no person. `client_reports` is not one of
+the four money tables, so nothing refused it. It also went in at about 16:30
+Mountain on a Monday, inside the window `CLAUDE.md` keeps clear of production.
+Three jsonb updates are not a sweep and nothing suggests the practice paid for
+it, but the rule was not asked.
+
+Put right by `supabase/once_2026-12-07_the_sent_reports_say_who_recorded_them.sql`,
+which stamps each of the three with the owner as the act's author and asserts
+afterwards that no `sent_report` on this practice's files names no person. No
+report content was edited, no status moved, and the generated draft each row
+already held was left as it was.
+
+**Still open:** the refusal that protects the money tables does not protect the
+client record. A tool with a key can still write a client's report content
+without naming anybody. Closing that needs a rule the Friday and monthly
+sweeps can live with, since those legitimately write with no person behind
+them - which is a design question, not a one-line trigger, and it is the next
+thing to settle here.
+
 ## What happens if this is broken
 
 Depending on what happened: retraining, removal of access, or dismissal, and
