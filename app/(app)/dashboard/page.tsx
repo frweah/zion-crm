@@ -42,6 +42,14 @@ import { lastLine } from "@/lib/text-rows";
  */
 
 
+/** A date as a line wants it, in the practice's own time zone. */
+const fmtDay = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: PRACTICE_TZ,
+    day: "numeric",
+    month: "short",
+  });
+
 const hm = (wall: string) => {
   const [h, m] = wall.slice(11, 16).split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
@@ -135,6 +143,38 @@ export default async function DashboardPage({
     ? await supabase.from("staff").select("id, name").eq("active", true).eq("is_system", false).order("name")
     : { data: [] as { id: string; name: string }[] };
   const colleagues = colleaguesRows ?? [];
+
+  /**
+   * Work reported at the end of a day and never written to the record.
+   *
+   * The reporting rebuild stops reading end-of-day contact-log entries as
+   * narrative - four fifths of that log is one staff member's end-of-day
+   * report, and reading it is how November's monthly reports came to tell
+   * counselors about document uploads and invoice submissions. 238 of
+   * November's 272 entries have a note for the same client within two days,
+   * so dropping them loses nothing.
+   *
+   * The other 34 are a logging gap, and they are here rather than nowhere:
+   * something was reported at the end of a day and never reached the client's
+   * record. Discarding them quietly is how real work disappears.
+   *
+   * Somebody's own, unless they are Admin. The point of the line is that the
+   * person who wrote the entry can write the note, and a list of everybody's
+   * is a list nobody owns.
+   */
+  const gapsFrom = (() => {
+    const d = new Date(`${day}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 45);
+    return d.toISOString().slice(0, 10);
+  })();
+  const gapQuery = supabase
+    .from("end_of_day_without_note")
+    .select("client_id, client_name, date, entries")
+    .gte("date", gapsFrom)
+    .order("date", { ascending: false })
+    .limit(40);
+  const { data: gapRows } = await (isAdmin ? gapQuery : gapQuery.eq("staff_id", me.id));
+  const noteGaps = gapRows ?? [];
 
   refreshAlertsIfStale(runResult.data?.last_run_at);
 
@@ -764,6 +804,41 @@ export default async function DashboardPage({
           <p className="lock" style={{ margin: "8px 0 0" }}>
             <Link href="/dashboard/needs?list=task">{tasks.length - 12} more</Link>
           </p>
+        )}
+      </section>
+
+      {/* ── reported, never written down ─────────────────────── */}
+      <section className="day-section" aria-labelledby="day-note-gaps">
+        <h2 className="h2" id="day-note-gaps">
+          Work with no note{" "}
+          {noteGaps.length > 0 && <span className="chip warn">{noteGaps.length}</span>}
+        </h2>
+        {noteGaps.length === 0 ? (
+          <p className="empty">
+            Every end-of-day entry in the last six weeks has a note on the client record.
+          </p>
+        ) : (
+          <ul className="day-list">
+            {noteGaps.slice(0, 10).map((g) => (
+              <li key={`${g.client_id}-${g.date}`}>
+                <span className="day-main">
+                  <Link href={`/clients/${g.client_id}?tab=documents#notes`}>
+                    <b>{g.client_name}</b>
+                  </Link>
+                  <span className="lock">
+                    {" "}
+                    {g.date ? fmtDay(g.date) : ""}
+                    {Number(g.entries ?? 0) > 1 ? ` — ${g.entries} entries` : ""}
+                  </span>
+                </span>
+                <span className="day-actions">
+                  <Link className="btn ghost" href={`/clients/${g.client_id}?tab=documents#notes`}>
+                    Write the note
+                  </Link>
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

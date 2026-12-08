@@ -8019,6 +8019,17 @@ export type Database = {
         };
         Relationships: [];
       };
+      end_of_day_without_note: {
+        Row: {
+          client_id: string | null;
+          client_no: number | null;
+          client_name: string | null;
+          date: string | null;
+          staff_id: string | null;
+          entries: number | null;
+        };
+        Relationships: [];
+      };
       expense_values: {
         Row: {
           id: string | null;

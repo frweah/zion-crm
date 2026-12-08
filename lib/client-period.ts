@@ -1,0 +1,648 @@
+import "server-only";
+import type { Database } from "@/lib/database.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { FAMILY_OF, type ServiceFamily } from "./report-shape.ts";
+import {
+  audienceForContact,
+  audienceForNote,
+  collapse,
+  endOfDayNeedsANote,
+  hoursAreService,
+  isStanding,
+  sentenceFor,
+  taskIsTheSystemTalking,
+  type Audience,
+  type ItemKind,
+  type PeriodItem,
+} from "./period-shape.ts";
+
+/**
+ * One client, one stretch of the record, classified.
+ *
+ * The assembly layer of the reporting rebuild (spec of 7 December 2026, §1).
+ * Three surfaces read it and none of them reads the record directly:
+ *
+ *   Friday client text      the `client` items of a Monday-to-Sunday week
+ *   Monday weekly report    the `counselor` items of the week just ended
+ *   Monthly counselor report  built from the weeks somebody confirmed
+ *
+ * Writing three gatherers is what produced three different answers to the
+ * same question. The classification rules are in `lib/period-shape.ts`, which
+ * imports nothing so that a check can run them; this file is the reading.
+ *
+ * **What it does not read.** `staff_days`, `staff_day_lines` and
+ * `staff_day_events` are absent by design, and so are `messages`,
+ * `conversations` and `chat_files`. The first three are the end-of-day staff
+ * report and the last three are staff chat. `lib/report-period.ts` reads
+ * `staff_day_lines` today, which is one of the two ways November's monthly
+ * reports came to tell counselors about document uploads and invoice
+ * submissions; the other was `contact_log`, and that one is filtered by
+ * method rather than dropped.
+ *
+ * **Nothing here copies staff writing.** Every sentence comes out of
+ * `sentenceFor` - a template with a date, an employer, a status dropped into
+ * it. A note body, a contact topic, a task title, a text message and a
+ * transcript are all read past rather than read. That is the owner's
+ * amendment of 7 December 2026, and it is what makes a draft safe to put in
+ * front of somebody without them having to check every clause for a
+ * diagnosis.
+ */
+
+type Supabase = SupabaseClient<Database>;
+
+export type PeriodService = {
+  service: string;
+  family: ServiceFamily | null;
+  /** True where the authorization was already open when the period began. */
+  standing: boolean;
+  number: string | null;
+};
+
+export type ClientPeriod = {
+  client_id: string;
+  from: string;
+  to: string;
+  /** Every item of activity in the window, deduplicated, in date order. */
+  items: PeriodItem[];
+  /** The services the client held an authorization for in the window. */
+  services: PeriodService[];
+  /**
+   * Service hours in the window, for the weekly report and for billing
+   * reconciliation. §5: they do not appear in the monthly counselor report.
+   */
+  hours: number;
+  /**
+   * End-of-day entries with nothing on the client record behind them.
+   *
+   * Not an exclusion - a flag. See `endOfDayNeedsANote` and the view
+   * `end_of_day_without_note`, which asks the same question of the whole
+   * practice for Home -> Today.
+   */
+  gaps: { date: string }[];
+};
+
+const day = (stamp: string | null | undefined): string => (stamp ?? "").slice(0, 10);
+
+/**
+ * The service an authorization family holds, for grouping a line under a real
+ * authorized service rather than under "General".
+ *
+ * §5, test 4: "Every monthly report groups under a real authorized service,
+ * not General." Where the client holds nothing of that family the line keeps
+ * a null service and the renderer decides - which is not the same as
+ * inventing a grouping, and is why this returns null rather than a string.
+ */
+function serviceFinder(services: PeriodService[]) {
+  return (family: ServiceFamily | null): string | null => {
+    if (!family) return null;
+    return services.find((s) => s.family === family)?.service ?? null;
+  };
+}
+
+/**
+ * The record between two dates, for one client, with an audience on every
+ * line.
+ *
+ * Takes the client rather than making one, like `buildPeriodContent` before
+ * it and for the same reason: this runs as the scheduler, which sees
+ * everything, and as a person asking to rebuild a week, where row-level
+ * security has already taken out what they may not read.
+ */
+export async function assembleClientPeriod(
+  supabase: Supabase,
+  clientId: string,
+  from: string,
+  to: string,
+): Promise<ClientPeriod> {
+  const fromDay = day(from);
+  const toDay = day(to);
+  const inRange = (d: string | null | undefined): boolean =>
+    Boolean(d && day(d) >= fromDay && day(d) <= toDay);
+
+  // ── the services the window sits in ─────────────────────────
+  //
+  // A missing bound is open in that direction, which is the lesson of 28
+  // October 2026: twelve of forty-five authorizations on active clients have
+  // no start date, and asking the database for the ones that start before the
+  // period dropped a quarter of them. Closed authorizations are left out;
+  // Paid ones are not, because a service that has been billed is still the
+  // service that was delivered in the month being reported on.
+  const { data: authRows } = await supabase
+    .from("authorizations")
+    .select("id, number, service_type, start_date, end_date, status")
+    .eq("client_id", clientId)
+    .neq("status", "Closed");
+
+  const services: PeriodService[] = [];
+  for (const a of authRows ?? []) {
+    const opens = !a.start_date || day(a.start_date) <= toDay;
+    const closes = !a.end_date || day(a.end_date) >= fromDay;
+    if (!opens || !closes) continue;
+    if (services.some((s) => s.service === a.service_type)) continue;
+    services.push({
+      service: a.service_type,
+      family: FAMILY_OF[a.service_type] ?? null,
+      standing: isStanding(a.start_date, fromDay),
+      number: a.number ?? null,
+    });
+  }
+  const serviceFor = serviceFinder(services);
+  const development = serviceFor("development");
+
+  const [
+    contacts,
+    noteRows,
+    texts,
+    mail,
+    applications,
+    jobHistory,
+    taskRows,
+    placementRows,
+    sessions,
+    calls,
+  ] = await Promise.all([
+    supabase
+      .from("contact_log")
+      .select("date, method, direction, category")
+      .eq("client_id", clientId)
+      .gte("date", fromDay)
+      .lte("date", toDay)
+      .order("date"),
+    // No `text`, and no `visible_roles` either: the type and the category are
+    // the whole of what this needs. Selecting the body would put staff writing
+    // one mistake away from a counselor's inbox, and the roles are the gate
+    // that called two fifths of the record held back.
+    supabase
+      .from("notes")
+      .select("at, type, category")
+      .eq("client_id", clientId)
+      .gte("at", fromDay)
+      .lte("at", toDay)
+      .order("at"),
+    // No `body`.
+    supabase
+      .from("sms_messages")
+      .select("created_at, direction, kind")
+      .eq("client_id", clientId)
+      .gte("created_at", `${fromDay}T00:00:00Z`)
+      .lte("created_at", `${toDay}T23:59:59Z`)
+      .order("created_at"),
+    // No `subject`. §1 says subject and direction; the amendment of the same
+    // day says no free text is auto-included, and a subject line is free
+    // text - "Authorizations for <client>" is exactly the billing
+    // correspondence §1 excludes as administrative. Filed mail only:
+    // unfiled mail is not yet part of the record.
+    supabase
+      .from("mail_log")
+      .select("sent_at, direction, restricted")
+      .eq("client_id", clientId)
+      .not("filed_at", "is", null)
+      .gte("sent_at", `${fromDay}T00:00:00Z`)
+      .lte("sent_at", `${toDay}T23:59:59Z`)
+      .order("sent_at"),
+    // The applications themselves, for the dates the history does not carry.
+    //
+    // Through `client_job_history` rather than `lead_matches` with the lead
+    // and the employer embedded: the view already joins them and is what the
+    // client's own job card reads, and a two-step PostgREST embed is a panel
+    // that comes back empty with a PGRST error rather than a query that
+    // fails loudly.
+    //
+    // `in_error_at` is null: an application somebody marked as entered in
+    // error is not an application (0423), and a client text naming an
+    // employer they never applied to is the reason that mark exists.
+    supabase
+      .from("client_job_history")
+      .select("match_id, applied_on, interview_on, decided_on, title, employer_name, in_error_at")
+      .eq("client_id", clientId)
+      .is("in_error_at", null)
+      .limit(400),
+    // Where each application got to, in the window. The view joins the
+    // history to the client, which a direct read of `job_status_history`
+    // cannot do - it is keyed by match.
+    supabase
+      .from("client_application_status")
+      .select("employer_name, title, status, at")
+      .eq("client_id", clientId)
+      .gte("at", fromDay)
+      .lte("at", toDay)
+      .order("at")
+      .limit(400),
+    // No `title`: a task title is staff writing. The system's own tasks are
+    // filtered below rather than here, because `source_kind is null` would
+    // also be the filter for "every task", and the check can see the rule
+    // where it is written.
+    supabase
+      .from("tasks")
+      .select("done_at, status, removed_at, source_kind, system_generated")
+      .eq("client_id", clientId)
+      .eq("status", "Done")
+      .is("removed_at", null)
+      .gte("done_at", fromDay)
+      .lte("done_at", toDay)
+      .order("done_at"),
+    supabase
+      .from("placements")
+      .select("employer, title, start_date, check30, check60, check90, stability_on")
+      .eq("client_id", clientId)
+      .limit(50),
+    supabase
+      .from("work_sessions")
+      .select("worked_on, hours, category, voided")
+      .eq("client_id", clientId)
+      .gte("worked_on", fromDay)
+      .lte("worked_on", toDay),
+    // A confirmed recording is evidence that a call happened, and that is the
+    // whole of what it contributes: "at most 'call on <date>'. Transcripts
+    // and audio never leave the record" (owner, 7 December 2026). An
+    // unconfirmed one is not in a report at all.
+    supabase
+      .from("recordings")
+      .select("confirmed_at")
+      .eq("client_id", clientId)
+      .not("confirmed_at", "is", null)
+      .gte("confirmed_at", `${fromDay}T00:00:00Z`)
+      .lte("confirmed_at", `${toDay}T23:59:59Z`),
+  ]);
+
+  const raw: PeriodItem[] = [];
+
+  const put = (
+    item: Omit<PeriodItem, "text" | "standing" | "offered"> & {
+      text?: string;
+      standing?: boolean;
+      offered?: boolean;
+      title?: string | null;
+      status?: string | null;
+      direction?: string | null;
+    },
+  ) => {
+    const { title, status, direction, ...rest } = item;
+    raw.push({
+      ...rest,
+      standing: item.standing ?? false,
+      offered: item.offered ?? false,
+      text:
+        item.text ??
+        sentenceFor({
+          kind: item.kind,
+          date: item.date,
+          employer: item.employer,
+          title,
+          status,
+          service: item.service,
+          direction,
+        }),
+    });
+  };
+
+  // ── the contact log, by method ──────────────────────────────
+  for (const c of contacts.data ?? []) {
+    if (!c.date) continue;
+    const { audience, needsReading } = audienceForContact(c.method);
+    // An administrative method is not a narrative source. The ones with
+    // nothing behind them on the record are counted as gaps below.
+    if (!audience) continue;
+    const personal = (c.category ?? "") === "Personal";
+    const kind: ItemKind =
+      c.method === "Appointment"
+        ? "appointment"
+        : c.method === "Closed"
+          ? "closure"
+          : c.method === "Email" || c.method === "Email sent"
+            ? "mail"
+            : c.method === "Voicemail"
+              ? "call"
+              : "contact";
+    put({
+      source: "contact_log",
+      date: day(c.date),
+      kind,
+      service: null,
+      audience: personal ? "internal" : audience,
+      offered: needsReading,
+      direction: c.direction,
+    });
+  }
+
+  // ── the notes ───────────────────────────────────────────────
+  for (const n of noteRows.data ?? []) {
+    if (!n.at) continue;
+    const { audience, needsReading } = audienceForNote(n);
+    /**
+     * `visible_roles` is not consulted, and that is the deliberate part.
+     *
+     * `lib/report-period.ts` counts a note narrowed below the four report
+     * roles as `withheld` and prints "note held back, on the client record"
+     * in its place. Measured 7 December 2026, 440 of 1,082 notes are narrowed
+     * below those four, and `visible_roles` turns out to record which screen
+     * wrote the note rather than any decision about sensitivity - 272 come
+     * from the job board and 131 from the Reports screen. So the old gate
+     * called two fifths of the record held back, and the four notes
+     * suppressed in a November report were ordinary notes written from the
+     * wrong screen.
+     *
+     * Nothing is loosened by dropping it, because no sentence anywhere is
+     * built from a note body: the words cannot reach a report by any route.
+     * `Personal` is the marker for a note that is not part of the account of
+     * a service, and `audienceForNote` asks it first. The reasoning is in
+     * `NOTE_IS_FOR` and `check-client-period` asserts the roles are not used
+     * as the gate, because putting the conditional back is a one-line change.
+     */
+    const type = (n.type ?? "").trim();
+    const kind: ItemKind =
+      type === "Application submitted"
+        ? "application"
+        : type === "Interview"
+          ? "interview"
+          : type === "Coaching session"
+            ? "coaching"
+            : type === "Meeting"
+              ? "meeting"
+              : type === "Employer contact"
+                ? "employer"
+                : "contact";
+    const family = FAMILY_OF_CATEGORY[(n.category ?? "").trim()] ?? null;
+    /**
+     * An application logged as a note is the same application, where the
+     * board has it, and an offer where it does not.
+     *
+     * Since 1 November the practice has recorded 91 applications as notes and
+     * 3 on the job board, so this is the ordinary case rather than the
+     * exception. A note carries no employer column, and an application
+     * without an employer is not a line anybody can read - so it goes to the
+     * approver, who can see the note, instead of being printed as "applied to
+     * an employer" or dropped.
+     *
+     * Where the board does hold the same application, within two days either
+     * way, the note is the second record of one fact and is left out
+     * entirely. `collapse` cannot see that: the two sentences differ, because
+     * only one of them can name the employer.
+     */
+    if (kind === "application") {
+      const onBoard = (applications.data ?? []).some(
+        (m) =>
+          m.applied_on &&
+          Math.abs(Date.parse(`${day(m.applied_on)}T00:00:00Z`) - Date.parse(`${day(n.at)}T00:00:00Z`)) <=
+            2 * 86400000,
+      );
+      if (onBoard) continue;
+      put({
+        source: "notes",
+        date: day(n.at),
+        kind,
+        service: serviceFor(family) ?? development,
+        audience,
+        offered: true,
+      });
+      continue;
+    }
+    put({
+      source: "notes",
+      date: day(n.at),
+      kind,
+      service: serviceFor(family),
+      audience,
+      offered: needsReading,
+    });
+  }
+
+  // ── texts, mail and confirmed calls ─────────────────────────
+  for (const t of texts.data ?? []) {
+    put({
+      source: "sms_messages",
+      date: day(t.created_at),
+      kind: "text",
+      service: null,
+      audience: "counselor",
+      direction: t.direction,
+    });
+  }
+
+  for (const m of mail.data ?? []) {
+    put({
+      source: "mail_log",
+      date: day(m.sent_at),
+      kind: "mail",
+      service: null,
+      // Restricted mail is restricted. It is not announced either.
+      audience: m.restricted ? "internal" : "counselor",
+      direction: m.direction,
+    });
+  }
+
+  for (const r of calls.data ?? []) {
+    put({
+      source: "recordings",
+      date: day(r.confirmed_at),
+      kind: "call",
+      service: null,
+      audience: "counselor",
+    });
+  }
+
+  // ── job activity ────────────────────────────────────────────
+  for (const m of applications.data ?? []) {
+    const employer = m.employer_name ?? null;
+    const title = m.title ?? null;
+    if (inRange(m.applied_on)) {
+      put({
+        source: "lead_matches",
+        date: day(m.applied_on),
+        kind: "application",
+        service: development,
+        audience: "client",
+        employer,
+        title,
+        match_id: m.match_id,
+      });
+    }
+    if (inRange(m.interview_on)) {
+      put({
+        source: "lead_matches",
+        date: day(m.interview_on),
+        kind: "interview",
+        service: development,
+        audience: "client",
+        employer,
+        match_id: m.match_id,
+      });
+    }
+  }
+
+  for (const j of jobHistory.data ?? []) {
+    if (!inRange(j.at)) continue;
+    /**
+     * An outcome is the client's own business, and the status is the whole of
+     * what is said about it.
+     *
+     * "Offer - Ross Stores, 14 November" is a fact they already know and want
+     * to see. The history's `note` is not read: it is staff writing, and the
+     * one in test 3a that matters - a background check - is carried by the
+     * status, not by somebody's sentence about it.
+     */
+    put({
+      source: "job_status_history",
+      date: day(j.at),
+      kind: "job_outcome",
+      service: development,
+      audience: "client",
+      employer: j.employer_name,
+      title: j.title,
+      status: j.status,
+    });
+  }
+
+  // ── placement, and where it stands ──────────────────────────
+  const placementService = serviceFor("placement") ?? serviceFor("coaching");
+  for (const p of placementRows.data ?? []) {
+    const employer = p.employer ?? null;
+    if (inRange(p.start_date)) {
+      put({
+        source: "placements",
+        date: day(p.start_date),
+        kind: "placement",
+        service: placementService,
+        audience: "client",
+        employer,
+        title: p.title,
+      });
+    } else if (p.start_date && day(p.start_date) < fromDay) {
+      /**
+       * A placement that began before the window, said once.
+       *
+       * Dated at the end of the period because what it says is where things
+       * stand as at then, and marked standing so a renderer prints it in the
+       * status line rather than as something that happened. November's
+       * reports carried this same line six times; one standing item is the
+       * fix, and `collapse` makes a month of weeks agree on it.
+       */
+      put({
+        source: "placements",
+        date: toDay,
+        kind: "placement",
+        service: placementService,
+        audience: "client",
+        employer,
+        title: p.title,
+        standing: true,
+        text: `Employed at ${[employer, p.title].filter(Boolean).join(" - ") || "an employer"} since ${sayDateSafe(p.start_date)}`,
+      });
+    }
+    for (const [label, on] of [
+      ["30-day check", p.check30],
+      ["60-day check", p.check60],
+      ["90-day check", p.check90],
+      ["Stable", p.stability_on],
+    ] as const) {
+      if (!inRange(on)) continue;
+      put({
+        source: "placements",
+        date: day(on),
+        kind: "retention",
+        service: placementService,
+        audience: "client",
+        employer,
+        status: label,
+      });
+    }
+  }
+
+  // ── the tasks somebody wrote by hand ────────────────────────
+  for (const t of taskRows.data ?? []) {
+    if (taskIsTheSystemTalking(t)) continue;
+    /**
+     * A hand-written task is offered, never printed.
+     *
+     * Its title is the only thing that says what it was, and a title is staff
+     * shorthand. So the fact that something was completed is in the assembly
+     * and the words are not, and a person decides whether it belongs in a
+     * report. The alternative - "Task completed on 3 December" in front of a
+     * counselor - is a line that says nothing at all.
+     */
+    put({
+      source: "tasks",
+      date: day(t.done_at),
+      kind: "task",
+      service: null,
+      audience: "counselor",
+      offered: true,
+    });
+  }
+
+  // ── hours, which are nobody's narrative ─────────────────────
+  let hours = 0;
+  for (const s of sessions.data ?? []) {
+    if (s.voided) continue;
+    if (!hoursAreService(s.category)) continue;
+    hours += Number(s.hours ?? 0);
+  }
+
+  // ── the logging gap ─────────────────────────────────────────
+  //
+  // Asked of the dates alone: every end-of-day row in the window, against
+  // every note date within two days of it. The note dates come from a window
+  // widened by the same two days, or an end-of-day entry on the Monday would
+  // be called a gap because its note landed on the Sunday before the period.
+  const eodDates = (contacts.data ?? [])
+    .filter((c) => (c.method ?? "") === "End of day report" && c.date)
+    .map((c) => day(c.date));
+  let gaps: { date: string }[] = [];
+  if (eodDates.length) {
+    const { data: near } = await supabase
+      .from("notes")
+      .select("at")
+      .eq("client_id", clientId)
+      .gte("at", shift(fromDay, -2))
+      .lte("at", shift(toDay, 2));
+    const noteDates = (near ?? []).map((n) => day(n.at));
+    gaps = [...new Set(eodDates)]
+      .filter((date) => endOfDayNeedsANote({ date }, noteDates))
+      .map((date) => ({ date }));
+  }
+
+  return {
+    client_id: clientId,
+    from: fromDay,
+    to: toDay,
+    items: collapse(raw),
+    services,
+    hours: Math.round(hours * 100) / 100,
+    gaps,
+  };
+}
+
+/**
+ * The family a note's category speaks to.
+ *
+ * The same map as `lib/report-period.ts` holds, kept here because that file
+ * does not export it and the two are read by different layers. Personal is
+ * not in it and must not be: it is not a service, and `audienceForNote` is
+ * what keeps it out.
+ */
+const FAMILY_OF_CATEGORY: Record<string, ServiceFamily> = {
+  "Job development": "development",
+  "Job placement": "placement",
+  "Job coaching": "coaching",
+  "Job search": "development",
+  Assessment: "assessment",
+  "Life skills": "life",
+};
+
+/** A date inside a standing sentence, in the practice's own time zone. */
+function sayDateSafe(iso: string | null): string {
+  if (!iso) return "an earlier date";
+  return new Date(`${day(iso)}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "America/Denver",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/** A date moved by whole days, as a date-only string. */
+function shift(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
