@@ -343,13 +343,16 @@ Write-Log "Found $($files.Count) PDF file(s)."
 
 $entries = @()
 foreach ($f in $files) {
-    # An empty file is not a document - usually a save that never finished.
-    # Nothing can be read from it and the CRM refuses it, so it is logged and
-    # left out, rather than failing on every run until somebody replaces it.
-    if ($f.Length -eq 0) {
-        Write-Log "Empty file, not sent: $($f.Directory.Name)/$($f.Name)" 'warn'
-        continue
-    }
+    # An empty file - a save that never finished - used to be logged here and
+    # left out of the manifest entirely. Nothing can be read from it, which is
+    # true, and from that it followed that nobody was told: the CRM never heard
+    # the file existed, this log was the only record, and a run reported 838
+    # files against 839 on the disk. One of them was an authorization.
+    #
+    # So it goes in the list with everything else, at its real size. The CRM
+    # does not ask for a file it cannot keep - it records it as waiting on a
+    # person instead - so this still never uploads an empty file. The
+    # difference is that the practice can see it.
     try {
         $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
     } catch {
@@ -390,6 +393,9 @@ try {
         -Headers $headers -ContentType 'application/json' -Body $manifest -TimeoutSec 120
 
     $wanted = @($response.wanted)
+    if ($response.noFile -gt 0) {
+        Write-Log "$($response.noFile) file(s) have nothing in them; the CRM is holding them for a person." 'warn'
+    }
 } catch {
     Write-Log "The CRM did not answer the manifest: $($_.Exception.Message)" 'error'
     Trim-Log
@@ -436,6 +442,19 @@ function Send-Ocr {
 
 foreach ($entry in ($entries | Where-Object { $wanted -contains $_.hash })) {
     try {
+        # An empty file should not arrive here: the CRM does not ask for one,
+        # it records it as waiting on a person instead. This is the guard for
+        # a CRM older than this agent, and it is not a failure - the document
+        # is on the waiting list either way.
+        if ($entry.size -eq 0) {
+            Write-Log "Empty, so nothing to send: $($entry.path)" 'warn'
+            continue
+        }
+        # Still only in this log, which is the next thing to fix. Nothing has
+        # hit it yet, but not by much: the largest document on file is 34.6 MB
+        # against a 50 MB limit, so a long scan at the same resolution would.
+        # It needs a reason of its own - "save it again" is no use to somebody
+        # whose file is too big - so it is not folded into the empty one.
         if ($entry.size -gt $StorageLimit) {
             Write-Log ("Too large to keep ({0:N1} MB; the limit is 50 MB): {1}" -f ($entry.size / 1MB), $entry.path) 'warn'
             $failed++

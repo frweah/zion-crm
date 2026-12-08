@@ -353,6 +353,28 @@ export async function POST(request: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  /**
+   * The same path may be on the waiting list with nothing in it — the manifest
+   * records an empty file there, and this is the file arriving once somebody
+   * saved it properly. The placeholder is finished rather than deleted: the
+   * reason it was waiting is gone, and the row says what became of it. The
+   * trigger clears the reason, which is why this does not name it.
+   */
+  const { data: replaced } = relPath
+    ? await supabase
+        .from("inbox_documents")
+        .update({
+          state: "Filed",
+          outcome: "The file arrived with something in it — this is that document",
+          decided_at: new Date().toISOString(),
+        })
+        .eq("relative_path", relPath)
+        .is("storage_path", null)
+        .eq("state", "Pending")
+        .neq("id", row.id)
+        .select("id")
+    : { data: null };
+
   const filed = await fileArrival(supabase, row, reading);
 
   // The same stub may already have been read from _Warrants.
@@ -364,6 +386,7 @@ export async function POST(request: NextRequest) {
     reason: reading.reason,
     matched: Boolean(clientId),
     filed,
+    ...(replaced && replaced.length ? { replaced: replaced.length } : {}),
     ...(warrant ? { warrant } : {}),
   });
 }

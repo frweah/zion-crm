@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -12,6 +13,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * It also records that a run happened, so "is it still running?" is a
  * question the CRM can answer without going to the machine. A run that finds
  * nothing new still says it ran, which is the run you most want to see.
+ *
+ * And it is where a file that cannot be sent at all stops being invisible. An
+ * empty PDF — a save that never finished — has nothing to upload and nothing
+ * to read, so the agent used to leave it out of this list and write a line in
+ * its own log. That log is on the machine in the back office. One such file
+ * was an authorization, it sat there for weeks, and the only sign of it
+ * anywhere was a run that said it had seen 838 files when the folder held
+ * 839. It is listed now, and this records it as waiting on a person rather
+ * than asking for bytes that are not there.
  */
 export const dynamic = "force-dynamic";
 
@@ -41,9 +51,59 @@ export async function POST(request: NextRequest) {
   }
 
   const files = Array.isArray(body.files) ? body.files : [];
-  const hashes = [...new Set(files.map((f) => f.hash).filter(Boolean))];
+
+  /**
+   * A file with nothing in it. There are no bytes to hash, so which document
+   * it is cannot be said the way it is said for every other one — and two
+   * empty files are not the same document just because they are both empty,
+   * which is what a content hash of nothing would make them. So these are
+   * known by their path, and the hash column holds the digest of the path.
+   * The same empty file on the next pass finds the row that is already there
+   * instead of making a second one.
+   */
+  const nothingToSend = (f: Entry) => Number(f.size) === 0;
+  const pathIdentity = (path: string) =>
+    createHash("sha256").update(`no bytes at ${path}`).digest("hex");
+
+  const hashes = [
+    ...new Set(
+      files
+        .filter((f) => !nothingToSend(f))
+        .map((f) => f.hash)
+        .filter(Boolean),
+    ),
+  ];
 
   const supabase = createAdminClient();
+
+  /**
+   * Written down before the answer goes back, because the answer is what the
+   * agent acts on and it is not being asked for these. A row already here is
+   * left exactly as it is: somebody may have set it aside, or replaced the
+   * file and filed the real one, and neither decision is for this to undo.
+   */
+  const cannotBeSent = files.filter(nothingToSend);
+  for (const f of cannotBeSent) {
+    const path = String(f.path ?? "").trim();
+    if (!path) continue;
+    const folder = String(f.folder ?? "").trim();
+    const { data: matched } = await supabase.rpc("match_inbox_folder", { p_folder: folder });
+    await supabase.from("inbox_documents").upsert(
+      {
+        sha256: pathIdentity(path),
+        folder_name: folder,
+        relative_path: path,
+        filename: path.split(/[\\/]/).pop() || path,
+        size_bytes: 0,
+        file_modified: String(f.modified ?? "").trim() || null,
+        client_id: (matched as string | null) ?? null,
+        kind: "Unread",
+        storage_path: null,
+        stopped_because: "No file stored",
+      },
+      { onConflict: "sha256", ignoreDuplicates: true },
+    );
+  }
 
   const { data, error } = await supabase.rpc("inbox_seen", {
     p_hashes: hashes as never,
@@ -87,5 +147,7 @@ export async function POST(request: NextRequest) {
       .is("done_at", null);
   }
 
-  return NextResponse.json({ wanted });
+  // The count of files with nothing in them goes back too, so the fault is
+  // in the agent's own log as well as in the queue.
+  return NextResponse.json({ wanted, noFile: cannotBeSent.length });
 }

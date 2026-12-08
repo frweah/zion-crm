@@ -17,6 +17,8 @@
 --   a message whose document was made is on the list once, not twice;
 --   a message already answered may be revised towards needing a person, and
 --     never away from it;
+--   a document with no file at all is on the list, and leaves it when the
+--     file somebody saved properly arrives;
 --   the list is not writable by a signed-in person.
 --
 -- Run as the service role, which is what both readers are.
@@ -37,6 +39,7 @@ declare
   v_was      text;
   v_moves    int;
   v_state    text;
+  v_blank    uuid;
   v_refused  boolean;
   failures   text[] := '{}';
 
@@ -260,6 +263,62 @@ begin
                     where option_name = 'security_invoker'), 'false') <> 'true';
   if v_n <> 0 then
     failures := failures || format('%s queue view(s) read as their owner rather than as the person', v_n)::text;
+  end if;
+
+  -- ── 9. a document with no file at all ──────────────────────
+  --
+  -- A PDF that was saved as nothing — a save that never finished — has no
+  -- bytes to store and nothing to read. The agent used to leave it out of the
+  -- manifest, so the CRM never heard it existed: one run said 838 files
+  -- against 839 on the disk, and the missing one was an authorization. It is
+  -- recorded now with no stored file, which is a shape every other fixture
+  -- here has a path for, so it is asked separately: a queue that drops the
+  -- row with nothing attached is the same silence in a different place.
+  insert into public.inbox_documents
+    (sha256, folder_name, relative_path, filename, size_bytes, kind, storage_path,
+     client_id, stopped_because)
+  values (repeat('9', 64), 'ZZ Quiet-Path Tester', 'ZZ/zq-empty.pdf', 'zq-empty.pdf', 0,
+          'Unread', null, v_client, 'No file stored')
+  returning id into v_blank;
+
+  select count(*) into v_n
+    from public.needs_a_person
+   where id = v_blank
+     and source = 'document'
+     and stopped_because = 'No file stored'
+     and storage_path is null;
+  if v_n <> 1 then
+    failures := failures || 'a document with no stored file is not on the list'::text;
+  end if;
+
+  select what_to_do into v_reason from public.inbox_pending where id = v_blank;
+  if coalesce(v_reason, '') = '' then
+    failures := failures || 'the queue shows no next move for a document with no stored file'::text;
+  end if;
+
+  -- The real file arriving is a different document: the same path, its own
+  -- contents, its own hash. Both rows have to be able to exist, or the file
+  -- somebody saved properly is refused by the placeholder standing in for it.
+  -- Not an assertion about a unique index either, because there is none to
+  -- break: five paths in the live table already hold more than one document,
+  -- a file having been replaced in the folder, so one could not be built.
+  insert into public.inbox_documents
+    (sha256, folder_name, relative_path, filename, size_bytes, kind, storage_path, client_id)
+  values (repeat('a', 64), 'ZZ Quiet-Path Tester', 'ZZ/zq-empty.pdf', 'zq-empty.pdf', 4100,
+          'Authorization', 'inbox/zq-empty.pdf', v_client);
+
+  -- And then the placeholder is finished, which is what the arrival route
+  -- does once the real file is in. It is exercised rather than asserted on:
+  -- that a document carrying a reason can be finished at all is rule 3's,
+  -- proven there by dropping the trigger, and asserting it twice would mean
+  -- this section failing for something that is not about it.
+  update public.inbox_documents
+     set state = 'Filed', outcome = 'The file arrived with something in it'
+   where id = v_blank;
+
+  select count(*) into v_n from public.needs_a_person where id = v_blank;
+  if v_n <> 0 then
+    failures := failures || 'a placeholder whose file arrived is still waiting on the list'::text;
   end if;
 
   if array_length(failures, 1) > 0 then

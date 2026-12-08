@@ -34,16 +34,19 @@ const bad = (line) => problems.push(line);
 const root = new URL("../", import.meta.url);
 const read = (p) => readFile(new URL(p, root), "utf8");
 
-const [rules, filing, intakeMail, mail, arrival, queue, pendingView, intakeRoute] = await Promise.all([
-  read("lib/needs-a-person.ts"),
-  read("lib/file-by-name.ts"),
-  read("lib/intake-mail.ts"),
-  read("lib/mail.ts"),
-  read("app/api/agent/file/route.ts"),
-  read("app/api/cron/file-the-queue/route.ts"),
-  read("app/(app)/admin/inbox/inbox-view.tsx"),
-  read("app/api/cron/intake/route.ts"),
-]);
+const [rules, filing, intakeMail, mail, arrival, queue, pendingView, intakeRoute, agent, manifest] =
+  await Promise.all([
+    read("lib/needs-a-person.ts"),
+    read("lib/file-by-name.ts"),
+    read("lib/intake-mail.ts"),
+    read("lib/mail.ts"),
+    read("app/api/agent/file/route.ts"),
+    read("app/api/cron/file-the-queue/route.ts"),
+    read("app/(app)/admin/inbox/inbox-view.tsx"),
+    read("app/api/cron/intake/route.ts"),
+    read("agent/zion-agent.ps1"),
+    read("app/api/agent/manifest/route.ts"),
+  ]);
 
 /**
  * The migration is found rather than named.
@@ -288,6 +291,89 @@ for (const [branch, after] of [
     bad(`cannot find ${branch} in the intake route`);
   } else if (asked === -1 || (nextBranch !== -1 && asked > nextBranch)) {
     bad(`the intake route leaves ${branch} in the queue without saying what it is waiting for`);
+  }
+}
+
+// ── 12. the agent lists a file it cannot send ────────────────
+//
+// The walk that builds the manifest used to drop a zero-byte PDF out of the
+// list and write a line in the log on the machine. The CRM never heard the
+// file existed. The region asked about is that walk and nothing else: the
+// send loop further down also skips an empty file, and must, because by then
+// the CRM has already recorded it — so a check that grepped the whole script
+// would read that guard as the fault and pass whatever the walk does.
+{
+  const from = agent.indexOf("$entries = @()");
+  const to = agent.indexOf("/api/agent/manifest");
+  if (from === -1 || to === -1 || to < from) {
+    bad("cannot find the agent's folder walk, so cannot tell what it leaves out");
+  } else {
+    const walk = agent.slice(from, to);
+    const dropped = /\.Length\s*-eq\s*0[^}]{0,200}?\bcontinue\b/s.exec(walk);
+    if (dropped) {
+      bad("the agent drops an empty PDF out of the manifest, so nobody is told it is there");
+    }
+    if (!/size\s*=\s*\$f\.Length/.test(walk)) {
+      bad("the agent does not send each file's size, so the CRM cannot tell an empty one");
+    }
+  }
+}
+
+// ── 13. and the CRM writes it down instead of asking for it ──
+//
+// Two things, and both matter. Asking for bytes that are not there would fail
+// on every pass forever; recording it without a reason would put it in the
+// queue as an ordinary document somebody could not open.
+{
+  const empty = /const nothingToSend = [^;]+;/.exec(manifest)?.[0] ?? "";
+  if (!/\bsize\b/.test(empty) || !/===?\s*0/.test(empty)) {
+    bad("the manifest route has no rule for a file with nothing in it");
+  }
+
+  const hashes = manifest.slice(manifest.indexOf("const hashes = ["), manifest.indexOf("const supabase"));
+  if (!/nothingToSend/.test(hashes)) {
+    bad("the manifest route would ask the agent to send a file that has nothing in it");
+  }
+
+  const written = manifest.slice(manifest.indexOf("const cannotBeSent"));
+  if (!written.includes("inbox_documents")) {
+    bad("the manifest route never records a file it cannot ask for");
+  } else {
+    const reason = /stopped_because:\s*"([^"]+)"/.exec(manifest)?.[1];
+    if (!reason || !isStoppedBecause(reason)) {
+      bad(`the manifest route records a reason that is not one of the six: ${reason ?? "none"}`);
+    }
+    if (!/storage_path:\s*null/.test(manifest)) {
+      bad("the manifest route records a file with no bytes as though it had been stored");
+    }
+    if (!/ignoreDuplicates:\s*true/.test(manifest)) {
+      bad("the manifest route would overwrite a decision somebody has already made on that row");
+    }
+    if (/state:\s*"(Filed|Ignored)"/.test(written)) {
+      bad("the manifest route records a file nobody has seen as already dealt with");
+    }
+  }
+}
+
+// ── 14. and lets go of it when the file turns up ─────────────
+//
+// Otherwise the queue keeps a row for a file that is now on the record, and
+// the oldest thing waiting on the board is something already done.
+{
+  const clears = arrival.slice(arrival.indexOf("const { data: replaced }"));
+  if (!clears || clears.length < 40) {
+    bad("nothing finishes the waiting row when the real file arrives at that path");
+  } else {
+    for (const [what, pattern] of [
+      ["the path it arrived at", /\.eq\("relative_path", relPath\)/],
+      ["only a row with no file of its own", /\.is\("storage_path", null\)/],
+      ["only one still waiting", /\.eq\("state", "Pending"\)/],
+      ["never the document it has just made", /\.neq\("id", row\.id\)/],
+    ]) {
+      if (!pattern.test(clears.slice(0, 900))) {
+        bad(`the arrival route finishes the waiting row without matching ${what}`);
+      }
+    }
   }
 }
 

@@ -128,13 +128,23 @@ if (!problems.some((p) => p.includes("route"))) {
   ok("both agent routes name the storage path and bucket from one place");
 }
 
-// ── an empty file is not a document ──────────────────────────
-// The first backfill met a 0-byte "PDF". The CRM refuses it, and without this
-// the agent would fail on it every fifteen minutes, forever.
-if (!agent.includes("$f.Length -eq 0") || !agent.includes("Empty file, not sent")) {
-  fail("the agent sends empty files, which the CRM refuses on every run");
+// ── an empty file is not a document, and not a secret ────────
+//
+// The first backfill met a 0-byte "PDF". The CRM refuses one, and without a
+// guard the agent would offer it every fifteen minutes forever — so this used
+// to ask that the agent drop it out of the manifest and write a line in its
+// own log, which it did, and which is how one invisible authorization sat in
+// a client folder for weeks. The log is on a machine in the back office.
+//
+// Both halves of the rule now: the file is still never uploaded, and the CRM
+// is still told it is there. Whether the CRM then records it is
+// check-no-silent-path's question, asked of the manifest route.
+if (!/\$entry\.size\s*-eq\s*0[^}]{0,200}?continue/s.test(agent)) {
+  fail("the agent would try to upload a file with nothing in it, which the CRM refuses");
+} else if (/\$f\.Length\s*-eq\s*0[^}]{0,200}?continue/s.test(agent)) {
+  fail("the agent drops an empty file before the CRM hears of it, which is where one was lost");
 } else {
-  ok("an empty file is skipped with a log line, not retried every run");
+  ok("an empty file reaches the CRM's list and is never uploaded");
 }
 // ── large files go around Vercel's limit ─────────────────────
 const direct = agent.match(/\$DirectLimit\s*=\s*(\d+)MB/);
