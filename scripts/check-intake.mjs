@@ -125,12 +125,19 @@ if (!reader.includes("looksLikeEndOfDay(message.subject)")) {
 // ── and it is the route that asks ────────────────────────────
 if (!reader.includes("isFromUtahGov(")) {
   fail("the intake does not ask isFromUtahGov, so the cases above test nothing it uses");
-} else if (!reader.includes('handler.skipped(message, "not utah.gov"')) {
+} else if (!/handler\.skipped\(\s*message,[\s\S]{0,200}?"not utah\.gov"/.test(reader)) {
+  // Asked of the call rather than of one spelling of it. The decision became
+  // a choice of two in 0426 - "not utah.gov", and "not utah.gov, with a pdf"
+  // for a stranger who attached one - and the literal this used to look for
+  // stopped appearing, which failed a reader that had got *better* at the
+  // rule this is about.
   fail("a sender that is not utah.gov is not left alone and logged as skipped");
+} else if (!/handler\.skipped\(\s*message,[\s\S]{0,200}?"not utah\.gov, with a pdf"/.test(reader)) {
+  fail("a sender that is not utah.gov and attached a PDF is logged as though they attached nothing");
 } else if (!/p_decision: decision/.test(route)) {
   fail("the skip is not recorded, so nobody can find out whether the email arrived");
 } else {
-  ok("every message is asked that question, and the ones left alone are logged");
+  ok("every message is asked that question, and the ones left alone are logged, PDF or no PDF");
 }
 
 // ── one mailbox ──────────────────────────────────────────────

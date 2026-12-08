@@ -41,6 +41,9 @@ export type PendingRow = {
   parsed: Record<string, unknown> | null;
   proposal: Record<string, unknown> | null;
   needs_a_client: boolean;
+  /** What a person has to do before it can be confirmed. Null means nothing. */
+  stopped_because: string | null;
+  what_to_do: string | null;
 };
 
 
@@ -694,6 +697,7 @@ export function InboxView({
               sortBy
               columns={[
                 { key: "kind", label: "Kind" },
+                { key: "waiting", label: "Waiting on" },
                 { key: "client", label: "Client" },
                 { key: "seen", label: "Seen" },
                 { key: "document", label: "Document and what to do with it", sortLabel: "File name" },
@@ -702,6 +706,7 @@ export function InboxView({
                 key: d.id,
                 sort: {
                   kind: KIND_ORDER.indexOf(kindOf(d) as (typeof KIND_ORDER)[number]),
+                  waiting: d.stopped_because ?? "",
                   client: d.client_name ?? "",
                   seen: d.first_seen,
                   document: d.filename,
@@ -709,6 +714,13 @@ export function InboxView({
                 text: [d.filename, d.folder_name, d.client_name, kindOf(d)].filter(Boolean).join(" "),
                 cells: {
                   kind: <span className="chip">{KIND_LABEL[kindOf(d)] ?? kindOf(d)}</span>,
+                  waiting: d.stopped_because ? (
+                    <span className="chip bad" title={d.what_to_do ?? undefined}>
+                      {d.stopped_because}
+                    </span>
+                  ) : (
+                    <span className="lock">nothing</span>
+                  ),
                   client: d.client_name ?? <span style={{ color: "var(--bad)" }}>no client yet</span>,
                   seen: <span style={{ whiteSpace: "nowrap" }}>{fmtStamp(d.first_seen)}</span>,
                   document: <DocumentRow canBill={canBill} doc={d} placeholders={placeholders} />,

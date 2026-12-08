@@ -2580,6 +2580,7 @@ export type Database = {
           ocr_confidence: number | null;
           ocr_pages: number | null;
           ocr_at: string | null;
+          stopped_because: string | null;
         };
         Insert: {
           id?: string;
@@ -2604,6 +2605,7 @@ export type Database = {
           ocr_confidence?: number | null;
           ocr_pages?: number | null;
           ocr_at?: string | null;
+          stopped_because?: string | null;
         };
         Update: {
           id?: string;
@@ -2628,6 +2630,7 @@ export type Database = {
           ocr_confidence?: number | null;
           ocr_pages?: number | null;
           ocr_at?: string | null;
+          stopped_because?: string | null;
         };
         Relationships: [];
       };
@@ -8088,6 +8091,8 @@ export type Database = {
           needs_a_client: boolean | null;
           needs_typing_in: boolean | null;
           needs_confirming: boolean | null;
+          stopped_because: string | null;
+          what_to_do: string | null;
         };
         Relationships: [];
       };
@@ -8127,6 +8132,21 @@ export type Database = {
           staff_id: string | null;
           hints_total: number | null;
           hints_seen: number | null;
+        };
+        Relationships: [];
+      };
+      needs_a_person: {
+        Row: {
+          source: string | null;
+          id: string | null;
+          waiting_since: string | null;
+          stopped_because: string | null;
+          client_id: string | null;
+          client_name: string | null;
+          came_from: string | null;
+          what: string | null;
+          storage_path: string | null;
+          who_sent_it: string | null;
         };
         Relationships: [];
       };

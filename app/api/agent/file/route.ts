@@ -49,7 +49,22 @@ const MAX_BYTES = STORAGE_MAX_BYTES;
 
 type Supabase = ReturnType<typeof createAdminClient>;
 
-/** File it by its name. A failure here never loses the document: it stays waiting. */
+/**
+ * File it by its name. A failure here never loses the document: it stays waiting.
+ *
+ * This is the route every live arrival comes through, and until now it read
+ * the filing result, built a log line out of two of its three fields, and
+ * dropped the third on the floor. The third was the one that said a person
+ * was needed. Only the backfill route — run by hand, twice ever — ever looked
+ * at it, so an authorization that arrived naming a number nobody had on file
+ * was filed, counted nowhere, and told to nobody: 42 of them, 22 clients, the
+ * oldest waiting 86 days.
+ *
+ * It is written on the row now rather than passed back as a flag, which is
+ * why this can return a string again without losing anything. What the agent
+ * gets back says it too, so the fault is visible in the agent's own log
+ * instead of only in a queue nobody was reading.
+ */
 async function fileArrival(
   supabase: Supabase,
   doc: FilingInput["doc"],
@@ -62,7 +77,9 @@ async function fileArrival(
       fields: reading.fields,
       ocr: reading.ocr,
     });
-    return `${result.action}: ${result.detail}`;
+    return result.stoppedBecause
+      ? `${result.action}: ${result.detail} — waiting on a person: ${result.stoppedBecause}`
+      : `${result.action}: ${result.detail}`;
   } catch (err) {
     return `left waiting: ${err instanceof Error ? err.message : "filing failed"}`;
   }

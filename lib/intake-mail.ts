@@ -62,13 +62,29 @@ export type IntakeHandler = {
    * can only ever add, and the utah.gov rule is exactly what it was.
    */
   endOfDay(message: IntakeMessage, pdfs: IntakePdf[]): Promise<{ filed: boolean }>;
-  skipped(message: IntakeMessage, decision: "not utah.gov" | "no pdf", detail: string): Promise<void>;
+  skipped(
+    message: IntakeMessage,
+    decision: "not utah.gov" | "not utah.gov, with a pdf" | "no pdf" | "pdf inside a forward",
+    detail: string,
+  ): Promise<void>;
   pdf(message: IntakeMessage, pdf: IntakePdf): Promise<{ reply: boolean }>;
   failed(message: IntakeMessage, pdf: IntakePdf, detail: string): Promise<void>;
 };
 
 const isPdf = (a: { name: string; contentType: string }) =>
   /pdf/i.test(a.contentType) || /\.pdf$/i.test(a.name);
+
+/**
+ * A forwarded message, which may have a PDF inside it.
+ *
+ * Not opened. Graph will hand over an embedded message, but what is inside
+ * somebody's forward - which of three attachments is the authorization, whose
+ * client it is about, whether the forward is even about a client - is a
+ * person's judgement, and a reader that guessed at it would be the referral
+ * reader creating a client called "The assessment is due" all over again.
+ * Recorded, handed over, left alone.
+ */
+const isAForward = (a: { kind: string }) => a.kind === "item";
 
 export async function readIntakeMailbox(
   token: string,
@@ -113,16 +129,39 @@ export async function readIntakeMailbox(
       if (filed) continue;
     }
 
-    // Anything not from Utah is left alone - not read, not recorded against
-    // anybody, nobody notified. The handler is told so the skip can be found.
+    // What is attached is now read before the sender is judged, which is the
+    // one change of order in this file and the reason for it: "not utah.gov"
+    // used to be answered without ever asking whether a PDF had arrived. 365
+    // messages got that answer in ninety days and nobody could say whether
+    // one of them carried an authorization. The rule itself has not moved —
+    // nothing from outside Utah is read, parsed or filed — but a stranger who
+    // attached a PDF is now on a list instead of being a fact nobody has.
+    const attachments = m.hasAttachments ? await listAttachments(token, mailbox, m.id) : [];
+    const wanted = attachments.filter(isPdf);
+    const forwards = attachments.filter(isAForward);
+
     if (!isFromUtahGov(message.from)) {
-      await handler.skipped(message, "not utah.gov", "left alone");
+      const carried = wanted.length + forwards.length;
+      await handler.skipped(
+        message,
+        carried > 0 ? "not utah.gov, with a pdf" : "not utah.gov",
+        carried > 0 ? `left alone, and it has ${carried} attachment(s) a person should look at` : "left alone",
+      );
       continue;
     }
 
-    const attachments = m.hasAttachments ? await listAttachments(token, mailbox, m.id) : [];
-    const wanted = attachments.filter(isPdf);
     if (wanted.length === 0) {
+      // A forward gets its own answer rather than being counted as nothing. A
+      // counselor who forwards an authorization has sent it; the reader simply
+      // cannot reach it.
+      if (forwards.length > 0) {
+        await handler.skipped(
+          message,
+          "pdf inside a forward",
+          `${forwards.length} forwarded message(s) attached — open it and file what is inside`,
+        );
+        continue;
+      }
       await handler.skipped(message, "no pdf", `${attachments.length} attachment(s), none a PDF`);
       continue;
     }
@@ -153,6 +192,18 @@ export async function readIntakeMailbox(
       } catch (err) {
         await handler.failed(message, pdf, err instanceof Error ? err.message : "failed");
       }
+    }
+
+    // A message can carry both: two authorizations attached and a third
+    // forwarded on underneath. The attached ones are filed above; the forward
+    // is still something only a person can open, and the message's own row
+    // already belongs to the PDFs, so this says so separately.
+    if (forwards.length > 0) {
+      await handler.skipped(
+        message,
+        "pdf inside a forward",
+        `${forwards.length} forwarded message(s) attached as well — open it and file what is inside`,
+      );
     }
   }
 

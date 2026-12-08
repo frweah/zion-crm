@@ -70,35 +70,31 @@ async function handle(request: NextRequest) {
   const buckets: Record<string, number> = {};
   const bump = (k: string) => (buckets[k] = (buckets[k] ?? 0) + 1);
 
-  const needsAPerson: { folder: string; filename: string }[] = [];
-  const noClient: { folder: string; filename: string; kind: string }[] = [];
+  const needsAPerson: { folder: string; filename: string; because: string }[] = [];
 
   for (const doc of waiting ?? []) {
-    // ── no client for its folder: it cannot be filed to anybody ──
-    if (!doc.client_id) {
-      noClient.push({
-        folder: doc.folder_name ?? "(no folder)",
-        filename: doc.filename ?? "",
-        kind: doc.kind ?? "",
-      });
-      bump("needs a person");
-      continue;
-    }
-
     if (dry) {
       bump(`would file (${doc.kind})`);
       continue;
     }
 
+    // A document with no client used to be counted here and skipped, which
+    // meant the rule about what to do with one lived in two places and only
+    // one of them wrote it down. There is one copy now, in lib/file-by-name.ts,
+    // and it puts the reason on the row.
     const result = await fileByName(admin, {
       doc,
       text: doc.ocr_text ?? "",
       fields: {},
       ocr: null,
     });
-    bump(result.action);
-    if (result.needsAPerson) {
-      needsAPerson.push({ folder: doc.folder_name ?? "", filename: doc.filename ?? "" });
+    bump(result.stoppedBecause ?? result.action);
+    if (result.stoppedBecause) {
+      needsAPerson.push({
+        folder: doc.folder_name ?? "",
+        filename: doc.filename ?? "",
+        because: result.stoppedBecause,
+      });
     }
   }
 
@@ -116,13 +112,13 @@ async function handle(request: NextRequest) {
         p_staff: settings.intake_staff_id,
         p_kind: "authorization_missing",
         p_text:
-          `${needsAPerson.length} document(s) across ${clients.length} client(s) were filed from the ` +
-          `documents folder and name an authorization that is not on file: ${clients.join(", ")}. ` +
-          `The paper is on each client; somebody has to decide whether an authorization is owed.`,
+          `${needsAPerson.length} document(s) across ${clients.length} client(s) are waiting on ` +
+          `somebody: ${clients.join(", ")}. The paper is on each client; the queue is not finished ` +
+          `with them, and Admin → Documents says what each one needs.`,
         p_ref: "documents-folder-backfill",
         p_href: "/admin/documents",
         p_client: null,
-        p_task_title: `Check ${clients.length} client(s) whose filed documents name an authorization not on file`,
+        p_task_title: `Finish ${clients.length} client(s) whose documents are waiting on somebody`,
         p_due: null,
         p_level: "warn",
         // This one really is a single item for the whole practice rather than
@@ -146,8 +142,7 @@ async function handle(request: NextRequest) {
     dry,
     looked_at: waiting?.length ?? 0,
     buckets,
-    needs_a_person: noClient,
-    named_an_authorization_not_on_file: { documents: needsAPerson.length, clients },
+    needs_a_person: needsAPerson,
     raised,
     left_waiting: count ?? null,
   });

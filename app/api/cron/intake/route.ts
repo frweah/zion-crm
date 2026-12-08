@@ -10,6 +10,7 @@ import { parseAuthorizationText } from "@/lib/authorization-parse";
 import { parseReferralText } from "@/lib/referral-parse";
 import { INBOX_BUCKET, STORAGE_MAX_BYTES, inboxStoragePath } from "@/lib/inbox-storage";
 import { INTAKE_MAILBOX, dayFromSubject } from "@/lib/intake-source";
+import { type StoppedBecause } from "@/lib/needs-a-person";
 import {
   readIntakeMailbox,
   replyToCounselor,
@@ -44,7 +45,10 @@ import {
  *
  * Only service@ is read, and only utah.gov senders are acted on. Everything
  * else is left alone, with the skip logged so somebody can answer "did the
- * counselor's email arrive" without guessing.
+ * counselor's email arrive" without guessing. Left alone is not the same as
+ * unrecorded: a stranger who attached a PDF, and a PDF inside a forward the
+ * reader cannot open, are both put on the needs-a-person list rather than
+ * answered "no pdf" and forgotten (0426).
  *
  *   curl -H "Authorization: Bearer $CRON_SECRET" https://APP/api/cron/intake
  */
@@ -264,6 +268,14 @@ async function handle(request: NextRequest) {
   }[]) {
     try {
       const filed = await askTheRules(admin, scan.document_id, scan.ocr_text, "Unreadable", true);
+      // The scan has text now, so "Scan unreadable" is no longer what is in
+      // the way. Whatever is, the row says so.
+      await admin
+        .from("inbox_documents")
+        .update({ stopped_because: null })
+        .eq("id", scan.document_id)
+        .eq("state", "Pending");
+      await stillWaiting(admin, scan.document_id, "Other", filed.client_id);
       const { data: owed } = await admin.rpc("intake_rules_ran_late", {
         p_message: scan.message_id,
         p_sha256: scan.sha256,
@@ -355,6 +367,16 @@ async function onePdf(
   const scanned = reading.kind === "Unreadable" || Boolean(reading.ocr);
   const filed = await askTheRules(admin, docId, reading.text, reading.kind, scanned);
 
+  // ── and if they could not, say what is in the way ──────────
+  //
+  // Rule 3 ends "left in the queue if not, and nobody is told either way",
+  // and that was true of every rule here: a referral whose client name would
+  // not read, an authorization for a name not on file, a scan with no text in
+  // it. Each one left a row in a queue 202 documents deep with nothing on it
+  // to say why, which is the same fault as the 42 and the same fix: the reason
+  // goes on the row, so the queue can be grouped and worked oldest first.
+  await stillWaiting(admin, docId, reading.kind, filed.client_id);
+
   // Whether the counselor is thanked is the database's to say: one reply per
   // document, a re-send getting the same reply, so two overlapping polls
   // cannot both send it.
@@ -382,6 +404,32 @@ async function onePdf(
       notified: filed.notify?.length ?? 0,
     },
   };
+}
+
+/**
+ * A document the rules left in the queue says what it is waiting for.
+ *
+ * Only ever written while the row is still Pending, and never over a reason
+ * already there: a scan that could not be read keeps that answer when a later
+ * pass finds no client either, because reading it is the thing somebody has to
+ * do first. Leaving the queue clears the column (0426), so this cannot mark a
+ * document that is already finished.
+ */
+async function stillWaiting(
+  admin: Supabase,
+  docId: string,
+  kind: string,
+  clientId: string | null,
+): Promise<void> {
+  const inTheWay: StoppedBecause | null =
+    kind === "Unreadable" ? "Scan unreadable" : clientId ? null : "No client match";
+  if (!inTheWay) return;
+  await admin
+    .from("inbox_documents")
+    .update({ stopped_because: inTheWay })
+    .eq("id", docId)
+    .eq("state", "Pending")
+    .is("stopped_because", null);
 }
 
 /**

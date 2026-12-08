@@ -9,6 +9,7 @@ import {
   type Plan,
 } from "@/lib/filename-rules";
 import { parseAuthorizationText } from "@/lib/authorization-parse";
+import { type StoppedBecause } from "@/lib/needs-a-person";
 import type { Json } from "@/lib/database.types";
 
 /**
@@ -51,12 +52,39 @@ export type FilingResult = {
   action: Plan["action"] | "skipped";
   detail: string;
   /**
-   * The document was filed, and names an authorization that is not on file.
-   * The paper is put away; somebody still has to decide whether an
-   * authorization is owed, so the caller raises that once rather than per file.
+   * What a person has to do before this document can be confirmed, written on
+   * the row as well as returned.
+   *
+   * It used to be a boolean, and it used to be dropped. `/api/agent/file` —
+   * the route every live arrival comes through — read the result, built a log
+   * line out of `action` and `detail`, and threw this away; only the backfill
+   * route ever looked at it. So every authorization that arrived and named a
+   * number nobody had on file was filed, counted nowhere, and told to nobody.
+   * 42 of them, over 22 clients, the oldest waiting 86 days.
+   *
+   * On the row rather than only in the answer, because an answer is read by
+   * whoever happened to call and a row is read by the queue.
    */
-  needsAPerson?: boolean;
+  stoppedBecause?: StoppedBecause | null;
 };
+
+/**
+ * What is in the way, from what the rules made of the document.
+ *
+ * Ordered by what a person would do first: there is no point asking anybody to
+ * find a V-number on a scan that cannot be read, or to read anything at all
+ * before somebody has said whose folder it came out of.
+ */
+function whatIsInTheWay(plan: Plan, kind: string): StoppedBecause | null {
+  if (kind === "Unreadable") return "Scan unreadable";
+  if (plan.action === "propose" && plan.named === "Authorization") {
+    // A number was read and no authorization has it: confirming the document
+    // is what creates the authorization, which is the whole of the next move.
+    // No number at all is a different job — somebody reads the paper.
+    return plan.number ? "Authorization not on file" : "No V-number";
+  }
+  return null;
+}
 
 const asObject = (v: Json): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -94,18 +122,24 @@ function summarize(plan: Plan): Json {
 /**
  * What to do with a document the name rules could not settle.
  *
- * Owner decision, 10 Oct 2026: clear the queue in bulk, no per-file questions.
- * Before this, a document the rules could only *propose* - an authorization or
- * an invoice whose number is not on file - waited in the inbox for somebody,
- * and 133 of them had been waiting. They are mostly paper for records that
- * already exist: 67 of the 79 waiting authorization documents belonged to
- * clients who already had authorizations.
+ * Owner decision, 10 Oct 2026: put the paper away without asking per-file
+ * questions. Before that, a document the rules could only *propose* - an
+ * authorization or an invoice whose number is not on file - waited in the
+ * inbox for somebody, and 133 of them had been waiting. They are mostly paper
+ * for records that already exist: 67 of the 79 waiting authorization documents
+ * belonged to clients who already had authorizations.
  *
- * So the paper gets filed and the queue clears. What is deliberately *not*
- * done is decide anything about money: nothing here creates an authorization,
- * an invoice or an amount. A document named as an authorization that is not on
- * file is still a thing a person should look at, so it is filed **and** said
- * out loud (needsAPerson), rather than filed quietly or left waiting forever.
+ * Putting the paper away stays. What has changed is that putting the paper
+ * away is no longer the same act as being finished with the document.
+ *
+ *   The attachment says the PDF is on the client, which is what the owner
+ *   wanted and what makes the paper findable.
+ *
+ *   `state` says whether the queue is done, and for an authorization nobody
+ *   has on file the queue is *not* done: confirming that document is what
+ *   creates the authorization. It stays Pending with the reason on it. 42 of
+ *   these were marked Filed with the reason written into a sentence nobody
+ *   read, and the clients waited up to 86 days.
  *
  *   An invoice goes on the client's Paid authorization when exactly one of
  *   them is the obvious match - that is history, which is what the owner asked
@@ -114,10 +148,10 @@ function summarize(plan: Plan): Json {
  *   wrong service.
  *
  *   Everything else goes to the client's Documents under the category the name
- *   suggests, or Other.
+ *   suggests, or Other, and that really is finished.
  *
- *   With no client it cannot be filed at all. It stays waiting and shows on
- *   the "Needs a person" list with its folder name.
+ *   With no client it cannot be filed at all. It stays waiting, and now says
+ *   so on the row rather than only in a sentence returned to the caller.
  */
 async function fileAsTheOwnerAsked(
   supabase: Supabase,
@@ -125,10 +159,11 @@ async function fileAsTheOwnerAsked(
   reading: NameReading,
   named: "Authorization" | "Invoice" | null,
   why: string,
+  inTheWay: StoppedBecause | null,
 ): Promise<FilingResult> {
   const storagePath = doc.storage_path;
   if (!doc.client_id || !storagePath) {
-    return { action: "leave", detail: `${why} — needs a person` };
+    return stopHere(supabase, doc, inTheWay ?? "No client match", `${why} — needs a person`);
   }
 
   const { data: meta } = await supabase
@@ -178,33 +213,74 @@ async function fileAsTheOwnerAsked(
       note,
       uploaded_by_name: "Documents folder",
     });
-    if (error) return { action: "leave", detail: `not attached: ${error.message}` };
+    if (error) return stopHere(supabase, doc, "Filing failed", `not attached: ${error.message}`);
   }
 
   const outcome = authId
     ? `Filed as ${category} against the paid authorization (${why})`
     : `Filed as ${category} on the client (${why})`;
 
+  // An authorization nobody has on file is money that has not been entered,
+  // and the document is how it gets entered. The paper is on the client either
+  // way; what the queue does next is the only thing that differs.
+  if (inTheWay) {
+    return stopHere(supabase, doc, inTheWay, outcome);
+  }
+
+  // `stopped_because` is not cleared here. Leaving the queue clears it, in one
+  // trigger (0426), because four other functions also finish a document and
+  // none of them knows the column exists.
   await supabase
     .from("inbox_documents")
     .update({ state: "Filed", decided_at: new Date().toISOString(), outcome })
     .eq("id", doc.id)
     .eq("state", "Pending");
 
-  // An authorization nobody has on file is money that has not been entered.
-  // Filed so the queue clears, and said so once so it is not lost with it.
-  const needsAPerson = named === "Authorization";
-  return {
-    action: authId ? "link" : "attach",
-    detail: outcome,
-    needsAPerson,
-  };
+  return { action: authId ? "link" : "attach", detail: outcome, stoppedBecause: null };
+}
+
+/**
+ * Leave it in the queue, and say on the row what is in the way.
+ *
+ * The one place a document is left for a person, so there is one place to read
+ * to see what that means: it keeps `state = 'Pending'`, so every action that
+ * finishes a document still reaches it (all four of those guard on Pending,
+ * which is why a separate state for this would have made the whole list
+ * unconfirmable), and it carries the reason, so the queue can be grouped and
+ * sorted and counted rather than scrolled.
+ *
+ * `outcome` is deliberately not written. The table's own rule is that an
+ * outcome is set when somebody acted, never by a reader, and writing the
+ * reason there as a sentence is exactly how the 42 were lost.
+ */
+async function stopHere(
+  supabase: Supabase,
+  doc: FilingInput["doc"],
+  inTheWay: StoppedBecause,
+  detail: string,
+): Promise<FilingResult> {
+  await supabase
+    .from("inbox_documents")
+    .update({ stopped_because: inTheWay })
+    .eq("id", doc.id)
+    .eq("state", "Pending");
+  return { action: "leave", detail: `${detail} — ${inTheWay}`, stoppedBecause: inTheWay };
 }
 
 export async function fileByName(supabase: Supabase, input: FilingInput): Promise<FilingResult> {
   const { doc } = input;
-  if (!doc.client_id) return { action: "skipped", detail: "no client for its folder yet" };
-  if (!doc.storage_path) return { action: "skipped", detail: "no stored file" };
+
+  // Two ways a document used to leave here having been looked at and not
+  // written down. Both returned a sentence to whoever called and left the row
+  // exactly as it arrived, so the document sat in a 202-deep queue with
+  // nothing on it to say why — which is how a real authorization became
+  // unfindable among three months of utah.gov bulk mail.
+  if (!doc.client_id) {
+    return stopHere(supabase, doc, "No client match", "no client for its folder yet");
+  }
+  if (!doc.storage_path) {
+    return stopHere(supabase, doc, "No file stored", "no stored file");
+  }
 
   const [{ data: client }, { data: auths }, { data: today }] = await Promise.all([
     supabase.from("clients").select("name").eq("id", doc.client_id).maybeSingle(),
@@ -274,7 +350,7 @@ export async function fileByName(supabase: Supabase, input: FilingInput): Promis
       });
       if (error) {
         await remember();
-        return { action: "leave", detail: `note refused: ${error.message}` };
+        return stopHere(supabase, doc, "Filing failed", `note refused: ${error.message}`);
       }
       const row = Array.isArray(data) ? data[0] : null;
       return { action: "note", detail: `${row?.created ? "noted" : "already noted"}: ${plan.noteType}, ${plan.at} (${plan.datedFrom})` };
@@ -292,7 +368,7 @@ export async function fileByName(supabase: Supabase, input: FilingInput): Promis
       });
       if (error) {
         await remember();
-        return { action: "leave", detail: `link refused: ${error.message}` };
+        return stopHere(supabase, doc, "Filing failed", `link refused: ${error.message}`);
       }
       const row = Array.isArray(data) ? data[0] : null;
       return {
@@ -320,7 +396,7 @@ export async function fileByName(supabase: Supabase, input: FilingInput): Promis
           note: "From the documents folder",
           uploaded_by_name: "Documents folder",
         });
-        if (error) return { action: "leave", detail: `not attached: ${error.message}` };
+        if (error) return stopHere(supabase, doc, "Filing failed", `not attached: ${error.message}`);
       }
       if (pending) {
         await supabase
@@ -344,12 +420,28 @@ export async function fileByName(supabase: Supabase, input: FilingInput): Promis
 
     case "propose":
       await remember();
-      // Filed rather than left waiting (owner, 10 Oct 2026), and said out loud
-      // when what it was named is an authorization nobody has on file.
-      return fileAsTheOwnerAsked(supabase, doc, plan.reading, plan.named, plan.why);
+      // The paper goes on the client (owner, 10 Oct 2026). Whether the queue
+      // is then finished with it is a separate question, and for an
+      // authorization nobody has on file the answer is no: confirming this
+      // document is what creates the authorization.
+      return fileAsTheOwnerAsked(
+        supabase,
+        doc,
+        plan.reading,
+        plan.named,
+        plan.why,
+        whatIsInTheWay(plan, doc.kind),
+      );
 
     case "leave":
       await remember();
-      return fileAsTheOwnerAsked(supabase, doc, plan.reading, null, plan.why);
+      return fileAsTheOwnerAsked(
+        supabase,
+        doc,
+        plan.reading,
+        null,
+        plan.why,
+        whatIsInTheWay(plan, doc.kind),
+      );
   }
 }

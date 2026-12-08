@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 
+import { DataTable } from "../../data-table";
+import { fmtStamp } from "@/lib/constants";
+
 import { InboxView, type PendingRow, type Placeholder } from "./inbox-view";
 
 /**
@@ -54,8 +57,24 @@ export default async function InboxSection() {
     supabase.from("offices").select("name").order("name"),
   ]);
 
+  /**
+   * Mail the reader could not turn into a document at all.
+   *
+   * A PDF inside a forward, and a stranger who attached one: both used to be
+   * recorded as "no pdf" and that was the end of them. There is no document to
+   * show for either, so they are listed here beside the queue rather than in
+   * it - a person opens the message in Outlook and files what is inside.
+   */
+  const { data: mailWaiting } = await supabase
+    .from("needs_a_person")
+    .select("id, waiting_since, stopped_because, what, who_sent_it")
+    .eq("source", "mail")
+    .order("waiting_since")
+    .limit(50);
+
   const pending = (pendingResult.data ?? []) as unknown as PendingRow[];
   const done = doneResult.data ?? [];
+  const mail = mailWaiting ?? [];
 
   return (
     <>
@@ -96,6 +115,12 @@ export default async function InboxSection() {
             <small>set aside</small>
           </div>
         </div>
+        <div className="card">
+          <div className="stat" style={mail.length > 0 ? { color: "var(--gold)" } : undefined}>
+            {mail.length}
+            <small>mail with no document</small>
+          </div>
+        </div>
       </div>
 
       <InboxView
@@ -106,6 +131,48 @@ export default async function InboxSection() {
         canBill={canBill}
         placeholders={(placeholderResult.data ?? []) as Placeholder[]}
       />
+
+      {mail.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h3 style={{ margin: 0 }}>Mail with no document</h3>
+          <p className="sub" style={{ margin: "4px 0 8px" }}>
+            Open each one in Outlook and file what is inside.
+          </p>
+          <div className="card" style={{ padding: 0 }}>
+            <DataTable
+              label="messages"
+              sortBy
+              columns={[
+                { key: "waiting", label: "Waiting on" },
+                { key: "who", label: "From" },
+                { key: "subject", label: "Subject" },
+                { key: "since", label: "Arrived" },
+              ]}
+              rows={mail.map((m) => ({
+                key: String(m.id),
+                sort: {
+                  waiting: m.stopped_because ?? "",
+                  who: m.who_sent_it ?? "",
+                  subject: m.what ?? "",
+                  since: m.waiting_since ?? "",
+                },
+                text: [m.what, m.who_sent_it, m.stopped_because].filter(Boolean).join(" "),
+                cells: {
+                  waiting: <span className="chip bad">{m.stopped_because}</span>,
+                  who: m.who_sent_it,
+                  subject: m.what,
+                  since: (
+                    <span style={{ whiteSpace: "nowrap" }}>
+                      {m.waiting_since ? fmtStamp(m.waiting_since) : ""}
+                    </span>
+                  ),
+                },
+              }))}
+              empty="Every message reached a document."
+            />
+          </div>
+        </div>
+      )}
 
       <p className="lock" style={{ marginTop: 14 }}>
         The agent only reads. Renaming or reorganising the folders is safe.</p>

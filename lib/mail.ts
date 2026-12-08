@@ -160,16 +160,53 @@ export async function getMessage(token: string, mailbox: string | null, id: stri
   return { ...summary(m), bodyText: m.body?.content ?? "" };
 }
 
-export type AttachmentInfo = { id: string; name: string; contentType: string; size: number; isInline: boolean };
+export type AttachmentInfo = {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+  isInline: boolean;
+  /**
+   * What sort of attachment it is, which Graph answers with `@odata.type`.
+   *
+   * It was read and thrown away here for a year, and that cost the intake
+   * every PDF anybody forwarded. A forwarded message is an `item` - the
+   * attachment *is* a message, with its own attachments inside it - and it
+   * carries no PDF content type and no .pdf name. So a counselor's forward of
+   * an authorization listed one attachment, matched nothing, and the message
+   * was recorded as "no pdf": 582 messages in ninety days got that answer and
+   * 39 of them had an attachment.
+   *
+   * Nothing here opens one. Knowing it is a forward is enough to hand it to a
+   * person instead of discarding it.
+   */
+  kind: "file" | "item" | "reference" | "unknown";
+};
+
+type GraphAttachment = Omit<AttachmentInfo, "kind"> & { "@odata.type"?: string };
+
+const attachmentKind = (odata: string | undefined): AttachmentInfo["kind"] =>
+  /itemAttachment$/i.test(odata ?? "")
+    ? "item"
+    : /referenceAttachment$/i.test(odata ?? "")
+      ? "reference"
+      : /fileAttachment$/i.test(odata ?? "")
+        ? "file"
+        : "unknown";
 
 /** What is attached - names and sizes only. The files themselves are opened through /api/mail/attachment. */
 export async function listAttachments(token: string, mailbox: string | null, id: string): Promise<AttachmentInfo[]> {
+  // `@odata.type` is an annotation rather than a property, so it is not named
+  // in $select - naming it there is rejected, and leaving it out does not drop
+  // it from the answer.
   const params = new URLSearchParams({ $select: "id,name,contentType,size,isInline" });
-  const data = await get<{ value: (AttachmentInfo & { "@odata.type"?: string })[] }>(
+  const data = await get<{ value: GraphAttachment[] }>(
     token,
     `${rootOf(mailbox)}/messages/${encodeURIComponent(id)}/attachments?${params}`,
   );
-  return (data.value ?? []).filter((a) => !a.isInline);
+  return (data.value ?? [])
+    .filter((a) => !a.isInline)
+    .map((a) => ({ ...a, kind: attachmentKind(a["@odata.type"]) }));
 }
 
 /** An attachment's bytes, straight from Graph to the person's browser. */
