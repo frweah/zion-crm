@@ -12,6 +12,7 @@ import {
   replacePlaceholder,
   type InboxState,
 } from "./actions";
+import { notOurs } from "./whose-actions";
 import { familyOf } from "@/lib/filename-rules";
 import { DataTable } from "../../data-table";
 import { WhoseDocument, type Counselor } from "./whose-document";
@@ -476,6 +477,7 @@ function DocumentRow({
 }) {
   const [fileState, fileAction, filing] = useActionState(fileDocument, initial);
   const [ignoreState, ignoreAction] = useActionState(ignoreDocument, initial);
+  const [notOursState, notOursAction, saying] = useActionState(notOurs, initial);
   const [setting, setSetting] = useState(false);
 
   const proposal = (doc.proposal ?? {}) as Record<string, unknown>;
@@ -520,6 +522,7 @@ function DocumentRow({
 
       <Message state={fileState} />
       <Message state={ignoreState} />
+      <Message state={notOursState} />
 
       {(doc.kind === "Authorization" || named.named === "Authorization") && (
         <AuthorizationProposal doc={doc} canBill={canBill} placeholders={placeholders} />
@@ -545,6 +548,15 @@ function DocumentRow({
             </select>
             <button className="btn" type="submit" disabled={filing}>
               {filing ? "…" : "File it against the client"}
+            </button>
+          </form>
+        )}
+
+        {!doc.client_id && !notOursState.ok && (
+          <form action={notOursAction}>
+            <input type="hidden" name="document_id" value={doc.id} />
+            <button className="btn ghost" type="submit" disabled={saying}>
+              Not ours
             </button>
           </form>
         )}

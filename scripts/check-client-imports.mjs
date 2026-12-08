@@ -36,6 +36,23 @@ const rel = (f) => path.relative(root, f).split(path.sep).join("/");
 
 const source = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+
+/*
+ * Quoted copy is not a use of anything.
+ *
+ * A column headed "Answer" beside a component called Answer read as the
+ * component being handed about as a value, and the Offers screen failed this
+ * check for a word in its own table header. Screen copy and component names
+ * come from the same vocabulary — Answer, Message, Problems — so this will
+ * happen again.
+ *
+ * Only '...' and "..." go, and each becomes the same number of characters, so
+ * the offsets this check reads its context from still point at the same
+ * place. A template literal is left alone: `${Answer}` is a real mention, and
+ * one inside a string cannot be.
+ */
+const stripStrings = (s) =>
+  s.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, (q) => q[0] + " ".repeat(q.length - 2) + q[0]);
 const isClient = (s) => /^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*\s*["']use client["']/.test(s);
 
 function resolve(from, spec) {
@@ -75,7 +92,7 @@ for (const [file, raw] of source) {
     }
 
     // Everywhere else the name appears: only as <Name or </Name.
-    const body = code.replace(m[0], "");
+    const body = stripStrings(code.replace(m[0], ""));
     for (const name of names) {
       checked++;
       const uses = [...body.matchAll(new RegExp(String.raw`(^|[^\w$.])${name.replace(/\$/g, "\\$")}(?![\w$])`, "g"))];

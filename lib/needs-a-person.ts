@@ -55,6 +55,7 @@ export const STOPPED_BECAUSE = [
   "No client match",
   "Authorization not on file",
   "No file stored",
+  "Too large to keep",
   "Filing failed",
 ] as const;
 
@@ -132,5 +133,6 @@ export const WHAT_TO_DO: Record<StoppedBecause, string> = {
   "No client match": "Say whose folder this is",
   "Authorization not on file": "Confirm it to create the authorization",
   "No file stored": "It arrived empty or would not upload — save it again on the machine",
+  "Too large to keep": "Scan it again at a lower resolution",
   "Filing failed": "It is tried again on every pass — tell the administrator if it stays here",
 };

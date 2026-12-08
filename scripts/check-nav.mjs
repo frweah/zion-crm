@@ -117,7 +117,10 @@ const EXPECTED = {
     // Billing and is a sidebar entry of its own here now, because the owner's
     // ruling is that everything warrant-related lives in Admin and nowhere
     // else. Billing lost it, which is what WITHHELD below asserts.
-    "/admin/documents", "/admin/hours", "/admin/people", "/admin/settings-hub", "/admin/system", "/admin/templates", "/admin/warrants",
+    // "/admin/offers" since 7 December 2026: what USOR has asked the practice
+    // to take on. Admin's and Reports', and nobody else's — an offer is the
+    // practice deciding whether to take work, not a client's document.
+    "/admin/documents", "/admin/hours", "/admin/offers", "/admin/people", "/admin/settings-hub", "/admin/system", "/admin/templates", "/admin/warrants",
     // "/billing/invoices" since 6 November 2026: Phase 3 gives the practice an
     // invoice ledger, so the screen §9 removed when there was no invoice to
     // look at comes back. Read-only - nothing on it raises one.
@@ -142,6 +145,9 @@ const EXPECTED = {
   Reports: [
     "/client-reports",
     "/team-files",
+    // "/admin/offers" since 7 December 2026: the only screen under Admin this
+    // role reaches, and the queue of offers is Margaret's to work.
+    "/admin/offers",
     // "/counselors" since 6 November 2026: Colleagues is a tab of it, and it
     // is the only screen where somebody who is not Admin finds a colleague's
     // number. The counselors themselves are still behind the Counselors area,

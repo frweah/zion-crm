@@ -11,6 +11,7 @@ import { parseReferralText } from "@/lib/referral-parse";
 import { INBOX_BUCKET, STORAGE_MAX_BYTES, inboxStoragePath } from "@/lib/inbox-storage";
 import { INTAKE_MAILBOX, dayFromSubject } from "@/lib/intake-source";
 import { type StoppedBecause } from "@/lib/needs-a-person";
+import { whatItIs } from "@/lib/what-it-is";
 import {
   readIntakeMailbox,
   replyToCounselor,
@@ -375,7 +376,10 @@ async function onePdf(
   // it. Each one left a row in a queue 202 documents deep with nothing on it
   // to say why, which is the same fault as the 42 and the same fix: the reason
   // goes on the row, so the queue can be grouped and worked oldest first.
-  await stillWaiting(admin, docId, reading.kind, filed.client_id);
+  await stillWaiting(admin, docId, reading.kind, filed.client_id, {
+    filename: pdf.name,
+    subject: message.subject,
+  });
 
   // Whether the counselor is thanked is the database's to say: one reply per
   // document, a re-send getting the same reply, so two overlapping polls
@@ -414,13 +418,50 @@ async function onePdf(
  * pass finds no client either, because reading it is the thing somebody has to
  * do first. Leaving the queue clears the column (0426), so this cannot mark a
  * document that is already finished.
+ *
+ * Before it writes a reason, it asks what the document is (0427). "No client
+ * match" was 193 rows of the 244-row queue, and 180 of those were an offer
+ * from USOR or a circular to every provider — neither of which has a client
+ * to match, ever. Only what is left of that is a reason worth anybody's
+ * morning.
  */
 async function stillWaiting(
   admin: Supabase,
   docId: string,
   kind: string,
   clientId: string | null,
+  about: { filename?: string | null; subject?: string | null } = {},
 ): Promise<void> {
+  if (!clientId) {
+    const sorted = whatItIs(about);
+    if (sorted === "An offer") {
+      // Left waiting, with no reason: an offer is not stuck, it is unanswered,
+      // and it waits on its own list until somebody says yes or no.
+      await admin
+        .from("inbox_documents")
+        .update({ what_it_is: "An offer" })
+        .eq("id", docId)
+        .eq("state", "Pending")
+        .is("what_it_is", null);
+      return;
+    }
+    if (sorted === "Not ours") {
+      // Nothing to file and nobody to tell, so it is finished where it stands.
+      await admin
+        .from("inbox_documents")
+        .update({
+          what_it_is: "Not ours",
+          state: "Filed",
+          outcome: "Not ours — a circular to every provider",
+          decided_at: new Date().toISOString(),
+        })
+        .eq("id", docId)
+        .eq("state", "Pending")
+        .is("what_it_is", null);
+      return;
+    }
+  }
+
   const inTheWay: StoppedBecause | null =
     kind === "Unreadable" ? "Scan unreadable" : clientId ? null : "No client match";
   if (!inTheWay) return;
@@ -429,7 +470,12 @@ async function stillWaiting(
     .update({ stopped_because: inTheWay })
     .eq("id", docId)
     .eq("state", "Pending")
-    .is("stopped_because", null);
+    .is("stopped_because", null)
+    // An offer or a circular is not a client's document, so no reason of the
+    // queue's belongs on it. The scan read later comes back through here
+    // without the subject line that sorted it, and this is what keeps that
+    // pass from writing "No client match" onto an offer.
+    .is("what_it_is", null);
 }
 
 /**

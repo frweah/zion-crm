@@ -210,6 +210,7 @@ const EVERYONE = undefined;
 const ADMIN: Role[] = ["Admin"];
 const BILLS: Role[] = ["Admin", "Billing"];
 const CASEWORK: Role[] = ["Admin", "Job Search", "Reports"];
+const OFFERS: Role[] = ["Admin", "Reports"];
 
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -508,6 +509,15 @@ export const NAV_GROUPS: NavGroup[] = [
       // The inbox half of it is a billing edit grant's too, because the
       // database has said so since 0103 (owner, 23 Oct 2026).
       { label: "Document inbox & retention", href: "/admin/documents", roles: BILLS, area: "billing", level: "edit" },
+      // USOR asking whether the practice will take somebody on is not a
+      // client document and never had a folder to match (0427). Reports runs
+      // the answering, so Reports sees the list.
+      {
+        label: "Offers from USOR",
+        href: "/admin/offers",
+        roles: OFFERS,
+        note: "What USOR has asked the practice to take on",
+      },
       // Each feature's settings on its own page (Design language, §3); what
       // stays on System is the record the system keeps about itself.
       { label: "Settings", href: "/admin/settings-hub", roles: ADMIN, note: "One page per feature." },

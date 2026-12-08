@@ -75,3 +75,32 @@ export async function clientFromDocument(_prev: InboxState, formData: FormData):
     ok: `${name} is on the caseload, and the document is on their record. Add a number when you have one.`,
   };
 }
+
+/**
+ * Not ours — one click (0427).
+ *
+ * A circular to every provider: a job list, a hiring notice, a training
+ * invitation. The rules recognise most of them on arrival and this is for the
+ * ones they do not, because the word list that spots them is deliberately
+ * short — a word that could sit on a client's paperwork would hide that
+ * paperwork, which is worse than one more click.
+ *
+ * It takes no reason. "Set aside" asks for one because setting a client's
+ * document aside is a judgement somebody may have to explain later; this says
+ * the document was never the practice's, and the filename is the explanation.
+ */
+export async function notOurs(_prev: InboxState, formData: FormData): Promise<InboxState> {
+  const me = await getCurrentStaff();
+  if (!me) return { error: "You are not signed in.", ok: null };
+  if (me.role !== "Admin" && me.role !== "Reports") {
+    return { error: "Only Admin and Reports sort the document queue.", ok: null };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("that_is_not_ours", {
+    p_doc: String(formData.get("document_id") ?? ""),
+  });
+  if (error) return refusal(error.message);
+  done();
+  return { error: null, ok: "Not ours — out of the queue" };
+}

@@ -2581,6 +2581,7 @@ export type Database = {
           ocr_pages: number | null;
           ocr_at: string | null;
           stopped_because: string | null;
+          what_it_is: string | null;
         };
         Insert: {
           id?: string;
@@ -2606,6 +2607,7 @@ export type Database = {
           ocr_pages?: number | null;
           ocr_at?: string | null;
           stopped_because?: string | null;
+          what_it_is?: string | null;
         };
         Update: {
           id?: string;
@@ -2631,6 +2633,7 @@ export type Database = {
           ocr_pages?: number | null;
           ocr_at?: string | null;
           stopped_because?: string | null;
+          what_it_is?: string | null;
         };
         Relationships: [];
       };
@@ -8147,6 +8150,7 @@ export type Database = {
           what: string | null;
           storage_path: string | null;
           who_sent_it: string | null;
+          about_document: string | null;
         };
         Relationships: [];
       };
@@ -8164,6 +8168,23 @@ export type Database = {
           documents_held: number | null;
           mailbox_connected: number | null;
           assets_held: number | null;
+        };
+        Relationships: [];
+      };
+      offers_from_usor: {
+        Row: {
+          id: string | null;
+          came_in: string | null;
+          what: string | null;
+          said: string | null;
+          who_sent_it: string | null;
+          storage_path: string | null;
+          kind: string | null;
+          answer: string | null;
+          answered_by: string | null;
+          answered_at: string | null;
+          working_days_waiting: number | null;
+          late: boolean | null;
         };
         Relationships: [];
       };
@@ -8441,6 +8462,10 @@ export type Database = {
       };
       answer_reminder: {
         Args: { p_task_id: string | null; p_status: string | null; p_outcome?: string | null };
+        Returns: undefined;
+      };
+      answer_the_offer: {
+        Args: { p_doc: string | null; p_answer: string | null };
         Returns: undefined;
       };
       approve_vendor_bill: {
@@ -9818,6 +9843,10 @@ export type Database = {
       text_lapse_minutes: {
         Args: Record<string, never>;
         Returns: number;
+      };
+      that_is_not_ours: {
+        Args: { p_doc: string | null };
+        Returns: undefined;
       };
       timer_elapsed_hours: {
         Args: { p_started: string | null };
