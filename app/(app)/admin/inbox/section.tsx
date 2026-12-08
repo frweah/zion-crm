@@ -5,7 +5,15 @@ import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 
 import { DataTable } from "../../data-table";
-import { fmtStamp } from "@/lib/constants";
+import { fmtStamp, PRACTICE_TZ } from "@/lib/constants";
+
+/** The day something arrived, read in the practice's own zone. */
+const fmtDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", {
+    timeZone: PRACTICE_TZ,
+    month: "short",
+    day: "numeric",
+  });
 
 import { InboxView, type PendingRow, type Placeholder } from "./inbox-view";
 
@@ -41,7 +49,14 @@ export default async function InboxSection() {
 
   const [pendingResult, clientsResult, doneResult, placeholderResult, counselorResult, officeResult] =
     await Promise.all([
-    supabase.from("inbox_pending").select("*").order("first_seen", { ascending: false }),
+    /**
+     * Oldest first (owner, 7 December 2026).
+     *
+     * It was newest first, which put the row that had been waiting 86 days at
+     * the bottom of the page — and a queue is worked from the end that has
+     * waited, not from the end that just arrived.
+     */
+    supabase.from("inbox_pending").select("*").order("first_seen", { ascending: true }),
     supabase.from("clients").select("id, name").order("name"),
     supabase.from("inbox_documents").select("state").neq("state", "Pending"),
     // Authorizations USOR has not numbered yet, which a confirmed scan can
@@ -100,7 +115,15 @@ export default async function InboxSection() {
         <div className="card">
           <div className="stat" style={pending.length > 0 ? { color: "var(--gold)" } : undefined}>
             {pending.length}
-            <small>waiting for somebody</small>
+            {/* The count said how many and never how long, and how long is the
+                half that decides whether anybody opens this today. The rows
+                arrive oldest first, so the first one is it. */}
+            <small>
+              waiting for somebody
+              {pending.length > 0 && pending[0].first_seen
+                ? `, the oldest since ${fmtDay(pending[0].first_seen)}`
+                : ""}
+            </small>
           </div>
         </div>
         <div className="card">

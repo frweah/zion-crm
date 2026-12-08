@@ -17,6 +17,7 @@ import { readBillingOffices, readBoParam, matchesBo } from "@/lib/billing-office
 import { BillingOfficeFilter, withBo } from "../billing-office-filter";
 import { ADD_AUTHORIZATION, BILLING_AUTHORIZATIONS } from "@/lib/roles";
 import PendingAuthorizations from "./pending-authorizations";
+import PacketsToConfirm from "./packets";
 import { ImportForm } from "./import/import-form";
 import { Worklist, type WorklistRow } from "./worklist";
 import { BoardGrid } from "./board-grid";
@@ -594,6 +595,9 @@ export default async function BillingPage({
         // used to keep by being no navigation at all.
         addHref={`${withBo("/billing?tab=authorizations&add=1", bo)}#new-authorization`}
       />
+
+      {/* A packet that went out by hand, waiting for somebody to say so (0429). */}
+      {canBill && <PacketsToConfirm />}
 
       {/* §12.1: the authorizations the agent found, waiting for one click. */}
       {canBill && (

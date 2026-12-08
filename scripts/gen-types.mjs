@@ -103,6 +103,9 @@ const RPC_FUNCTIONS = [
   "service_date_for",
   "billing_followups_on",
   "submit_authorization_on_send",
+  // And the same door for a packet that went out by hand (0429).
+  "that_packet_went_out",
+  "that_was_not_a_submission",
   "escalate_unanswered_texts",
   "work_categories_for",
   // The days a person, or their manager, is owed an account of (0356).

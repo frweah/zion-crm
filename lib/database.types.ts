@@ -312,6 +312,9 @@ export type Database = {
           ocr_confidence: number | null;
           ocr_kind: string | null;
           ocr_at: string | null;
+          packet_said: string | null;
+          packet_said_by: string | null;
+          packet_said_at: string | null;
         };
         Insert: {
           id?: string;
@@ -339,6 +342,9 @@ export type Database = {
           ocr_confidence?: number | null;
           ocr_kind?: string | null;
           ocr_at?: string | null;
+          packet_said?: string | null;
+          packet_said_by?: string | null;
+          packet_said_at?: string | null;
         };
         Update: {
           id?: string;
@@ -366,6 +372,9 @@ export type Database = {
           ocr_confidence?: number | null;
           ocr_kind?: string | null;
           ocr_at?: string | null;
+          packet_said?: string | null;
+          packet_said_by?: string | null;
+          packet_said_at?: string | null;
         };
         Relationships: [];
       };
@@ -8025,6 +8034,23 @@ export type Database = {
         };
         Relationships: [];
       };
+      documents_with_no_ending: {
+        Row: {
+          id: string | null;
+          first_seen: string | null;
+          filename: string | null;
+          folder_name: string | null;
+          relative_path: string | null;
+          client_id: string | null;
+          kind: string | null;
+          state: string | null;
+          outcome: string | null;
+          stopped_because: string | null;
+          storage_path: string | null;
+          working_days_waiting: number | null;
+        };
+        Relationships: [];
+      };
       end_of_day_without_note: {
         Row: {
           client_id: string | null;
@@ -8183,6 +8209,27 @@ export type Database = {
           answer: string | null;
           answered_by: string | null;
           answered_at: string | null;
+          working_days_waiting: number | null;
+          late: boolean | null;
+        };
+        Relationships: [];
+      };
+      packets_to_confirm: {
+        Row: {
+          document_id: string | null;
+          client_id: string | null;
+          client_name: string | null;
+          what: string | null;
+          what_arrived: string | null;
+          filed_at: string | null;
+          dated: string | null;
+          suggested_month: string | null;
+          choices: number | null;
+          auth_id: string | null;
+          auth_number: string | null;
+          service_type: string | null;
+          auth_status: string | null;
+          monthly: boolean | null;
           working_days_waiting: number | null;
           late: boolean | null;
         };
@@ -9847,6 +9894,14 @@ export type Database = {
       that_is_not_ours: {
         Args: { p_doc: string | null };
         Returns: undefined;
+      };
+      that_packet_went_out: {
+        Args: { p_doc: string | null; p_auth: string | null; p_month?: string | null };
+        Returns: string;
+      };
+      that_was_not_a_submission: {
+        Args: { p_doc: string | null };
+        Returns: string;
       };
       timer_elapsed_hours: {
         Args: { p_started: string | null };

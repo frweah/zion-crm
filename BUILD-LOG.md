@@ -14482,3 +14482,76 @@ what makes it a guard rather than a cleanup. Both halves were proved by
 putting the fault back inside the script's own begin/rollback — the trigger
 dropped, and a status written onto a live application behind the history's
 back.
+
+## A packet sent from Outlook is a question with two answers
+
+There is one door that marks an authorization submitted and it is the one that
+sends the packet: a form emailed from the client's record calls
+`submit_authorization_on_send`, which moves Authorized → Due → Submitted,
+raises the invoice and starts the fourteen-day chase. A packet put together in
+Word and emailed from Outlook calls none of that. The only trace it leaves is
+the copy filed in the client's folder, and the agent files that copy within
+fifteen minutes of it landing.
+
+So the copy is the question. Two kinds of paper raise it — an invoice, and a
+signed USOR 148, which is the CRP billable-hours form a packet is built around
+— and both answers are recorded, because a question nobody can say no to is a
+list that stops being read. "It went out" goes through the send door itself, so
+there is still one place a status moves and one place an invoice is raised.
+"Not a submission" records that and nothing else. A 148 does not prove a packet
+went out: it proves the client signed the hours, which is the step before, and
+a second copy of an invoice already paid arrives after.
+
+**The live answer rewrote the rule.** The view was written asking for open
+authorizations without saying which of the two a monthly one is, and on 8
+December it named 64 pieces of paper. Fifty-two of them proposed a *child* —
+Job Coaching carries a parent holding the authorization and a child holding
+each month — and every one of those children was December's, offered to answer
+paper filed in September and October. Ten children of one client read as ten
+authorizations to choose between. The send door had been right all along: it
+resolves the family from whichever of them it is handed and finds or opens the
+child for the month it is given. It was the question that was wrong. Asked of
+the family instead, with a monthly family live while its dates still cover
+today and a one-time authorization answered once, the list is six pieces of
+paper across three clients, four of them on one Job Placement authorization.
+Nothing proposes a child.
+
+That is the whole reason the migration was applied before anything was built on
+top of it. A view read in a migration file says what the question was meant to
+be; the practice's own data says what it is.
+
+**The queue announces itself.** 0430 adds one engine item for the whole
+document queue, to whichever desk `org_settings.intake_staff_id` names, oldest
+first, and only once the oldest has waited past a working day — so it is never
+anything but work for today. Asked as a rule rather than written as a name,
+which is the same source 0309's chase already uses.
+
+Home would have dropped it. The scope-'person' loop had been discarding every
+engine item with no client against it since 0405, which is most of the ways the
+engine answers, so the queue item would have been invisible to the person whose
+queue it is from the day it was added. Those rows now gather into "Waiting on
+you" above the day's clients.
+
+**A PDF with no ending is a list of its own.** 0431 asks the negation: a
+document in no one of the five endings — filed on a record, sorted as not ours,
+set aside, in the queue, or answered by a person. Over all 1,028 documents the
+live answer is one row, a USOR 94 from 13 September that was filed as a note,
+carries no client on the row and reached nobody's record. That is a data fault
+and report-first applies, so it is reported rather than fixed. The first two
+drafts of the view were both wrong — one forgot that 'Not ours' and 'Ignored'
+are endings and named 42 rows, thirty-six of them correctly sorted circulars —
+which is why the rule lives in the view and the verify script asks it. A verify
+script holding its own copy of a five-part rule agrees with the practice on the
+day it is written and never again.
+
+**`check-packets` passed three of its own faults until they were put back.** It
+reads the recogniser out of the migration, builds it, and runs it beside
+`looksLikeAPacket` over the names this practice files — the scanner's
+`2148_001.pdf`, `form 148 case mgr.pdf`, `billables.pdf`. Three assertions
+passed the fault they were written for: `category = 'Invoice'` appears twice in
+the view and the check found the label rather than the filter; a function's
+name was read as a substring, so renaming it to `that_was_not_a_submission_`
+passed; and the send door is named in the migration's own header, so a
+migration that called `set_authorization_status` instead still matched. All
+three ask for the call or the clause now, and eleven faults each fire their own
+sentence.

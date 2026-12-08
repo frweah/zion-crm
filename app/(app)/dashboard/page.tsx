@@ -17,7 +17,7 @@ import type { Role } from "@/lib/roles";
 import { MicrosoftCard } from "./microsoft-card";
 import { hasScope, ONLINE_MEETING_SCOPE } from "@/lib/microsoft";
 import { WorkTimer } from "../hours/work-timer";
-import { byKind, kindCount, worstFirst, type NextStep } from "@/lib/next-steps";
+import { byKind, kindCount, kindWord, worstFirst, type NextStep } from "@/lib/next-steps";
 import { PageHead } from "../page-head";
 import { mailWaiting } from "../inbox-mail";
 import { markConversationRead, snoozeAlert } from "./day-actions";
@@ -349,8 +349,21 @@ export default async function DashboardPage({
     p_client: null,
   });
   const byClient = new Map<string, NextStep[]>();
+  /**
+   * The person's own work that is nobody's client.
+   *
+   * The engine has answered with these since 0405 - an open task with no
+   * client on it, and since 0430 the document queue - and this page threw
+   * every one of them away on the next line, because it was written to group
+   * rows by client and a row with no client has no group. Margaret's queue
+   * item would have been dropped the day it was added.
+   */
+  const notAboutAClient: NextStep[] = [];
   for (const row of (dueRows ?? []) as NextStep[]) {
-    if (!row.client_id) continue;
+    if (!row.client_id) {
+      notAboutAClient.push(row);
+      continue;
+    }
     const list = byClient.get(row.client_id);
     if (list) list.push(row);
     else byClient.set(row.client_id, [row]);
@@ -841,6 +854,34 @@ export default async function DashboardPage({
           </ul>
         )}
       </section>
+
+      {/* ── theirs, and about no one client ──────────────────── */}
+      {notAboutAClient.length > 0 && (
+        <section className="day-section" aria-labelledby="day-mine">
+          <h2 className="h2" id="day-mine">
+            Waiting on you
+          </h2>
+          <ul className="day-list">
+            {worstFirst(notAboutAClient)
+              .slice(0, 6)
+              .map((item, i) => (
+                <li key={`${item.kind}-${i}`}>
+                  <span className="day-main">
+                    <b>{kindWord(item.kind)}</b>
+                  </span>
+                  <span className="day-actions">
+                    <Link
+                      className={"btn ghost" + (item.severity <= 1 ? " day-soon" : "")}
+                      href={item.action_href}
+                    >
+                      {item.what}
+                    </Link>
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
 
       {/* ── my clients today ─────────────────────────────────── */}
       {hasCaseload && (

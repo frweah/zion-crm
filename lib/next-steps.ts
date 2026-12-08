@@ -58,6 +58,11 @@ export const KIND_WORD: Record<string, string> = {
   retention: "Placement",
   consent: "Consent",
   quiet: "Quiet",
+  /**
+   * The document queue (0430), which is one item for the whole queue rather
+   * than one per document, and the only kind that is about no client at all.
+   */
+  queue: "Documents",
 };
 
 /** The kinds this vocabulary knows. */
@@ -128,6 +133,9 @@ export function kindCount(kind: string, n: number): string {
   if (kind === "quiet") return n === 1 ? "1 client quiet" : `${n} clients quiet`;
   if (kind === "consent") return n === 1 ? "1 consent to record" : `${n} consents to record`;
   if (kind === "form") return n === 1 ? "1 form blocking billing" : `${n} forms blocking billing`;
+  // There is one of these or none, and "1 documents" is not a count of
+  // anything. The number it carries is in the item's own words.
+  if (kind === "queue") return `${n} document queue`;
   return n === 1 ? `1 ${word.toLowerCase()}` : `${n} ${word.toLowerCase()}s`;
 }
 
