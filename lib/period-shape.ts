@@ -66,8 +66,9 @@ export function audienceAdmits(reader: Audience, item: Audience): boolean {
  *
  * Excluded as a *narrative* source and not deleted. The end-of-day rows with
  * nothing behind them on the client record are surfaced to staff instead -
- * see `endOfDayNeedsANote` below - because discarding them quietly is how
- * real work disappears from the record.
+ * see the view `end_of_day_without_note` (0432), which is the one place that
+ * rule lives - because discarding them quietly is how real work disappears
+ * from the record.
  */
 export const ADMIN_CONTACT_METHODS = [
   "End of day report",
@@ -596,33 +597,19 @@ export function offers(items: PeriodItem[]): PeriodItem[] {
 }
 
 // ── the logging gap ───────────────────────────────────────────
-
-/**
- * An end-of-day entry with nothing on the client record behind it.
- *
- * 87.5% of November's end-of-day rows - 238 of 272 - have a note for the same
- * client within two days, so the substance is recorded properly and dropping
- * the end-of-day row loses nothing. The other 34 are a logging gap: somebody
- * reported something at the end of the day and it never reached the client's
- * record.
- *
- * Those are a flag on Home -> Today, not a silent exclusion. Two days either
- * side, because an end-of-day report written on the Friday about Thursday's
- * work is the ordinary case and not a gap.
- */
-export const NOTE_WITHIN_DAYS = 2;
-
-export function endOfDayNeedsANote(
-  eod: { date: string },
-  noteDates: readonly string[],
-): boolean {
-  const day = Date.parse(`${eod.date.slice(0, 10)}T00:00:00Z`);
-  const window = NOTE_WITHIN_DAYS * 86400000;
-  return !noteDates.some((d) => {
-    const at = Date.parse(`${d.slice(0, 10)}T00:00:00Z`);
-    return Number.isFinite(at) && Math.abs(at - day) <= window;
-  });
-}
+//
+// There is deliberately no rule here.
+//
+// An end-of-day entry with nothing on the client record behind it is a flag
+// on Home -> Today and an item on `ClientPeriod.gaps`, and both of them read
+// one implementation: the view `end_of_day_without_note`, as 0432 left it.
+//
+// This file used to hold a second copy, `endOfDayNeedsANote`, back when the
+// rule was a number of days and `check-client-period` could hold the two to
+// the same number. The rule is now about words - a note answers an entry when
+// it shares one with it - and prebuild has no database to ask, so a copy here
+// would be a second answer nobody could compare. `verify_the_end_of_day_gaps`
+// proves the one that exists.
 
 // ── applications that were typed into a note ──────────────────
 

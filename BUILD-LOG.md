@@ -14555,3 +14555,44 @@ passed; and the send door is named in the migration's own header, so a
 migration that called `set_authorization_status` instead still matched. All
 three ask for the call or the clause now, and eleven faults each fire their own
 sentence.
+
+## The outcome heard this week belonged to last week's application
+
+Phase A's acceptance tests were asked for as a report, and they found two
+faults in the assembly layer. Both are now fixed, both are held by
+`check-client-period`, and the before and after were measured on the live
+database rather than reasoned about.
+
+**An outcome was dated by the application it belonged to.** The status line of
+an application template — declined, hired, background check — was read inside a
+block that had already been abandoned when the application's own date fell
+outside the period. That is the ordinary shape of a week: you apply one week
+and you hear the next. The week of 30 November 2026 lost seven client items
+that way, across two clients, and three of them were the whole of one client's
+week — one employer's decline on the Monday and two background checks on the
+Wednesday, against applications typed up late for work done on 23 November.
+His week reported "nothing to report from our side". The application is still
+dated by the template's date line and still only reported when that date is in
+the period; the outcome now has its own window, and nothing is counted twice
+because the job-history board is read unwindowed and the board row wins.
+
+The first measurement of this said six, and that is the more interesting half.
+It asked the question by reading the same week twice — once from 30 November,
+once from 9 November — and counting what the narrow read dropped. An outcome
+whose application was typed before 9 November is absent from both reads, so
+that number is a floor. **A window cannot be used to measure what a window
+loses**, and the only measure that answers is the code with the fault and the
+code without it, against the same database.
+
+**The end-of-day rule existed twice.** `lib/period-shape.ts` carried
+`endOfDayNeedsANote` and `NOTE_WITHIN_DAYS`, and the assembly layer computed
+the flag from them with its own ±2-day read of `notes`, while Home → Today
+asked the view. Two answers to one question, and nothing compared them. The
+TypeScript copy is deleted; both consumers read `end_of_day_without_note`, and
+`check-client-period` now asserts the copy is *gone* rather than asserting it
+agrees — a check that two implementations agree is a check that passes the week
+one of them changes.
+
+Reading the view also brought 0432's rule with it, which is the point of having
+one: the week went from 9 flagged client-days to 26. The four entries saying a
+client had been hired are four of them.

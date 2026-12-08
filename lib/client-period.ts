@@ -7,7 +7,6 @@ import {
   audienceForContact,
   audienceForNote,
   collapse,
-  endOfDayNeedsANote,
   hoursAreService,
   isStanding,
   sameApplicationDay,
@@ -80,9 +79,9 @@ export type ClientPeriod = {
   /**
    * End-of-day entries with nothing on the client record behind them.
    *
-   * Not an exclusion - a flag. See `endOfDayNeedsANote` and the view
-   * `end_of_day_without_note`, which asks the same question of the whole
-   * practice for Home -> Today.
+   * Not an exclusion - a flag. The rule is the view
+   * `end_of_day_without_note` (0432), which Home -> Today reads as well:
+   * one question, one implementation, in the database.
    */
   gaps: { date: string }[];
 };
@@ -439,20 +438,21 @@ export async function assembleClientPeriod(
 
     for (const block of parsed.blocks) {
       const on = block.on ?? typed;
-      if (!inRange(on)) continue;
       const onBoard = (applications.data ?? []).some(
         (m) => m.applied_on && sameApplicationDay(day(m.applied_on), on),
       );
       if (onBoard) continue;
-      put({
-        source: "notes",
-        date: on,
-        kind: "application",
-        service,
-        audience,
-        employer: block.employer,
-        title: block.title,
-      });
+      if (inRange(on)) {
+        put({
+          source: "notes",
+          date: on,
+          kind: "application",
+          service,
+          audience,
+          employer: block.employer,
+          title: block.title,
+        });
+      }
       /**
        * The status line, where it says something happened.
        *
@@ -461,6 +461,25 @@ export async function assembleClientPeriod(
        * announce a decision on the morning it was applied for. An outcome is
        * the client's own business, the same as a board outcome (0423's
        * `job_status_history` branch above).
+       *
+       * **Its own window, not the application's.** This used to sit behind a
+       * `continue` on the application's date, so an outcome read off the
+       * portal inside the period was dropped whenever the application it
+       * belonged to was made before the period - which is the ordinary case
+       * for a week: you apply one week and you hear the next. The practice's
+       * own week of 30 November 2026 lost seven client items that way, across
+       * two clients, three of them the whole of one client's week: declined by
+       * one employer on the Monday and two background checks on the Wednesday,
+       * against applications typed up a week late for work done on 23
+       * November. That week reported "nothing to report from our side".
+       *
+       * Seven is the before-and-after count on the live database. A first
+       * measurement said six, because it asked the question by reading the
+       * same week twice - once from 30 November and once from 9 November - and
+       * counting what the narrow read dropped. An outcome whose application
+       * was typed before 9 November is missing from both reads, so that
+       * measure is a floor rather than the number. A window cannot be used to
+       * measure what a window loses.
        */
       if (statusSaysSomethingHappened(block.status) && inRange(typed)) {
         put({
@@ -675,26 +694,28 @@ export async function assembleClientPeriod(
 
   // ── the logging gap ─────────────────────────────────────────
   //
-  // Asked of the dates alone: every end-of-day row in the window, against
-  // every note date within two days of it. The note dates come from a window
-  // widened by the same two days, or an end-of-day entry on the Monday would
-  // be called a gap because its note landed on the Sunday before the period.
-  const eodDates = (contacts.data ?? [])
-    .filter((c) => (c.method ?? "") === "End of day report" && c.date)
-    .map((c) => day(c.date));
-  let gaps: { date: string }[] = [];
-  if (eodDates.length) {
-    const { data: near } = await supabase
-      .from("notes")
-      .select("at")
-      .eq("client_id", clientId)
-      .gte("at", shift(fromDay, -2))
-      .lte("at", shift(toDay, 2));
-    const noteDates = (near ?? []).map((n) => day(n.at));
-    gaps = [...new Set(eodDates)]
-      .filter((date) => endOfDayNeedsANote({ date }, noteDates))
-      .map((date) => ({ date }));
-  }
+  // Asked of the database, not worked out here.
+  //
+  // The rule used to live twice: `end_of_day_without_note` for Home -> Today
+  // and a twin in lib/period-shape.ts for this function, with
+  // `check-client-period` holding the two to the same number of days. That
+  // was tolerable while the rule *was* a number. It is not a number any more
+  // (0432): an end-of-day entry is answered by a note that shares a word with
+  // it, not by a note that merely exists nearby, and prebuild has no database
+  // to ask, so a second copy of a rule about words would be a second answer
+  // nobody could compare. One implementation, in the view the screen reads.
+  //
+  // The view is `security_invoker`, so a person asking for a client they may
+  // not read gets no rows rather than an error, and the scheduler sees
+  // everything - which is the same arrangement as every other read here.
+  const { data: gapRows } = await supabase
+    .from("end_of_day_without_note")
+    .select("date")
+    .eq("client_id", clientId)
+    .gte("date", fromDay)
+    .lte("date", toDay)
+    .order("date");
+  const gaps: { date: string }[] = (gapRows ?? []).map((g) => ({ date: day(g.date) }));
 
   return {
     client_id: clientId,
@@ -735,9 +756,3 @@ function sayDateSafe(iso: string | null): string {
   });
 }
 
-/** A date moved by whole days, as a date-only string. */
-function shift(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}

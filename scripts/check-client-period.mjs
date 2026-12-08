@@ -34,7 +34,7 @@
  * failure whatever the renderer does with it.
  *
  * **That the two halves of the end-of-day rule agree.** The dashboard asks
- * the view and the assembler asks `NOTE_WITHIN_DAYS`, and a dashboard that
+ * the view and the assembler reads the same view, and a dashboard that
  * flagged a row the assembler had quietly kept would send somebody looking
  * for work that was never missing.
  */
@@ -49,14 +49,12 @@ import {
   NARRATIVE_CONTACT_METHODS,
   NEEDS_READING_NOTE_TYPE,
   NOTE_IS_FOR,
-  NOTE_WITHIN_DAYS,
   PERSONAL_CATEGORY,
   audienceAdmits,
   audienceForContact,
   audienceForNote,
   collapse,
   dedupeKey,
-  endOfDayNeedsANote,
   forAudience,
   hoursAreService,
   applicationNeedsAnEmployer,
@@ -531,12 +529,33 @@ console.log("what the assembly layer reads");
    */
   if (!/for \(const block of parsed\.blocks\)/.test(period)) {
     fail("the application notes are not read block by block, so a note holding five applications contributes one line or none");
-  } else if (!/const on = block\.on \?\? typed;\s+if \(!inRange\(on\)\) continue;/.test(period)) {
-    // The two lines together, not either one: `if (!inRange(on)) continue` is
-    // also the retention-check filter two hundred lines down, and asking for
-    // it anywhere passed a tree whose application blocks had no date filter
-    // at all. The fault-injection run of 7 December 2026 caught it.
+  } else if (
+    !/const on = block\.on \?\? typed;/.test(period) ||
+    !/if \(inRange\(on\)\) \{\s*put\(\{\s*source: "notes",\s*date: on,\s*kind: "application"/.test(period)
+  ) {
+    // The gate and the line it guards together, not `inRange(on)` anywhere:
+    // the same expression is the retention-check filter two hundred lines
+    // down, and asking for it loosely passed a tree whose application blocks
+    // had no date filter at all. The fault-injection run of 7 December 2026
+    // caught that.
     fail("an application is dated by when the note was typed rather than by the template's own date line");
+  } else if (
+    /const on = block\.on \?\? typed;[\s\S]*?kind: "job_outcome"/.test(period) &&
+    /const on = block\.on \?\? typed;[\s\S]*?if \(!inRange\(on\)\) continue;[\s\S]*?kind: "job_outcome"/.test(period)
+  ) {
+    /**
+     * The defect of 8 December 2026, put back as its own question.
+     *
+     * The outcome used to sit behind a `continue` on the *application's*
+     * date, so an outcome read off an employer's portal inside the period
+     * was dropped whenever the application was made before it - which is the
+     * ordinary case for a week. Six client items went missing from the week
+     * of 30 November, three of them one client's entire week: declined by
+     * one employer and two background checks, all reported as nothing.
+     */
+    fail(
+      "an outcome is dropped when the application it belongs to falls outside the period, so a decision heard this week about last week's application is reported as nothing",
+    );
   } else if (!/onBoard\) continue/.test(period) || !/sameApplicationDay/.test(period)) {
     fail("an application on the board and in a note is counted twice");
   } else if (!/parsed\.unread > 0 \|\| parsed\.form === null[\s\S]{0,300}?offered: true/.test(period)) {
@@ -608,26 +627,55 @@ console.log("standing facts");
 console.log("");
 console.log("the end-of-day entries with no note behind them");
 {
-  const gapless = endOfDayNeedsANote({ date: "2026-11-30" }, ["2026-12-01"]);
-  if (gapless) {
-    fail("an end-of-day entry with a note the next day is called a gap");
-  } else if (!endOfDayNeedsANote({ date: "2026-11-30" }, ["2026-12-04"])) {
-    fail("an end-of-day entry whose nearest note is four days away is not called a gap");
-  } else if (!endOfDayNeedsANote({ date: "2026-11-30" }, [])) {
-    fail("an end-of-day entry with no note at all is not called a gap");
+  /**
+   * One implementation, and this is the check that there is only one.
+   *
+   * The rule was a number of days until 0432, and a number can live in two
+   * languages with a check holding them equal. It is now about words - an
+   * end-of-day entry is answered by a note that shares one with it - and
+   * prebuild has no database, so a second copy in TypeScript would be a
+   * second answer nobody could compare. So the assertion inverted: the copy
+   * must be *gone*, and the assembler must ask the view.
+   */
+  const shape = src("lib/period-shape.ts");
+  if (/export function endOfDayNeedsANote|export const NOTE_WITHIN_DAYS/.test(shape)) {
+    fail(
+      "lib/period-shape.ts holds its own end-of-day rule again, so Home and the assembly layer can disagree about whose work went unrecorded",
+    );
   } else {
-    ok(`a note within ${NOTE_WITHIN_DAYS} days answers an end-of-day entry, and nothing further out does`);
+    ok("the rule is not duplicated in TypeScript");
   }
 
-  // The view and the rule are one number in two languages.
-  const migration = src("supabase/migrations/0425_the_end_of_day_entries_with_no_note_behind_them.sql");
+  const period = src("lib/client-period.ts");
+  if (!/from\("end_of_day_without_note"\)/.test(period)) {
+    fail("the assembly layer does not read the end-of-day view, so its gaps come from somewhere else");
+  } else if (/\.from\("notes"\)[\s\S]{0,200}?c\.date - 2/.test(period)) {
+    fail("the assembly layer works the end-of-day gaps out for itself as well as reading the view");
+  } else {
+    ok("the assembly layer asks the view for its gaps");
+  }
+
+  // And the rule itself, read out of the migration that holds it.
+  const migration = src("supabase/migrations/0432_a_note_nearby_is_not_the_same_as_the_note.sql");
   const window = migration.match(/n\.at between c\.date - (\d+) and c\.date \+ (\d+)/);
   if (!window) {
-    fail("the view does not ask for a note within a window of the end-of-day entry, so the dashboard and the assembler cannot agree");
-  } else if (Number(window[1]) !== NOTE_WITHIN_DAYS || Number(window[2]) !== NOTE_WITHIN_DAYS) {
-    fail(`the view allows ${window[1]}/${window[2]} days and the assembler allows ${NOTE_WITHIN_DAYS} — one of them is flagging work the other kept`);
+    fail("the view does not ask for a note within a window of the end-of-day entry");
+  } else if (window[1] !== window[2]) {
+    fail(`the view allows ${window[1]} days before an entry and ${window[2]} after, so a Friday report about Thursday is judged differently from the reverse`);
   } else {
-    ok(`the view and the assembler both allow ${NOTE_WITHIN_DAYS} days`);
+    ok(`the view looks ${window[1]} days either side of an entry`);
+  }
+
+  if (!/note_covers_the_entry\(\s*\n?\s*concat_ws\(' ', c\.topic, c\.outcome\), n\.text\)/.test(migration)) {
+    fail(
+      "the view asks only whether a note exists nearby, not whether it is about the same work — which is the fault of 8 December 2026: four entries saying a client had been hired were called covered by a note about his monthly report",
+    );
+  } else if (!/cardinality\(q\.ws\) < 4/.test(migration)) {
+    fail("the rule has no floor, so an entry with nothing distinctive in it is flagged as missing work");
+  } else if (!/exists \(select 1 from unnest\(q\.ws\) as x where x = any \(q\.ns\)\)/.test(migration)) {
+    fail("the rule no longer asks whether one distinctive word is shared");
+  } else {
+    ok("an entry is answered by a note that shares a word with it, and an entry with nothing in it is not asked about");
   }
 
   if (!/security_invoker = true/.test(migration)) {
