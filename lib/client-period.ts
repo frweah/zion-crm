@@ -2,6 +2,7 @@ import "server-only";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FAMILY_OF, type ServiceFamily } from "./report-shape.ts";
+import { parseApplicationNote } from "./application-notes.ts";
 import {
   audienceForContact,
   audienceForNote,
@@ -9,8 +10,13 @@ import {
   endOfDayNeedsANote,
   hoursAreService,
   isStanding,
+  sameApplicationDay,
   sentenceFor,
+  shiftDay,
+  statusSaysSomethingHappened,
   taskIsTheSystemTalking,
+  NOTE_TYPED_EARLIER_DAYS,
+  NOTE_TYPED_LATER_DAYS,
   type Audience,
   type ItemKind,
   type PeriodItem,
@@ -152,6 +158,7 @@ export async function assembleClientPeriod(
   const [
     contacts,
     noteRows,
+    applicationNoteRows,
     texts,
     mail,
     applications,
@@ -179,6 +186,30 @@ export async function assembleClientPeriod(
       .gte("at", fromDay)
       .lte("at", toDay)
       .order("at"),
+    /**
+     * The one read in this file that opens a note, and the only one in the
+     * codebase.
+     *
+     * `type = 'Application submitted'` only, and the body goes straight into
+     * `parseApplicationNote`, which returns four labelled fields and has no
+     * field that can carry a sentence somebody wrote. The reasoning, the
+     * guards and the measurement that forced it are all in
+     * `lib/application-notes.ts`; `check-application-notes` holds the parser
+     * to them and `check-client-period` asserts that this is the only select
+     * that names `text` and that `n.text` reaches nothing but the parser.
+     *
+     * Widened either side of the period because the template carries its own
+     * date line and the note's own date is only when somebody typed it.
+     */
+    supabase
+      .from("notes")
+      .select("at, type, category, text")
+      .eq("client_id", clientId)
+      .eq("type", "Application submitted")
+      .gte("at", shiftDay(fromDay, -NOTE_TYPED_EARLIER_DAYS))
+      .lte("at", shiftDay(toDay, NOTE_TYPED_LATER_DAYS))
+      .order("at")
+      .limit(200),
     // No `body`.
     supabase
       .from("sms_messages")
@@ -363,40 +394,9 @@ export async function assembleClientPeriod(
                 ? "employer"
                 : "contact";
     const family = FAMILY_OF_CATEGORY[(n.category ?? "").trim()] ?? null;
-    /**
-     * An application logged as a note is the same application, where the
-     * board has it, and an offer where it does not.
-     *
-     * Since 1 November the practice has recorded 91 applications as notes and
-     * 3 on the job board, so this is the ordinary case rather than the
-     * exception. A note carries no employer column, and an application
-     * without an employer is not a line anybody can read - so it goes to the
-     * approver, who can see the note, instead of being printed as "applied to
-     * an employer" or dropped.
-     *
-     * Where the board does hold the same application, within two days either
-     * way, the note is the second record of one fact and is left out
-     * entirely. `collapse` cannot see that: the two sentences differ, because
-     * only one of them can name the employer.
-     */
-    if (kind === "application") {
-      const onBoard = (applications.data ?? []).some(
-        (m) =>
-          m.applied_on &&
-          Math.abs(Date.parse(`${day(m.applied_on)}T00:00:00Z`) - Date.parse(`${day(n.at)}T00:00:00Z`)) <=
-            2 * 86400000,
-      );
-      if (onBoard) continue;
-      put({
-        source: "notes",
-        date: day(n.at),
-        kind,
-        service: serviceFor(family) ?? development,
-        audience,
-        offered: true,
-      });
-      continue;
-    }
+    // An application logged as a note is read out of the note's own
+    // template, below, where the employer and the job title are.
+    if (kind === "application") continue;
     put({
       source: "notes",
       date: day(n.at),
@@ -405,6 +405,101 @@ export async function assembleClientPeriod(
       audience,
       offered: needsReading,
     });
+  }
+
+  // ── the applications typed into a note ──────────────────────
+  /**
+   * 91 of the practice's last 94 applications, read out of the template they
+   * were typed into.
+   *
+   * Three rules, and the order of them is the point:
+   *
+   *   The *block's* date decides whether an application belongs to the
+   *   period, not the note's. A note typed on 7 December holding an 8 October
+   *   application contributes nothing to December's first week.
+   *
+   *   An application the job board already holds within two days is the same
+   *   application, and the board's row is the one that is kept - it has a
+   *   match id, so a reply about it can be resolved. `collapse` cannot do
+   *   this: the two sentences are only the same string when both name the
+   *   same employer in the same words.
+   *
+   *   Whatever the parser could not read is offered to the approver rather
+   *   than dropped. That is the whole of the risk the parser carries: a
+   *   template the practice changes stops producing lines and starts
+   *   producing "an application logged as a note" for somebody to look at.
+   */
+  for (const n of applicationNoteRows.data ?? []) {
+    if (!n.at) continue;
+    const typed = day(n.at);
+    const { audience } = audienceForNote({ category: n.category, type: n.type });
+    const family = FAMILY_OF_CATEGORY[(n.category ?? "").trim()] ?? null;
+    const service = serviceFor(family) ?? development;
+    const parsed = parseApplicationNote(n.text);
+
+    for (const block of parsed.blocks) {
+      const on = block.on ?? typed;
+      if (!inRange(on)) continue;
+      const onBoard = (applications.data ?? []).some(
+        (m) => m.applied_on && sameApplicationDay(day(m.applied_on), on),
+      );
+      if (onBoard) continue;
+      put({
+        source: "notes",
+        date: on,
+        kind: "application",
+        service,
+        audience,
+        employer: block.employer,
+        title: block.title,
+      });
+      /**
+       * The status line, where it says something happened.
+       *
+       * Dated the day the note was typed, which is when somebody read it off
+       * the employer's portal - not the application's own date, which would
+       * announce a decision on the morning it was applied for. An outcome is
+       * the client's own business, the same as a board outcome (0423's
+       * `job_status_history` branch above).
+       */
+      if (statusSaysSomethingHappened(block.status) && inRange(typed)) {
+        put({
+          source: "notes",
+          date: typed,
+          kind: "job_outcome",
+          service,
+          audience,
+          employer: block.employer,
+          title: block.title,
+          status: block.status,
+        });
+      }
+    }
+
+    /**
+     * What the parser could not read, offered rather than dropped - unless
+     * the board already holds an application of that client's from the same
+     * couple of days, in which case the note is almost certainly the second
+     * record of it and the approver does not need to be asked twice.
+     *
+     * Three of the practice's 91 are a single sentence of prose, and two of
+     * those three are the two applications of the one client who also uses
+     * the board. Offering those two would put an "add?" under a line the
+     * report already carries.
+     */
+    const alreadyOnTheBoard = (applications.data ?? []).some(
+      (m) => m.applied_on && sameApplicationDay(day(m.applied_on), typed),
+    );
+    if ((parsed.unread > 0 || parsed.form === null) && inRange(typed) && !alreadyOnTheBoard) {
+      put({
+        source: "notes",
+        date: typed,
+        kind: "application",
+        service,
+        audience,
+        offered: true,
+      });
+    }
   }
 
   // ── texts, mail and confirmed calls ─────────────────────────

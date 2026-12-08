@@ -436,20 +436,62 @@ console.log("what the assembly layer reads");
   const freeText = ["text", "body", "subject", "topic", "outcome", "transcript", "turns", "summary", "notes", "description", "title"];
   const allowed = { title: ["client_job_history", "client_application_status", "placements"] };
   const offenders = [];
+  const opensANote = [];
   for (const list of selects) {
-    for (const column of list.split(",").map((c) => c.trim())) {
+    const columns = list.split(",").map((c) => c.trim());
+    if (columns.includes("text")) opensANote.push(list);
+    for (const column of columns) {
       if (!freeText.includes(column)) continue;
       // `title` is a job title and a placement's role, which are the
       // employer's words rather than the practice's, and test 1 asks for one
-      // by name. Every other free-text column is a failure wherever it is.
-      if (allowed[column]) continue;
+      // by name. `text` is the application template, held to the four rules
+      // below. Every other free-text column is a failure wherever it is.
+      if (allowed[column] || column === "text") continue;
       offenders.push(column);
     }
   }
   if (offenders.length) {
     fail(`the assembly layer selects ${[...new Set(offenders)].join(", ")} — staff writing is one renderer away from a counselor`);
   } else {
-    ok("no note body, message body, mail subject, contact topic or transcript is selected at all");
+    ok("no message body, mail subject, contact topic or transcript is selected at all");
+  }
+
+  /**
+   * The one read that opens a note, held to being the one read that opens a
+   * note.
+   *
+   * The owner chose on 7 December 2026 to parse the application template
+   * rather than lose 91 of 94 applications, so "no free-text column is read"
+   * stopped being true and had to be replaced by something stronger than a
+   * promise: exactly one select may name `text`, it may only be the
+   * `Application submitted` read, and the value it returns may reach nothing
+   * but the parser. Each of the three is a separate question, because each
+   * fails on its own - a second read, a widened filter, or one line that
+   * puts `n.text` into a sentence.
+   */
+  if (opensANote.length !== 1) {
+    fail(`${opensANote.length} select lists name text, and exactly one - the application template - may`);
+  } else if (!/\.eq\(\s*"type",\s*"Application submitted"\s*\)/.test(period)) {
+    fail("the read that opens a note is not filtered to the application template");
+  } else {
+    ok("one select names text, and it is the application template");
+  }
+
+  const usesTheBody = [...period.matchAll(/\bn\.text\b/g)].length;
+  const toTheParser = [...period.matchAll(/parseApplicationNote\(\s*n\.text\s*\)/g)].length;
+  if (usesTheBody !== 1 || toTheParser !== 1) {
+    fail(`the note body is used ${usesTheBody} times and reaches the parser ${toTheParser} times — it may only reach the parser`);
+  } else {
+    ok("the note body reaches the parser and nothing else");
+  }
+
+  // The parser's own output, which is the other half: a block carries four
+  // labelled fields, and `put` is handed them by name rather than spread, so
+  // a fifth field added to the parser cannot arrive in a sentence unnoticed.
+  if (/\.\.\.\s*block\b/.test(period)) {
+    fail("a parsed block is spread into an item, so a new field on it reaches a report without anybody deciding to put it there");
+  } else {
+    ok("a parsed block is read field by field, never spread");
   }
 
   // The tables that are never a source.
@@ -476,14 +518,31 @@ console.log("what the assembly layer reads");
     ok("only a confirmed recording is read");
   }
 
-  // An application logged as a note is offered, and not printed; and where
-  // the board holds the same one it is not counted twice.
-  if (!/if \(kind === "application"\)[\s\S]{0,900}?offered: true/.test(period)) {
-    fail("an application logged as a note is not offered to the approver, so 91 of the practice's 94 applications are printed or dropped");
-  } else if (!/onBoard\) continue/.test(period)) {
+  /**
+   * An application typed into a note: read out of the template, dated by the
+   * template, not counted twice, and never silently lost.
+   *
+   * Four questions, one per rule, because the branch they describe is where
+   * 91 of the practice's last 94 applications come from and each rule fails
+   * on its own. The dating one is the easiest to get wrong and the hardest to
+   * see: `block.on ?? typed` reads almost identically to `typed`, and the
+   * difference is whether an October application turns up in December's
+   * first week.
+   */
+  if (!/for \(const block of parsed\.blocks\)/.test(period)) {
+    fail("the application notes are not read block by block, so a note holding five applications contributes one line or none");
+  } else if (!/const on = block\.on \?\? typed;\s+if \(!inRange\(on\)\) continue;/.test(period)) {
+    // The two lines together, not either one: `if (!inRange(on)) continue` is
+    // also the retention-check filter two hundred lines down, and asking for
+    // it anywhere passed a tree whose application blocks had no date filter
+    // at all. The fault-injection run of 7 December 2026 caught it.
+    fail("an application is dated by when the note was typed rather than by the template's own date line");
+  } else if (!/onBoard\) continue/.test(period) || !/sameApplicationDay/.test(period)) {
     fail("an application on the board and in a note is counted twice");
+  } else if (!/parsed\.unread > 0 \|\| parsed\.form === null[\s\S]{0,300}?offered: true/.test(period)) {
+    fail("a note the parser could not read is dropped instead of being offered to the approver");
   } else {
-    ok("an application logged as a note is offered, and not counted twice where the board has it");
+    ok("an application is read out of the template, dated by it, counted once, and offered where it cannot be read");
   }
 
   // And the withholding rule: no counter, no announcement.

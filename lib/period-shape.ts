@@ -623,3 +623,88 @@ export function endOfDayNeedsANote(
     return Number.isFinite(at) && Math.abs(at - day) <= window;
   });
 }
+
+// ── applications that were typed into a note ──────────────────
+
+/**
+ * How far either side of the period the application notes are read.
+ *
+ * The parser in `lib/application-notes.ts` takes the application's date from
+ * the template's own date line, not from when the note was typed, which means
+ * a block inside the period can sit in a note typed outside it. Five of the
+ * practice's application notes were typed on 7 December 2026 and carry
+ * applications from 8 October to 3 December.
+ *
+ * So the read is widened and the *block* date decides what belongs to the
+ * period. Forward by more than back, because typing up a fortnight of job
+ * search at the end of the month is the habit that produced this, and nobody
+ * has ever logged an application before making it.
+ *
+ * The numbers are measured rather than guessed. Of the 150 applications on
+ * file at 7 December 2026, 116 carry a date other than their note's: the
+ * median is one day later, 18 are more than a week later, and the furthest is
+ * **60 days**. So 90 days forward, which is the furthest seen with half again
+ * on top; 14 back, which is slack for a note dated a day or two before the
+ * paste it holds. The cost of the forward window is one indexed read on one
+ * client, and the cost of it being too short is an application that quietly
+ * never appears in any report.
+ */
+export const NOTE_TYPED_EARLIER_DAYS = 14;
+export const NOTE_TYPED_LATER_DAYS = 90;
+
+/** A date, moved by whole days, as YYYY-MM-DD. */
+export function shiftDay(iso: string, days: number): string {
+  const at = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(at)) return iso.slice(0, 10);
+  return new Date(at + days * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * How close two records of an application have to be to be one application.
+ *
+ * The job board and a note are both records of the same act, and the two
+ * dates are rarely the same day: the board is dated when the application went
+ * in and the note when somebody wrote it up. Two days, which is the same
+ * window the end-of-day rule uses and for the same reason - Friday's writing
+ * up of Thursday's work is the ordinary case.
+ */
+export const SAME_APPLICATION_DAYS = 2;
+
+export function sameApplicationDay(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  // A missing date is not the same application. Both callers guard this
+  // already; a classifier that throws on a null column takes a client's whole
+  // period down with it, which is a worse failure than a duplicated line.
+  const one = Date.parse(`${trim(a).slice(0, 10)}T00:00:00Z`);
+  const two = Date.parse(`${trim(b).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(one) || !Number.isFinite(two)) return false;
+  return Math.abs(one - two) <= SAME_APPLICATION_DAYS * 86400000;
+}
+
+/**
+ * The statuses that mean nothing has happened yet.
+ *
+ * The template's status line is the only record of how a note-logged
+ * application went - there is no `job_status_history` row behind it - so it is
+ * worth a line of its own. But four in five of them say "Waiting", and a
+ * weekly report that says "Waiting - Bright Horizons" under "Applied to
+ * Bright Horizons" has said one thing twice.
+ */
+export const STATUS_NOTHING_HAPPENED_YET = [
+  "waiting",
+  "applied",
+  "submitted",
+  "pending",
+  "in review",
+  "under review",
+  "no response",
+  "none",
+] as const;
+
+export function statusSaysSomethingHappened(status: string | null | undefined): boolean {
+  const said = trim(status).toLowerCase();
+  if (!said) return false;
+  return !STATUS_NOTHING_HAPPENED_YET.some((s) => said === s || said === `${s} application`);
+}
