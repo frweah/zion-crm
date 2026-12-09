@@ -46,6 +46,34 @@ export const DEPLOYS_FROM = "refs/heads/main";
 /** How to push anyway, said in full everywhere it is relevant. */
 export const ANYWAY = "ZION_PUSH_ANYWAY=1 git push";
 
+/** Where a migration lives, and so what makes a push one that carries one. */
+export const MIGRATIONS = "supabase/migrations/";
+
+/**
+ * Does this push carry a migration?
+ *
+ * Which decides how long it waits in the working day: 5pm without one, 7pm
+ * with (`scripts/quiet-window.mjs` says why). The question is here rather
+ * than there because "what is a migration" is a fact about this repository
+ * and the hours are a fact about the practice.
+ *
+ * Three answers, not two. `null` is "nothing could say" - no list, or git
+ * could not be asked - and the caller turns that into the longer wait,
+ * because a question that could not be answered has not been answered "no".
+ *
+ * A path is compared with forward slashes whatever the machine wrote it with:
+ * git says `supabase/migrations/0001.sql` on every platform, but a caller
+ * that built the list another way on Windows would hand over backslashes, and
+ * a rule that then said "no migration here" would be wrong in the direction
+ * that matters.
+ */
+export function carriesMigration(paths) {
+  if (paths == null) return null;
+  const list = [...paths].map((p) => String(p ?? "").trim().replace(/\\/g, "/")).filter(Boolean);
+  if (!list.length) return null;
+  return list.some((p) => p.startsWith(MIGRATIONS) && p.toLowerCase().endsWith(".sql"));
+}
+
 /**
  * The refs a push would move, as git writes them to pre-push on stdin:
  * `<local ref> <local sha> <remote ref> <remote sha>`, one per line.

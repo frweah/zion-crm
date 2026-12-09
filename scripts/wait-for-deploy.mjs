@@ -26,6 +26,9 @@
  * with no refs on stdin it answers the question about main. Exits 0 when the
  * push may go out and 1 when it may not.
  */
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { sameCommit } from "./same-commit.mjs";
 
 const arg = (process.argv[2] ?? "").trim();
@@ -79,8 +82,35 @@ const headers = {
  * whatever it could not find out in eight seconds it says it could not find
  * out - which refuses, loudly, with the way past it named.
  */
+/**
+ * What this push would change, as paths, or null when nothing can say.
+ *
+ * git writes the refs to the hook with the sha the remote holds, so the
+ * answer is a plain diff of the two. Three things give null, and all three
+ * mean the longer wait: a branch the remote does not have yet (nothing to
+ * diff against), a sha git does not recognise, and no refs at all - which is
+ * somebody running this by hand to ask the question, where `origin/main..HEAD`
+ * is the honest guess but a stale `origin/main` would make it a wrong one.
+ */
+function pushedPaths(refs, mainRef) {
+  const asked = refs.filter((r) => r.remote === mainRef && !/^0+$/.test(String(r.localSha ?? "")));
+  if (!asked.length) return null;
+  const paths = [];
+  for (const r of asked) {
+    if (/^0+$/.test(String(r.remoteSha ?? ""))) return null;
+    const said = spawnSync("git", ["diff", "--name-only", `${r.remoteSha}..${r.localSha}`], {
+      cwd: fileURLToPath(new URL("../", import.meta.url)),
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    if (said.status !== 0) return null;
+    paths.push(...String(said.stdout ?? "").split("\n"));
+  }
+  return paths;
+}
+
 if (BEFORE_PUSH) {
-  const { pushVerdict, refsPushed, reachesProduction } = await import("./push-guard.mjs");
+  const { pushVerdict, refsPushed, reachesProduction, DEPLOYS_FROM } = await import("./push-guard.mjs");
 
   const stdin = process.stdin.isTTY
     ? ""
@@ -103,12 +133,19 @@ if (BEFORE_PUSH) {
    * working day belongs to the practice. Asked before GitHub, because a push
    * refused for the hour of the day does not need the network to be refused.
    *
+   * How long it waits depends on what it carries (owner, 9 December 2026):
+   * 5pm for a push of code, 7pm for one that carries a migration. Which of
+   * the two is the only thing this part works out, because it is the only
+   * part that may ask git; the hours are quiet-window.mjs's and the migration
+   * test is push-guard.mjs's.
+   *
    * ZION_PUSH_ANYWAY passes it, as it passes the other rule - production
    * being broken is the case that exception exists for.
    */
   if (reachesProduction(refs) && !anyway) {
-    const { refusal } = await import("./quiet-window.mjs");
-    const no = refusal("this push");
+    const { refusal, windowForPush } = await import("./quiet-window.mjs");
+    const { carriesMigration } = await import("./push-guard.mjs");
+    const no = refusal("this push", new Date(), process.env, windowForPush(carriesMigration(pushedPaths(refs, DEPLOYS_FROM))));
     if (no) {
       console.error(`  FAILED  ${no}`);
       process.exit(1);

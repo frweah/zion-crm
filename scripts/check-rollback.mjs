@@ -30,6 +30,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { rollbackTarget } from "./rollback-target.mjs";
+import { runsOn } from "./workflow-gates.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const failures = [];
@@ -187,13 +188,48 @@ const live = job("live");
 if (!/outputs:\s*\n\s+ready:/.test(live) || !/api\/version/.test(live)) {
   failures.push(`${WORKFLOW}: the live job does not answer whether production is serving this commit.`);
 }
+/**
+ * The situation each of the two actually runs in: the sweep after a
+ * production deploy, the timing on its nightly schedule (owner, 9 December
+ * 2026). Each is then asked again with the live job's answer flipped, which
+ * is the real question — a job that runs when nothing was checked is how
+ * "nothing was checked" becomes a green tick.
+ *
+ * Worked out rather than matched. This asked for the exact line
+ * `if: needs.live.outputs.ready == 'true'` until the timing became nightly
+ * and its gate had to say something about the event as well. The rule was
+ * still kept; the check failed anyway, because it was reading the line
+ * instead of the answer. `scripts/workflow-gates.mjs` is the one place that
+ * works out when a job runs, so the two checks that ask cannot drift apart.
+ */
+const RUNS_IN = {
+  smoke: {
+    event: "deployment_status",
+    state: "success",
+    environment: "Production",
+    needs: { live: "success" },
+  },
+  idle: { event: "schedule", needs: { live: "success", smoke: "skipped" } },
+};
 for (const name of ["smoke", "idle"]) {
   const body = job(name);
   if (!/\n {4}needs: (live|\[live, \w+\])\n/.test(body)) {
     failures.push(`${WORKFLOW}: the ${name} job does not wait on the live job, so it can run with nothing to check.`);
   }
-  if (!/\n {4}if: needs\.live\.outputs\.ready == 'true'\n/.test(body)) {
-    failures.push(`${WORKFLOW}: the ${name} job is not gated on the live job's answer, so "nothing to check" would pass as green.`);
+  const asked = (ready) => runsOn(yml, name, { ...RUNS_IN[name], outputs: { live_ready: ready } });
+  const checking = asked("true");
+  const nothing = asked("false");
+  if (checking.unreadable || nothing.unreadable) {
+    failures.push(
+      `${WORKFLOW}: the ${name} job's gate has a term that cannot be worked out ` +
+        `(${checking.unreadable ?? nothing.unreadable}), so whether "nothing to check" comes out green is unknown.`,
+    );
+  } else if (!checking.ran) {
+    failures.push(`${WORKFLOW}: the ${name} job does not run even when there is something to check.`);
+  } else if (nothing.ran) {
+    failures.push(
+      `${WORKFLOW}: the ${name} job runs when the live job found nothing to check, so "nothing to check" would pass as green.`,
+    );
   }
 }
 // The old shape: the secrets and the wait were steps inside these jobs, which

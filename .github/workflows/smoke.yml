@@ -29,7 +29,10 @@
 #          on a run that opened no screens is the one thing this must not show.
 #   smoke  opens every screen, and puts production back if one is broken.
 #   idle   times every screen, and never rolls anything back: a screen that is
-#          slow is not a screen that is broken.
+#          slow is not a screen that is broken. Once a night at midnight
+#          Mountain rather than on every deploy (owner, 9 Dec 2026) - what it
+#          measures moves over weeks, and four pushes in an evening were
+#          paying twenty-five minutes each for four readings of one number.
 #
 # Secrets (Settings → Secrets and variables → Actions), held nowhere else:
 #   SMOKE_EMAIL, SMOKE_PASSWORD       the automated-check account
@@ -60,6 +63,24 @@ name: smoke
 
 on:
   deployment_status:
+  # ── the nightly screen timing ──────────────────────────────
+  #
+  # The timing used to run on every push, behind the sweep: twenty-five
+  # minutes of walking every screen twice over, to answer a question whose
+  # answer changes over weeks rather than between two commits. Four pushes in
+  # an evening paid for it four times, and what it bought was four readings of
+  # the same number. It runs once a night now (owner, 9 December 2026), and
+  # what a push starts is the build and the sweep.
+  #
+  # Both hours, because GitHub's cron is UTC and the practice's midnight is
+  # 07:00 UTC in winter and 06:00 in summer. The job asks
+  # scripts/quiet-window.mjs which of the two it is actually standing in and
+  # steps aside otherwise, so the rule stays in Mountain time and in one
+  # place. A schedule naming one of them runs at one in the morning for half
+  # the year, which is the fault this shape avoids.
+  schedule:
+    - cron: "0 6 * * *"
+    - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       url:
@@ -114,6 +135,7 @@ jobs:
   live:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event.deployment_status.state == 'success' &&
        github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
@@ -152,7 +174,7 @@ jobs:
           fi
           if [ "$EVENT" != "deployment_status" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "a hand-run check, so nothing to wait for"
+            echo "a $EVENT run, so there is no deploy to wait for"
             exit 0
           fi
           want="$(echo "$SHA" | cut -c1-7)"
@@ -169,7 +191,11 @@ jobs:
 
   smoke:
     needs: live
-    if: needs.live.outputs.ready == 'true'
+    # Not on the nightly run: the sweep answers "did this commit break a
+    # screen", and at midnight there is no this commit. The nightly run is the
+    # timing below and nothing else - which also means nothing at midnight can
+    # roll production back.
+    if: needs.live.outputs.ready == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # Eighteen, not ten. The sweep opens every screen the navigation offers,
     # for every role there is an account for, and the client record went from
@@ -382,17 +408,41 @@ jobs:
   # that is broken, and a screen that is slow is not broken.
   idle:
     needs: [live, smoke]
-    if: needs.live.outputs.ready == 'true'
+    # Once a night, and on a hand-run check that passed its sweep - never on
+    # a deploy (owner, 9 December 2026). always() because on the nightly run
+    # the sweep above is skipped, and a skipped dependency skips everything
+    # under it otherwise.
+    if: >-
+      always() && needs.live.outputs.ready == 'true' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && needs.smoke.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      # Which midnight it is, asked in Mountain time. GitHub fires this
+      # workflow at 06:00 and 07:00 UTC so that one of the two is the
+      # practice's midnight whatever the offset; this is the step that says
+      # which, and steps aside on the other one. The hour lives in
+      # scripts/quiet-window.mjs with every other hour in this project, so
+      # there is one clock to be wrong rather than two.
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - name: Is it the practice's midnight?
+        id: when
+        if: github.event_name == 'schedule'
+        run: |
+          go="$(node -e 'import("./scripts/quiet-window.mjs").then((m) => console.log(m.isNightlyHour() ? "yes" : "no"))')"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          if [ "$go" != "yes" ]; then
+            echo "::notice title=Not the nightly hour::This is the other cron - the practice is not at midnight, so nothing was timed."
+          fi
       - run: npm ci --ignore-scripts
+        if: github.event_name != 'schedule' || steps.when.outputs.go == 'yes'
       - run: npx playwright install --with-deps chromium
+        if: github.event_name != 'schedule' || steps.when.outputs.go == 'yes'
       # Before the real walk, walk a stand-in shell whose shape is the shape
       # that broke it: groups opening one at a time, a pane with a shade over
       # the page, an address that changes a beat after the click. The walk
@@ -400,11 +450,13 @@ jobs:
       # and both faults made it quieter rather than louder - so the thing to
       # check is that it still finds screens at all.
       - name: Does the walk still walk?
+        if: github.event_name != 'schedule' || steps.when.outputs.go == 'yes'
         run: |
           set -o pipefail
           node scripts/check-idle-walk.mjs 2>&1 | tee walk.log
 
       - name: Time every screen from click to quiet
+        if: github.event_name != 'schedule' || steps.when.outputs.go == 'yes'
         env:
           SMOKE_BASE_URL: https://crm.zionvocrehab.com
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
@@ -481,7 +533,7 @@ jobs:
                 "",
                 ranOut
                   ? "**Production was left where it is.** A sweep that ran out of time found nothing wrong - it found nothing at all - and rolling back on no evidence is worse than waiting."
-                  : "**Production was left where it is.** The screens were walked and passed; only the timing was cut short.",
+                  : "**Production was left where it is.** The timing is a nightly run of its own and rolls nothing back; whatever was deployed was swept when it went out.",
                 "",
                 `sweep: \`${process.env.SMOKE}\` · timing: \`${process.env.IDLE}\``,
                 "",

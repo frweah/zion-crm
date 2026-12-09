@@ -142,6 +142,41 @@ of `pg_stat_statements` being read under an exclusive lock — but the suite and
 the sweeps were queued behind it and adding to it, while the owner was
 deciding what to believe and the practice was trying to work.
 
+**A push of code waits until 5pm; a push carrying a migration waits for 7pm**
+(owner, 9 December 2026). The reason for the rule has not changed — a push
+starts a check that touches production — but what it starts is smaller than it
+was: the screen timing has moved off the push and on to one nightly run, so
+what a push pays for now is the build and the sweep. A migration keeps the
+whole day, because the expensive half of a migration is not the sweep at all:
+it is applied by hand against the live database before the push that needs it,
+and nothing rolls that back. Which window a push gets is decided by whether
+its own diff touches `supabase/migrations`, and **a push whose contents cannot
+be worked out gets the longer wait** — git could not resolve the shas, or it
+is the first push of a branch, and a question that could not be answered has
+not been answered "no". The hours are `PRACTICE_DAY` and `PUSH_DAY` in
+`quiet-window.mjs`; the migration test is `carriesMigration` in
+`push-guard.mjs`, because what a migration is belongs to the repository and
+what time it is belongs to the practice. `check-quiet-window` asks both
+windows at both of their edges, then asks each of them about 17:30 — the one
+hour that tells them apart — and drives a real push of each kind out of this
+repository's own history, because the way to get two windows wrong is to have
+both sets of hours right and the choice between them wrong.
+
+**The screen timing is one nightly run, not something every push pays for.**
+It walked every screen twice over for twenty-five minutes behind an
+eighteen-minute sweep, to answer a question whose answer moves over weeks:
+four pushes in an evening paid for it four times and bought four readings of
+the same number. It runs at midnight Mountain now, and the per-push deploy
+check is the build and the sweep. GitHub's cron is UTC and the practice's
+midnight is 07:00 UTC for part of the year and 06:00 for the rest, so
+`smoke.yml` asks at both and the job asks `isNightlyHour` which of the two it
+is standing in — the same rule as everything else about the practice's clock,
+read in Mountain time and written down once. `check-deploy-check` works out
+what each job's gate actually answers for a deploy, a nightly run and a hand
+run, rather than looking for the words in it: "the gate mentions schedule" is
+true of a gate that still runs the timing on every deploy. An expression it
+cannot parse is reported rather than assumed fine.
+
 When the owner says so: `ZION_DAYTIME_OK=1`. `ZION_PUSH_ANYWAY=1` stays what
 it was and passes this rule too, because production being broken is the case
 that exception exists for. A **migration is deliberately not refused** — a

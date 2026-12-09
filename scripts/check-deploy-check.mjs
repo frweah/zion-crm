@@ -27,6 +27,8 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { answers, gateOf } from "./workflow-gates.mjs";
+
 const problems = [];
 const bad = (line) => problems.push(line);
 const file = new URL("../scripts/smoke.mjs", import.meta.url);
@@ -256,6 +258,97 @@ if (checked === 0) {
   const sayso = yml.slice(yml.indexOf("- name: Say so"), yml.indexOf("\n  idle:"));
   if (/if:\s*(always\(\)|failure\(\) \|\| cancelled\(\))/.test(sayso)) {
     bad("the sweep's own report now runs on cancellation, where it is racing the teardown; the separate job is what reports that");
+  }
+}
+
+// ── 6. the timing is nightly, and the push is build and sweep ─
+
+/**
+ * The screen timing ran on every push until 9 December 2026: twenty-five
+ * minutes of walking every screen twice over, behind an eighteen-minute
+ * sweep, to answer a question whose answer moves over weeks. Four pushes in
+ * an evening paid for it four times and got four readings of one number. It
+ * runs once a night now, and what a push starts is the build and the sweep.
+ *
+ * Asked by working out what each job's gate actually answers for each of the
+ * three events, rather than by looking for the words in it. A gate is an
+ * expression, and "the expression mentions schedule" is true of a gate that
+ * runs the timing on every deploy as well as of one that does not - which is
+ * the shape of mistake CLAUDE.md says to suspect first.
+ *
+ * An expression this cannot read is reported rather than guessed at: a gate
+ * that has grown a term nothing here understands is exactly when the answer
+ * must not be "fine".
+ *
+ * The reading and the working out are `scripts/workflow-gates.mjs`, which
+ * `check-rollback` asks the same question of — one place that knows when a
+ * job runs, rather than two that can come to disagree about it.
+ */
+{
+  const yml = readFileSync(new URL("../.github/workflows/smoke.yml", import.meta.url), "utf8");
+  const DEPLOY = {
+    event: "deployment_status",
+    state: "success",
+    environment: "Production",
+    outputs: { live_ready: "true" },
+    needs: { live: "success", smoke: "success", idle: "skipped" },
+  };
+  const NIGHTLY = {
+    event: "schedule",
+    outputs: { live_ready: "true" },
+    needs: { live: "success", smoke: "skipped", idle: "success" },
+  };
+  const BY_HAND = {
+    event: "workflow_dispatch",
+    outputs: { live_ready: "true" },
+    needs: { live: "success", smoke: "success", idle: "success" },
+  };
+
+  for (const [job, when, expected, why] of [
+    ["live", DEPLOY, true, "a deploy has to be checked"],
+    ["live", NIGHTLY, true, "the nightly run needs to know the secrets are there"],
+    ["smoke", DEPLOY, true, "the sweep is what a push starts"],
+    ["smoke", NIGHTLY, false, "at midnight there is no commit to sweep, and nothing should be able to roll production back"],
+    ["idle", DEPLOY, false, "the timing no longer runs on every push"],
+    ["idle", NIGHTLY, true, "the timing runs once a night"],
+    ["idle", BY_HAND, true, "a hand-run check can still ask for the timing"],
+  ]) {
+    const gate = gateOf(yml, job);
+    if (gate === null) {
+      bad(`smoke.yml has no ${job} job, so nothing can say when it runs`);
+      continue;
+    }
+    const said = answers(gate, when);
+    if (said.unreadable) {
+      bad(`the ${job} job's gate has a term this check cannot work out (${said.unreadable}), so when it runs is unknown`);
+    } else if (said.ran !== expected) {
+      bad(`on a ${when.event} the ${job} job ${said.ran ? "runs" : "does not run"}, and ${why}`);
+    }
+  }
+
+  // The nightly run is scheduled at all, and at both of the UTC hours that
+  // can be the practice's midnight - which scripts/check-quiet-window.mjs
+  // works out from the calendar rather than from a remembered offset.
+  if (!/^on:/m.test(yml) || !/^ {2}schedule:/m.test(yml)) {
+    bad("nothing schedules the screen timing, so it runs on no push and no night either");
+  }
+
+  // And the job that reports a cancelled check still covers both of them.
+  for (const [when, expected] of [
+    [{ ...DEPLOY, needs: { live: "success", smoke: "cancelled", idle: "skipped" } }, true],
+    [{ ...NIGHTLY, needs: { live: "success", smoke: "skipped", idle: "cancelled" } }, true],
+    [DEPLOY, false],
+    [NIGHTLY, false],
+  ]) {
+    const said = answers(gateOf(yml, "told"), when);
+    if (said.unreadable) {
+      bad(`the job that reports a cancelled check has a gate this check cannot work out: ${said.unreadable}`);
+    } else if (said.ran !== expected) {
+      bad(
+        `on a ${when.event} with sweep ${when.needs.smoke} and timing ${when.needs.idle}, the cancelled-check ` +
+          `report ${said.ran ? "fires" : "does not fire"} — a cancelled check that says nothing is the one outcome nobody can act on`,
+      );
+    }
   }
 }
 
