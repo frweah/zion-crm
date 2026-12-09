@@ -149,26 +149,49 @@ out of a git history it cannot be taken back out of.
   seat where there is one; where there is none, the caller's value stands. Put
   back, that fault is the one assertion of the nine that fails.
 
-- [ ] **4. The client record, one row** — per the *Client Record, One Row*
-  canvas.
+- [x] **4. The client record, one row** — per the *Client Record, One Row*
+  canvas. Done in `74af972`.
 
-  - The action row goes. One row of tabs under the name. **＋ Add stays.**
+  - The action row is gone. One row of tabs under the name. **＋ Add stays.**
   - Each tab carries its own actions at the top of its panel, and nothing else
     offers them: Overview — Log a visit, Add note, Add task · Job search —
-    Paste in, Add job, Job update · Communication — Message, Email counselor ·
-    Reports — Send report · Billing — Report & bill.
-  - Tasks leave the top strip for the left rail under Contacts: checkbox,
-    task, one grey line of when and who, small type. Open only by default,
-    *"5 open"* in the heading, *"All tasks (N)"* for the full list with the
-    done ones. Ticking the box completes the task.
-  - **Who-sees-what is unchanged.** A role that could not use a button before
-    does not see it on its tab now.
-  - Fix the dead link the sweep found: the Billing tab offers
-    `/billing/authorizations/<id>` to a Job Search seat, which cannot open it.
+    Paste a list, Add job · Communication — Message, Email counselor ·
+    Reports — Send report · Billing — Report & bill. The rail's own
+    "Add note" and "Send text" pair went with the row, for the same reason:
+    a pair of buttons standing beside every section is two controls for one
+    thing, and both of the rail's were links to a section rather than the
+    thing itself.
+  - **Two of the named actions are not on their tab, and why.** "Job update"
+    was never an action: it was a link to the Job search section from the row
+    under the name, so on that section it would be a link to the page you are
+    reading. What it led to — the status on each application's own row — is
+    where it stays. And the Job search section's two controls keep the words
+    they already had, "Paste a list" and "Add job", rather than the brief's
+    shorthand: a button names the action, and "Paste in" names less of it.
+    Both are a judgment call and both are the owner's to overrule.
+  - Tasks are in the left rail under Contacts: a box to tick, the task, one
+    grey line of when and who, small type. Open only, *"N open"* in the
+    heading, *"All tasks (N)"* for the full list with the done ones, and
+    ticking the box completes the task. The box is a new shape of the one task
+    control in `app/(app)/tasks/task-actions.tsx` rather than a second
+    control, because `check-task-actions` forbids a second one — and because
+    the record's own last attempt at one was a circle that filled in and said
+    nothing to a screen reader. The row that drew a task on the record, and
+    the Tasks tab nothing had rendered since the September consolidation, are
+    gone with it.
+  - **Who-sees-what is unchanged.** Every condition that decided whether a
+    button appeared decides it in the same place, from the same facts the page
+    always read.
+  - The dead link is closed: the authorization number is a link for a seat
+    that can open `/billing/authorizations/<id>` and plain text for everybody
+    else, asked of `canReach` rather than inferred from who can bill — reading
+    an authorization and billing it are different permissions, and the roles
+    that have the first without the second are the ones this got wrong.
 
   The announcement is **drafted for the owner to send in team chat himself**,
   because Report & bill moves to the Billing tab and the two Billing seats
-  that use it will go looking for it. Never sent from a session.
+  that use it will go looking for it. Never sent from a session. The draft is
+  `docs/announcements/2026-12-09-report-and-bill.md`.
 
 - [ ] **5. The clients board** — four changes.
 
