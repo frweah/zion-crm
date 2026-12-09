@@ -52,19 +52,23 @@ reason: a name in git history cannot be taken back out.
   backdating it would move reporting on 164 invoices; and the by-hand send
   route, which supplies no date because a form emailed now did go out today.
 
-- [ ] **4. The queue announces itself** — a count on the intake desk's board
-  and on Home: *"N documents waiting, oldest X days"*, oldest first. An engine
-  item when anything waits past one working day, addressed to the intake desk.
+- [x] **4. The queue announces itself** — the announcement in `1dee770`, the
+  oldest-first order in `26de20b`.
 
-  The database half is in and live: 0430 adds the `next_steps` arm, the
-  one-working-day gate and the desk, and arrived in `1dee770`. Home's
-  "Waiting on you" gathers the clientless engine rows, and the inbox section
-  already counts and names its oldest.
+  0430 adds the `next_steps` arm, the one-working-day gate and the desk, and
+  the live function builds *"Document queue - N waiting, the oldest X working
+  days ago"* addressed to `org_settings.intake_staff_id`. Working days rather
+  than days, to match the threshold that lets the item appear at all. Home's
+  "Waiting on you" gathers it, because it carries no client and the scope
+  loop would otherwise have dropped it.
 
-  **Still to do:** two readers still ask for newest first, which puts the
-  oldest row at the bottom of the page — `admin/inbox/inbox-view.tsx`, whose
-  own label says "newest first", and `billing/pending-authorizations.tsx`.
-  `admin/inbox/section.tsx` was already put right.
+  The order was the half left out, and the two readers were wrong in
+  different ways. `billing/pending-authorizations.tsx` asked for `first_seen`
+  descending, so the document that had waited longest sat under everything
+  that arrived after it. `admin/inbox/inbox-view.tsx` was already ascending,
+  by way of `section.tsx`, and its label said *"newest first"* over them — a
+  true order under a false label, which sends somebody to the bottom of the
+  page for a row that is at the top. The order is fixed and the label is gone.
 
 - [x] **5. A verify script with no passing silence** — done in `1dee770`.
   0431 asks the negation as a view, `documents_with_no_ending`, and

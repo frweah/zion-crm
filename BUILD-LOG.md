@@ -14596,3 +14596,91 @@ one of them changes.
 Reading the view also brought 0432's rule with it, which is the point of having
 one: the week went from 9 flagged client-days to 26. The four entries saying a
 client had been hired are four of them.
+
+## The day the packet went out was the day somebody noticed
+
+Intake step 3 wanted one click to move an authorization to Submitted "with the
+sent date". Everything else had been built in 1dee770. The date had not, and
+the gap was two layers below where it looked.
+
+`authorizations.submitted_on` already existed and was already the right
+column: billing/board-actions.ts calls it the day the packet went to USOR and
+a Billing seat can type it on the board. Six of 150 paid parent authorizations
+carry a date and none of the seventeen that are Due do, which reads like a
+column nothing fills.
+
+**It was being filled, and that was the bug.** `authorization_transition` is a
+BEFORE trigger holding "the stamps the flow is defined by, so no screen has to
+remember them", and one of them sets `submitted_on` to today the moment a row
+becomes Submitted. So a packet filed on 18 November and answered on 8 December
+was recorded as sent on the 8th. Nothing was missing; something was wrong, and
+the empty column was the evidence of rows that never went through the door.
+
+The first draft corrected the column after the send door returned, guarded by
+`submitted_on is null`. That guard can never fire, because the trigger has
+already filled it, and the new verify assertion caught it on its first run by
+reading 2026-12-08 where the fixture's paper said 2026-12-06. Putting the
+fault back is the rule that found this; it found it before the migration was
+applied rather than after.
+
+**And the correction would have been worse than a no-op.**
+`post_authorization` dates the AR journal entry from
+`coalesce(new.submitted_on, practice_today())` as the status moves, so the
+posting is made before any later update to the column. Correcting it
+afterwards leaves the ledger on the day of the click and the authorization on
+the day of the packet, disagreeing about one event, with the money already
+posted to the wrong day. A column two triggers read is not a column you
+correct after the fact.
+
+So the date is set in the statement that moves the status, where the trigger's
+own `is null` guard leaves a supplied value alone and the posting takes the
+same value. One value, set once, read by both. That needed the date inside
+`submit_authorization_on_send`, so the signature changed and the old function
+was **dropped** rather than left beside the new one: a defaulted parameter
+added by `create or replace` makes a second function, and the four-argument
+call would then be ambiguous between them. `p_sent` is defaulted and last, so
+the live RPC in clients/[id]/forms/actions.ts resolves to the new one and
+still stamps today, which is the truth for a form emailed now. The dropped
+function's grants were restated and then asked for: one copy, `authenticated`
+and `service_role`, not PUBLIC.
+
+Two things were left alone and reported instead. `invoices.submitted_on` is
+`raise_invoice`'s and feeds `ledger_payment_lag`, so backdating it would move
+reporting on 164 invoices; a packet answered late now leaves an authorization
+dated the paper's day and an invoice dated the click's. And the by-hand send
+route supplies no date, because a form emailed from a client record did go out
+today.
+
+**The queue's order was the other half of the stream.** 0430 put the
+announcement in and said in its own header that the oldest-first half was the
+screen's and was not there. One reader had since been put right and two had
+not, and they were wrong in different ways: billing/pending-authorizations
+asked for `first_seen` descending, and admin/inbox/inbox-view was already
+ascending with a label that said "newest first" over it. A true order under a
+false label is worse than either, because it sends somebody to the bottom of
+the page for a row that is at the top.
+
+**The entry above this one would have saved a wrong report.** Before any of
+this, the two missing pieces were reported as the recognition of packets in
+Sent Items and the capture of outgoing mail attachments. Neither was missing.
+The Outlook case is covered deliberately by the filed copy, which the agent
+picks up within fifteen minutes, and "A packet sent from Outlook is a question
+with two answers" says so in as many words. The brief had steps 3 and 5 marked
+open when 1dee770 had built both. `BUILD-LOG.md` says what has been done, and
+it is the first thing to read before saying something has not been.
+
+What the practice looks like now, asked rather than assumed: over the thirty
+days step 5's rule governs, three pieces of authorization-like paper are on
+file, none answered, and all three are on the queue - nothing unanswered and
+invisible. The 146 unanswered over 120 days are older paper whose
+authorizations are already invoiced, which is the view declining to ask a
+question that has no answer. One document sits in none of the five endings,
+the USOR form of 13 September, now 62 working days waiting.
+
+One more thing came out of the suite rather than the work. Three verify
+scripts failed at 9.55pm with "Texts go out between 8am and 9pm" - they send a
+text, and the practice's own texting-hours rule refuses them. The suite is
+meant to run after the evening's last push and the quiet window opens at 7pm,
+so the two rules leave a two-hour window in which the suite can be green.
+Reported rather than fixed: the choice between freezing those fixtures' clock
+and exempting them is the owner's.
