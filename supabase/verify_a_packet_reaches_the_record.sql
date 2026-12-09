@@ -51,6 +51,7 @@ declare
   v_status   text;
   v_said     text;
   v_choices  integer;
+  v_sent     date;
   v_proposed uuid;
   failures   text[] := '{}';
 begin
@@ -218,6 +219,25 @@ begin
    where auth_id = v_auth and number is not null;
   if v_n < 1 then
     failures := failures || 'the packet went out and no invoice carries a number, which is what the status gate requires'::text;
+  end if;
+
+  /**
+   * The date is the paper's, not the click's.
+   *
+   * The fixture's 148 is dated two days ago and this runs today, so a door
+   * that stamps the moment of the click records today and fails here. That
+   * is the whole of what step 3 was missing: `submitted_on` is the column
+   * the billing board calls the day the packet went to USOR, and before
+   * 0433 nothing filled it, so an authorization reached Submitted carrying
+   * no date at all.
+   */
+  select submitted_on into v_sent from public.authorizations where id = v_auth;
+  if v_sent is null then
+    failures := failures || 'the authorization is Submitted and records no day the packet went out'::text;
+  elsif v_sent is distinct from public.practice_today() - 2 then
+    failures := failures || format(
+      'the day the packet went out is recorded as %s, and the paper is dated %s',
+      v_sent, public.practice_today() - 2)::text;
   end if;
 
   select packet_said into v_said from public.attachments where id = v_148;

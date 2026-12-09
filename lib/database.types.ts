@@ -9868,7 +9868,7 @@ export type Database = {
         Returns: { conversation_id: string | null; live: boolean | null; promise: string | null; assigned_name: string | null }[];
       };
       submit_authorization_on_send: {
-        Args: { p_auth: string | null; p_month: string | null; p_recipient: string | null; p_staff: string | null };
+        Args: { p_auth: string | null; p_month: string | null; p_recipient: string | null; p_staff: string | null; p_sent?: string | null };
         Returns: string;
       };
       submit_invoice: {
