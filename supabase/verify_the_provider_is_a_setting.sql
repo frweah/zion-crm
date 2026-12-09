@@ -82,7 +82,7 @@ begin
 
   insert into public.sms_messages (client_id, direction, phone, body, kind, status)
   values (v_client, 'Outgoing', public.normalize_phone('+13855550111'),
-          'ZZ fixture, before the move', 'Manual', 'Queued')
+          'ZZ fixture, before the move', 'Manual', 'Sent')
   returning id into v_sms;
   select provider into v_said from public.sms_messages where id = v_sms;
   if v_said is distinct from 'GoHighLevel' then
@@ -94,7 +94,7 @@ begin
 
   insert into public.sms_messages (client_id, direction, phone, body, kind, status)
   values (v_client, 'Outgoing', public.normalize_phone('+13855550111'),
-          'ZZ fixture, after the move', 'Manual', 'Queued')
+          'ZZ fixture, after the move', 'Manual', 'Sent')
   returning id into v_sms;
   select provider into v_said from public.sms_messages where id = v_sms;
   if v_said is distinct from 'Twilio' then

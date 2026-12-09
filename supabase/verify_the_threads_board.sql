@@ -62,6 +62,7 @@ declare
   v_mailed   uuid;  -- texted, an email filed
   v_logged   uuid;  -- texted, a contact-log line that day
   v_noted    uuid;  -- texted, a note that day
+  v_undone   uuid;  -- texted, a note that day, and the note withdrawn
   v_private  uuid;  -- texted, and only a Personal note since
   v_quiet    uuid;  -- nothing on any channel for twenty days
   v_busy     uuid;  -- a text twenty days ago and a note two days ago
@@ -115,6 +116,8 @@ begin
   insert into public.clients (name, funding_source, status, stage, assigned_staff_id, phone)
   values ('ZZ Threads Noted', 'Utah VR', 'Active', 'Job Search', v_js, '385-555-0105') returning id into v_noted;
   insert into public.clients (name, funding_source, status, stage, assigned_staff_id, phone)
+  values ('ZZ Threads Undone', 'Utah VR', 'Active', 'Job Search', v_js, '385-555-0112') returning id into v_undone;
+  insert into public.clients (name, funding_source, status, stage, assigned_staff_id, phone)
   values ('ZZ Threads Private', 'Utah VR', 'Active', 'Job Search', v_js, '385-555-0106') returning id into v_private;
   insert into public.clients (name, funding_source, status, stage, assigned_staff_id, phone)
   values ('ZZ Threads Quiet', 'Utah VR', 'Active', 'Job Search', v_js, '385-555-0107') returning id into v_quiet;
@@ -130,7 +133,7 @@ begin
   insert into public.sms_consent_events (client_id, state, phone, method, note, staff_id)
   select c.id, 'Granted', public.normalize_phone(c.phone), 'Staff', 'fixture', v_js
     from public.clients c
-   where c.id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_private, v_quiet,
+   where c.id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_undone, v_private, v_quiet,
                   v_busy, v_broken, v_draft);
 
   -- The partner: the client's own number has never agreed, the partner's has.
@@ -146,7 +149,7 @@ begin
   select c.id, 'Incoming', public.normalize_phone(c.phone), 'Is my appointment still on', 'Reply', 'Received',
          now() - interval '3 days', now() - interval '3 days'
     from public.clients c
-   where c.id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_private);
+   where c.id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_undone, v_private);
 
   -- A text back, an hour later.
   insert into public.sms_messages (client_id, direction, phone, body, kind, status, created_at, created_by)
@@ -167,6 +170,18 @@ begin
   values (v_noted, v_js, 'ZZ Threads Search', 'Rang and spoke to them about Tuesday', 'Phone call', 'Phone',
           'General progress', (now() - interval '3 days')::date, now() - interval '3 days' + interval '2 hours',
           array['Admin', 'Job Search', 'Reports']);
+
+  -- The same note again, on another client, and then taken back. A
+  -- withdrawal is not a delete (0435): the note stays, in reach of its author
+  -- and of Admin, and the two seats it stays in reach of are exactly the ones
+  -- this board was telling that the client had been answered.
+  insert into public.notes (client_id, staff_id, staff_name, text, type, method, category, at, ts, visible_roles)
+  values (v_undone, v_js, 'ZZ Threads Search', 'Rang and spoke to them - wrong client', 'Phone call', 'Phone',
+          'General progress', (now() - interval '3 days')::date, now() - interval '3 days' + interval '2 hours',
+          array['Admin', 'Job Search', 'Reports']);
+  update public.notes
+     set in_error_at = now() - interval '2 days', in_error_by = v_js
+   where client_id = v_undone;
 
   -- And a Personal note, which is not a reply.
   insert into public.notes (client_id, staff_id, staff_name, text, type, category, at, ts, visible_roles)
@@ -221,7 +236,7 @@ begin
 
   for r in
     select * from public.client_threads_board()
-     where client_id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_private)
+     where client_id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_undone, v_private)
        and kind = 'client'
   loop
     if r.client_id = v_owed and r.grp <> 'needs-reply' then
@@ -242,15 +257,19 @@ begin
     if r.client_id = v_noted and r.grp = 'needs-reply' then
       failures := failures || 'FAILED: a note dated that day does not count as a reply'::text;
     end if;
+    if r.client_id = v_undone and r.grp <> 'needs-reply' then
+      failures := failures || format(
+        'FAILED: a note that was withdrawn still answered the client, and the group is %s', r.grp)::text;
+    end if;
     if r.client_id = v_private and r.grp <> 'needs-reply' then
       failures := failures || format('FAILED: a Personal note answered a client, and the group is %s', r.grp)::text;
     end if;
   end loop;
 
   select count(*) into v_n from public.client_threads_board()
-   where kind = 'client' and client_id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_private);
-  if v_n <> 6 then
-    failures := failures || format('FAILED: six clients, %s rows', v_n)::text;
+   where kind = 'client' and client_id in (v_owed, v_texted, v_mailed, v_logged, v_noted, v_undone, v_private);
+  if v_n <> 7 then
+    failures := failures || format('FAILED: seven clients, %s rows', v_n)::text;
   end if;
   if coalesce(array_length(failures, 1), 0) = v_mark then
     raise notice '  ok  a reply is a reply on any channel, and a Personal note is not one';
@@ -537,7 +556,7 @@ begin
     json_build_object('sub', v_coach_uid, 'role', 'authenticated')::text, true);
   begin
     insert into public.sms_messages (client_id, direction, phone, body, kind, status, created_by)
-    values (v_owed, 'Outgoing', public.normalize_phone('385-555-0101'), 'From a job coach', 'Manual', 'Queued', v_coach);
+    values (v_owed, 'Outgoing', public.normalize_phone('385-555-0101'), 'From a job coach', 'Manual', 'Sent', v_coach);
     failures := failures || 'FAILED: a Job Coach wrote an outgoing text'::text;
   exception when insufficient_privilege then null;
   end;
@@ -546,7 +565,7 @@ begin
     json_build_object('sub', v_js_uid, 'role', 'authenticated')::text, true);
   begin
     insert into public.sms_messages (client_id, direction, phone, body, kind, status, created_by)
-    values (v_owed, 'Outgoing', public.normalize_phone('385-555-0101'), 'From Job Search', 'Manual', 'Queued', v_js);
+    values (v_owed, 'Outgoing', public.normalize_phone('385-555-0101'), 'From Job Search', 'Manual', 'Sent', v_js);
   exception when others then
     failures := failures || format('FAILED: Job Search could not write an outgoing text either: %s', sqlerrm)::text;
   end;

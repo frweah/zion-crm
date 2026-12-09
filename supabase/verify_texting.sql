@@ -33,6 +33,7 @@ declare
   v_ref    uuid;
   v_n      integer;
   v_body   text;
+  v_def    text;
   failures text[] := '{}';
 begin
   insert into public.staff (name, email, role, active) values ('ZZ Text Worker', 'zz-text-worker@example.test', 'Job Search', true) returning id into v_staff;
@@ -81,22 +82,16 @@ begin
   end if;
 
   -- ── the thread ─────────────────────────────────────────────
-  -- A reminder going out. Which way this goes depends on the hour the check
-  -- is run at, and both are the rule working: in the window it goes, outside
-  -- it is refused and written for the morning instead.
-  if public.sms_within_sending_hours(now()) then
-    insert into public.sms_messages (client_id, direction, phone, body, kind, status, sent_at)
-    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'), 'ZZ reminder from the nightly job', 'Reminder', 'Queued', now());
-  else
-    begin
-      insert into public.sms_messages (client_id, direction, phone, body, kind, status, sent_at)
-      values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'), 'ZZ reminder at the wrong hour', 'Reminder', 'Queued', now());
-      failures := failures || 'FAILED: a text went out outside 8am-9pm'::text;
-    exception when check_violation then null;
-    end;
-    insert into public.sms_messages (client_id, direction, phone, body, kind, status, send_after)
-    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'), 'ZZ reminder for the morning', 'Reminder', 'Scheduled', public.next_text_window(now()));
-  end if;
+  --
+  -- A reminder the nightly job sent, written down. The hour this script runs
+  -- at does not come into it: the row carries the time it was sent and the
+  -- status it came back with, and the window judges a row that is an
+  -- instruction to send rather than one that records a send (0437). So the
+  -- thread below is the same thread at ten in the morning and at midnight,
+  -- which is the whole reason this script used to be unrunnable after nine.
+  insert into public.sms_messages (client_id, direction, phone, body, kind, status, sent_at)
+  values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'),
+          'ZZ reminder from the nightly job', 'Reminder', 'Sent', now());
   perform public.record_incoming_sms('801-555-0142', 'ZZ thanks, see you then', 'zz-provider-1', null);
 
   select id into v_conv from public.conversations where kind = 'sms' and client_id = v_client;
@@ -185,6 +180,81 @@ begin
     failures := failures || 'FAILED: the spam text itself was deleted'::text;
   else
     raise notice 'ok  spam is set aside and kept, and only Admin, Job Search and Reports work the inbox';
+  end if;
+
+  -- ── the window, with the clock frozen ────────────────────
+  --
+  -- Both halves of this rule only show themselves outside 8am-9pm, and a
+  -- script that waits until nine at night to ask is a script that does not
+  -- run: this was one of the three the suite could not run in the evening,
+  -- and the reason it could not is the fault 0437 fixed.
+  --
+  -- So the hour is made up, inside the transaction. The rule is a pure
+  -- function of a moment, and for the length of these two cases it answers
+  -- "no" for whatever moment the gate reads as now, and the truth for every
+  -- other moment. Nothing is relaxed to make this work - the gate is the one
+  -- that is live - and the real definition goes back from the database's own
+  -- text rather than from a copy typed in here, because a second copy of a
+  -- rule in a verify script is a second version of the rule.
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+
+  -- Consent again: the STOP above withdrew it, and the gate asks about
+  -- consent before it asks about the hour, so without this the two cases
+  -- below would be answered by the wrong rule.
+  insert into public.sms_consent_events (client_id, state, phone, method, note)
+  values (v_client, 'Granted', public.normalize_phone('801-555-0142'), 'Verbal', 'ZZ consent again, for the window');
+
+  select pg_get_functiondef('public.sms_within_sending_hours'::regproc) into v_def;
+  execute 'create or replace function public.sms_within_sending_hours(p_at timestamptz)'
+       || ' returns boolean language sql stable as $z$'
+       || '   select abs(extract(epoch from (p_at - now()))) > 60'
+       || ' $z$';
+
+  -- A text with nothing done to it yet is an instruction to send, and at the
+  -- made-up hour it is refused - naming the hour, not pretending the client
+  -- never consented.
+  begin
+    insert into public.sms_messages (client_id, direction, phone, body, kind, status)
+    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'),
+            'ZZ one at the wrong hour', 'Reminder', 'Queued');
+    failures := failures || 'FAILED: a text waiting to go out was written outside 8am-9pm'::text;
+  exception when check_violation then
+    if sqlerrm not like '%8am and 9pm%' then
+      failures := failures || format(
+        'FAILED: refused outside the window, but for the wrong reason: %s', sqlerrm)::text;
+    else
+      raise notice 'ok  outside the window, a text waiting to go out is refused for the hour';
+    end if;
+  end;
+
+  -- And a text that has already gone is written down at the same made-up
+  -- hour, because the hour a send is recorded is not the hour it was sent.
+  -- Three things each say it has gone, and each is enough on its own.
+  begin
+    insert into public.sms_messages (client_id, direction, phone, body, kind, status, sent_at)
+    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'),
+            'ZZ one sent at ten at night', 'Reminder', 'Sent',
+            ((public.practice_today() - 1) + time '22:10') at time zone 'America/Denver');
+    insert into public.sms_messages (client_id, direction, phone, body, kind, status)
+    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'),
+            'ZZ one the provider took', 'Reminder', 'Not delivered');
+    insert into public.sms_messages (client_id, direction, phone, body, kind, status, provider_message_id)
+    values (v_client, 'Outgoing', public.normalize_phone('801-555-0142'),
+            'ZZ one with an id back', 'Reminder', 'Queued', 'SM-zz-texting-window');
+    raise notice 'ok  a text already sent is filed whatever the hour - by its time, its status, or the provider''s id';
+  exception when check_violation then
+    failures := failures || format(
+      'FAILED: a text that had already gone was refused for the hour it was written down: %s', sqlerrm)::text;
+  end;
+
+  -- The clock back, and asked, because everything after this depends on it.
+  execute v_def;
+  if not public.sms_within_sending_hours(
+       ((public.practice_today()) + time '10:00') at time zone 'America/Denver')
+     or public.sms_within_sending_hours(
+       ((public.practice_today()) + time '23:30') at time zone 'America/Denver') then
+    failures := failures || 'FAILED: the real sending-hours rule was not put back'::text;
   end if;
 
   perform set_config('request.jwt.claims', '', true);

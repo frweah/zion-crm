@@ -59,13 +59,35 @@ out of a git history it cannot be taken back out of.
   was never enough: `lib/report-drafts.ts` builds with a service-role client,
   so the filter is in all five derived-content readers as well.
 
-  **Left undone, deliberately:** `client_threads_board` counts a note as a
-  reply and does not yet exclude a withdrawn one, so for its author and for
-  Admin a withdrawn note would still read as having answered the client. No
-  note has been withdrawn yet, so nothing can act on it before it is fixed,
-  and it is held because `verify_the_threads_board` is one of the three
-  scripts the practice's 8am–9pm texting rule refuses outside that window —
-  the fix and its proof belong in the same sitting.
+  **Left undone, then done** (9 December 2026, the commit below):
+  `client_threads_board` was counting a withdrawn note as a reply, so for its
+  author and for Admin — the two seats a withdrawn note stays in reach of — a
+  client answered only by a note since taken back still read as answered. It
+  is excluded now from all three of the board's reads of `notes`: the reply,
+  the fourteen quiet days, and which channels a client has been reached on.
+  No note had been withdrawn, so nothing on the board was ever wrong.
+
+  What held it was that `verify_the_threads_board` could not run outside
+  8am–9pm, and **that turned out to be a fault rather than an
+  inconvenience.** The sending window was being asked of every outgoing text
+  row, including the ones that only record a text that had already gone: an
+  import after nine, a text a member of staff sent from their own phone and
+  wrote down at ten, a provider's late report — all refused, with a message
+  about not waking the client, for a text sent hours before. Nothing sends
+  such a row, which is why it is safe to let it through: `lib/sms.ts` inserts
+  `Queued` with no provider id and calls the provider in the same request,
+  and `sendScheduledTexts` only ever picks up `Scheduled`. The window now
+  judges a row that is an instruction to send — queued, nothing back from the
+  provider, no time of sending on it — and `Scheduled`, by its own time.
+
+  And the scripts stop asking what hour it is. The rule is a pure function of
+  a moment, so `verify_texting` **freezes its own clock**: inside the
+  transaction the rule answers "no" for whatever moment the gate reads as
+  now, which lets both halves be asked at any hour — a pending text refused
+  for the hour, and a sent one filed regardless — and the real definition
+  goes back from the database's own text rather than a copy typed into the
+  script. The other two needed nothing but honest fixtures: a row a case
+  calls sent now says so.
 
 - [x] **3. Onboarding tasks, and what deactivation does** — two rules, asked
   of the staff table rather than of a list of people, so neither goes stale as
