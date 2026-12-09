@@ -3781,6 +3781,57 @@ table.board tr.sub:hover .pin-client { background: var(--accent-soft-hover); }
 }
 .board-columns label { display: inline-flex; gap: 6px; align-items: center; }
 
+/* Group by, in the Columns menu (item 5): stage bands or one list. A form of
+   two buttons rather than a toggle, because the choice is written down
+   somewhere that outlives the page. */
+.board-grouping {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* The tiles that hold nothing, folded into one line (item 5). Each name is
+   the tile's own; the line says they are clear and spends one row of the
+   screen on it rather than six boxes. */
+.tiles-clear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  margin: -8px 0 20px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* A next step on one line (item 5), drawn by ActionLine in action-pill.tsx:
+   the worst of it as the link with the colour the severity scale decided, how
+   much else is waiting as a badge, and the fix where the kind names one. */
+.next-one {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.next-link.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.next-link.warn {
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+.next-more {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--bone);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── the client's identity rail (B2) ───────────────────────────
    Who the person is, in the same place on every section of their record.
    Read-only by design: every fact links to the one place it is edited, which

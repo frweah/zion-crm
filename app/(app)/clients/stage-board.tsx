@@ -9,13 +9,21 @@ import {
   LONG_IN_STAGE,
   has,
   tilesFor,
+  tilesSplit,
   averageDays,
   daysSince,
   groupFooter,
   reportOverdue,
   type ClientBoardRow,
 } from "@/lib/clients-board-shape";
-import { ActionPill } from "../action-pill";
+import { ActionLine } from "../action-pill";
+import {
+  GROUPINGS,
+  GROUPING_LABELS,
+  SORT_WITHOUT_GROUPS,
+  type Grouping,
+} from "@/lib/board-grouping";
+import { setGrouping } from "./column-actions";
 import {
   BoardHead,
   BoardToolbar,
@@ -171,30 +179,25 @@ function AssignedCell({
  */
 function NextStepCell({ row }: { row: ClientBoardRow }) {
   if (!row.next_step) return <span className="lock">nothing waiting</span>;
-  const rest = row.next_kinds.length - 1;
+  /*
+   * One line (item 5), drawn by the one component the three screens share.
+   * The cell's job is to turn a board row into a next step and say how much
+   * else is behind it; what that looks like is `ActionLine`'s, because a
+   * screen that colours a kind itself is how the pill drifted apart before.
+   */
   return (
-    <>
-      <div>
-        <Link href={row.next_step_href ?? `/clients/${row.client_id}`}>{row.next_step}</Link>
-      </div>
-      <div className="lock">
-        {/* The same pill the record and Home draw (C1): a kind that names a
-            fix is the button that starts it. */}
-        <ActionPill
-          step={{
-            client_id: row.client_id,
-            when: null,
-            what: row.next_step ?? "",
-            who: null,
-            kind: row.next_kinds[0] ?? "",
-            action_href: row.next_step_href ?? `/clients/${row.client_id}`,
-            severity: Number(row.next_step_severity ?? 9),
-          }}
-          showWhat={false}
-        />
-        {rest > 0 && <> · {rest} more waiting</>}
-      </div>
-    </>
+    <ActionLine
+      step={{
+        client_id: row.client_id,
+        when: null,
+        what: row.next_step,
+        who: null,
+        kind: row.next_kinds[0] ?? "",
+        action_href: row.next_step_href ?? `/clients/${row.client_id}`,
+        severity: Number(row.next_step_severity ?? 9),
+      }}
+      rest={row.next_kinds.length - 1}
+    />
   );
 }
 
@@ -480,6 +483,7 @@ export function StageBoard({
   today,
   canEdit,
   isAdmin,
+  grouping,
 }: {
   rows: ClientBoardRow[];
   /** Each client's Active / On hold / Closed, by id. */
@@ -489,6 +493,13 @@ export function StageBoard({
   canEdit: boolean;
   /** Admin moves a client; everybody else asks (brief, Part 3). */
   isAdmin: boolean;
+  /**
+   * Stage bands or one table, decided by `lib/board-grouping.ts` from this
+   * person's own choice and their role's default (item 5). Read on the server,
+   * because a choice that arrives after the first paint is a board that
+   * regroups itself under the person reading it.
+   */
+  grouping: Grouping;
 }) {
   // Five tiles, and Admin's sixth. Asked once, in the shape file, so the
   // number on a tile and the rows it filters to stay the same arithmetic.
@@ -498,7 +509,15 @@ export function StageBoard({
   const [assigned, setAssigned] = useState("");
   const [counselor, setCounselor] = useState("");
   const [tile, setTile] = useState<string | null>(null);
-  const [sort, setSort] = useState<Sort>({ key: "", dir: 1 });
+  /*
+   * A board with bands starts unsorted, so the rows come out in the order the
+   * function returned them inside each stage. A board without them starts on
+   * Next step, which is the other half of the owner's ruling: fourteen clients
+   * in no order is worse than four bands, not better.
+   */
+  const [sort, setSort] = useState<Sort>(
+    grouping === "stage" ? { key: "", dir: 1 } : { key: SORT_WITHOUT_GROUPS, dir: 1 },
+  );
   const [shut, setShut] = useState<Set<string>>(new Set());
   const { hidden, toggle, showColumns, setShowColumns, shown } = useColumns(COLUMNS, HIDDEN_BY_DEFAULT);
 
@@ -513,6 +532,18 @@ export function StageBoard({
   const assignees = useMemo(
     () => [...new Set(rows.map((r) => r.assigned_to).filter(Boolean) as string[])].sort(),
     [rows],
+  );
+
+  /*
+   * Which tiles are worth pressing. Counted over every row rather than the
+   * filtered ones, so pressing a tile does not change the strip under the
+   * hand that pressed it - and the pressed one is kept whatever it holds, so
+   * a tile somebody else empties while the board is filtered to it does not
+   * vanish with the board still filtered.
+   */
+  const { worth, clear } = useMemo(
+    () => tilesSplit(tiles, rows, today, tile),
+    [tiles, rows, today, tile],
   );
 
   const matching = useMemo(() => {
@@ -635,27 +666,42 @@ export function StageBoard({
   return (
     <>
       {/* The tiles: things somebody has to do something about. Clicking one
-          filters every stage to it; clicking it again clears. */}
-      <div className="tiles no-print">
-        {tiles.map((t) => {
-          const n = rows.filter((r) => t.holds(r, today)).length;
-          const on = tile === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={`tile${on ? " tile-lead" : ""}${n > 0 && !on ? " tile-bad" : ""}`}
-              aria-pressed={on}
-              onClick={() => setTile(on ? null : t.key)}
-              style={{ textAlign: "left", cursor: "pointer" }}
-            >
-              <span className="tile-label">{t.label}</span>
-              <span className="tile-value">{n}</span>
-              <span className="tile-note">{on ? "showing these — press to clear" : "press to show these"}</span>
-            </button>
-          );
-        })}
-      </div>
+          filters every stage to it; clicking it again clears. Only the ones
+          holding something are tiles (item 5) - six zeros across the top of
+          the busiest screen in the practice were six things to read and
+          nothing to do. The rest are the line under them. */}
+      {worth.length > 0 && (
+        <div className="tiles no-print">
+          {worth.map(({ tile: t, n }) => {
+            const on = tile === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`tile${on ? " tile-lead" : ""}${n > 0 && !on ? " tile-bad" : ""}`}
+                aria-pressed={on}
+                onClick={() => setTile(on ? null : t.key)}
+                style={{ textAlign: "left", cursor: "pointer" }}
+              >
+                <span className="tile-label">{t.label}</span>
+                <span className="tile-value">{n}</span>
+                <span className="tile-note">
+                  {on ? "showing these — press to clear" : "press to show these"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {clear.length > 0 && (
+        <p className="tiles-clear no-print">
+          <span className="lock">Clear</span>
+          {clear.map((t) => (
+            <span key={t.key}>{t.label}</span>
+          ))}
+        </p>
+      )}
 
       <BoardToolbar
         q={q}
@@ -693,16 +739,75 @@ export function StageBoard({
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
-        <span className="lock">Grouped by stage</span>
+        <span className="lock">
+          {grouping === "stage" ? "Grouped by stage" : "Not grouped"}
+        </span>
       </BoardToolbar>
 
-      {showColumns && <ColumnsPanel columns={COLUMNS} hidden={hidden} toggle={toggle} />}
+      {showColumns && (
+        <>
+          <ColumnsPanel columns={COLUMNS} hidden={hidden} toggle={toggle} />
+          {/*
+            Group by, beside the other thing somebody decides about this table
+            (item 5). A form rather than a piece of state: the choice is kept
+            in `staff_prefs` the way the columns on the list are kept, so it
+            is still there tomorrow and on the next machine, and the board is
+            drawn grouped or not by the server rather than regrouping itself
+            after the first paint.
+          */}
+          <form action={setGrouping} className="board-grouping no-print">
+            <span className="lock">Group by</span>
+            {GROUPINGS.map((g) => (
+              <button
+                key={g}
+                type="submit"
+                name="group"
+                value={g}
+                className={g === grouping ? "btn" : "btn ghost"}
+                aria-pressed={g === grouping}
+              >
+                {GROUPING_LABELS[g]}
+              </button>
+            ))}
+          </form>
+        </>
+      )}
 
       <div className="board-wrap">
-        <table className="board" data-layout="every active client, grouped by the stage they are at">
+        {/* The reason stays one sentence rather than two by the grouping:
+            `check-screens` wants a literal, and a table whose reason is worked
+            out at run time is a table whose reason nothing can read. What the
+            table lays out has not changed - the bands have. */}
+        <table className="board" data-layout="every active client, grouped by stage or in one list">
           <BoardHead columns={shown} sort={sort} onSort={(k) => setSort((s) => nextSort(s, k))} />
 
-          {STAGES.map((stage) => {
+          {/*
+            One list, for the seats whose question is "what do I do next"
+            (item 5). The same rows, the same cells and the same sort - the
+            bands are what is left out, not a second table.
+          */}
+          {grouping === "none" && (
+            <tbody>
+              {sorted.map((r, i) => (
+                <tr key={r.client_id}>
+                  <td className="pin-n">{i + 1}</td>
+                  {shown.map((c, j) => (
+                    <td
+                      key={c.key}
+                      className={[j === 0 ? "pin-client" : "", c.num ? "num" : ""]
+                        .filter(Boolean)
+                        .join(" ")}
+                    >
+                      {cell(r, c.key)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          )}
+
+          {grouping === "stage" &&
+            STAGES.map((stage) => {
             const inGroup = sorted.filter((r) => r.stage === stage);
             const foot = groupFooter(inGroup, today);
             const isShut = shut.has(stage);
@@ -764,8 +869,8 @@ export function StageBoard({
                     );
                   })}
               </tbody>
-            );
-          })}
+              );
+            })}
         </table>
       </div>
 

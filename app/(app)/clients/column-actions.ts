@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
 import { COLUMNS_KEY, columnsToStore } from "@/lib/list-columns";
+import { GROUPING_KEY, groupingToStore } from "@/lib/board-grouping";
 import type { Json } from "@/lib/database.types";
 
 /**
@@ -33,6 +34,36 @@ export async function setColumns(formData: FormData): Promise<void> {
       .from("staff_prefs")
       .upsert(
         { staff_id: me.id, key: COLUMNS_KEY, value: keep as unknown as Json },
+        { onConflict: "staff_id,key" },
+      );
+  }
+
+  revalidatePath("/clients");
+}
+
+/**
+ * Whether this person's board is grouped by stage (item 5).
+ *
+ * The same store as the columns above, the same policy, and the same rule
+ * about a default: `groupingToStore` returns nothing where the choice is the
+ * role's own, and nothing means remove the row rather than keep a copy of a
+ * default that can change.
+ */
+export async function setGrouping(formData: FormData): Promise<void> {
+  const me = await getCurrentStaff();
+  if (!me) return;
+
+  const keep = groupingToStore(me.role, formData.get("group"));
+
+  const supabase = await createClient();
+
+  if (keep === null) {
+    await supabase.from("staff_prefs").delete().eq("staff_id", me.id).eq("key", GROUPING_KEY);
+  } else {
+    await supabase
+      .from("staff_prefs")
+      .upsert(
+        { staff_id: me.id, key: GROUPING_KEY, value: keep as unknown as Json },
         { onConflict: "staff_id,key" },
       );
   }

@@ -23,6 +23,57 @@ import { fixFor, kindWord, severityClass, type NextStep } from "@/lib/next-steps
  * is called - the vocabulary that exists because a strip once kept its own
  * copy of six of the nine kinds.
  */
+/**
+ * The same two facts on one line, for a cell in a table (brief, item 5).
+ *
+ * The Clients board's Next step cell was three lines: the sentence, the pill
+ * under it, and the count after the pill - so the widest column on the board
+ * was also the tallest, and every row said what was wrong twice, once in
+ * words and once in a chip.
+ *
+ * What the chip carried that the sentence did not is the colour, so the colour
+ * is on the link and the chip's word is gone. The fix stays a button: for
+ * consent, a form and a reply, the thing that starts the work is a different
+ * screen from the thing that shows it, so dropping it would take an action off
+ * the board rather than tidy one.
+ *
+ * It is here rather than in the board because `severityClass` colours a next
+ * step and only this file may call it - a screen that pairs a kind with a
+ * severity is drawing its own pill, which is how the three drifted apart the
+ * first time. `check-next-steps` holds that.
+ */
+export function ActionLine({
+  step,
+  /** How many more are waiting behind this one, which is the badge. */
+  rest = 0,
+}: {
+  step: NextStep;
+  rest?: number;
+}) {
+  const fix = fixFor(step);
+  // `severityClass` gives "chip bad", "chip warn" or "chip"; what the link
+  // wants is the half that says how bad it is, and nothing where it is plain.
+  const colour = severityClass(step.severity).replace("chip", "").trim();
+
+  return (
+    <span className="next-one">
+      <Link className={colour ? `next-link ${colour}` : "next-link"} href={step.action_href}>
+        {step.what}
+      </Link>
+      {rest > 0 && (
+        <span className="next-more" title={`${rest} more waiting`}>
+          +{rest}
+        </span>
+      )}
+      {fix && (
+        <Link className="btn ghost pill-fix" href={fix.href} style={{ textDecoration: "none" }}>
+          {fix.words}
+        </Link>
+      )}
+    </span>
+  );
+}
+
 export function ActionPill({
   step,
   /** The sentence, where the caller has not drawn it already. */

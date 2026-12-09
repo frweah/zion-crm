@@ -27,6 +27,7 @@ import { toClientBoardRows } from "@/lib/clients-board-shape";
 import { ClientRowActions } from "./row-actions";
 import { ColumnsPanel } from "./columns-panel";
 import { COLUMNS_KEY, columnsFor } from "@/lib/list-columns";
+import { GROUPING_KEY, groupingFor } from "@/lib/board-grouping";
 import { JobBoard, type JobRow } from "./job-board";
 import { JOB_TAB, arrivingFirst, boardWeek, inJobSearch, isArriving, onJobBoard, toApplyCount, type JobCounts } from "@/lib/job-board";
 import { addDays } from "@/lib/report-weeks";
@@ -104,7 +105,7 @@ export default async function ClientsPage({
   if (filters.hasImportReview) query = query.neq("import_review", "");
   if (filters.since) query = query.gte("created_at", filters.since);
 
-  const [billing, clientsResult, counselorsResult, staffResult, officesResult, viewsResult, totalResult, prefResult, columnsResult, boardResult, rates] =
+  const [billing, clientsResult, counselorsResult, staffResult, officesResult, viewsResult, totalResult, prefResult, columnsResult, groupingResult, boardResult, rates] =
     await Promise.all([
       readBillingOffices(supabase),
       query,
@@ -131,6 +132,16 @@ export default async function ClientsPage({
         .select("value")
         .eq("staff_id", me.id)
         .eq("key", COLUMNS_KEY)
+        .maybeSingle(),
+      // And whether their board is grouped by stage (item 5). The same store,
+      // the same "no row means my role's default", and read here rather than
+      // in the board because a board that regroups itself after the first
+      // paint moves the row somebody was reading.
+      supabase
+        .from("staff_prefs")
+        .select("value")
+        .eq("staff_id", me.id)
+        .eq("key", GROUPING_KEY)
         .maybeSingle(),
       // The whole board in one call (0223, 0371): every active client with
       // the stage and the days in it, who it is assigned to, where the job
@@ -338,6 +349,7 @@ export default async function ClientsPage({
    * being the only place that knows.
    */
   const shownColumns = columnsFor(me.role, columnsResult.data?.value);
+  const grouping = groupingFor(me.role, groupingResult.data?.value);
 
   /*
    * The job search board (C7), read only when that tab is open.
@@ -614,6 +626,7 @@ export default async function ClientsPage({
             today={today()}
             canEdit={canEdit}
             isAdmin={me.role === "Admin"}
+            grouping={grouping}
           />
           {canEdit && (
             <div id="new-client" style={{ marginTop: 14 }}>

@@ -14,7 +14,15 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { REQUESTS_TILE, TILES, tilesFor } from "../lib/clients-board-shape.ts";
+import { REQUESTS_TILE, TILES, tilesFor, tilesSplit } from "../lib/clients-board-shape.ts";
+import {
+  GROUPINGS,
+  SORT_WITHOUT_GROUPS,
+  defaultGrouping,
+  groupingFor,
+  groupingToStore,
+} from "../lib/board-grouping.ts";
+import { ROLE_NAMES } from "../lib/roles.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const failures = [];
@@ -135,6 +143,115 @@ if (!REQUESTS_TILE.holds(waiting, "2026-11-18") || REQUESTS_TILE.holds(settled, 
 // And the grid asks who is looking rather than drawing the whole list.
 if (!/tilesFor\(isAdmin\)/.test(grid)) {
   failures.push(`${GRID} does not take its tiles from tilesFor(isAdmin), so the sixth is drawn for everybody.`);
+}
+
+/* -- the zeros fold into one line (item 5) ------------------- */
+//
+// The fault this is written against is the one a question merely near the rule
+// would pass: a split that kept every tile still "has a worth list", and a
+// split that dropped the pressed one still "folds the zeros". So both are
+// asked with the answer put in by hand.
+const TODAY = "2026-12-09";
+// A row the tiles can be asked about. Written out rather than taken from
+// production, because a tile's rule reads five columns and a row missing one
+// of them throws rather than answers.
+const ROW = {
+  client_id: "11111111-1111-1111-1111-111111111111",
+  next_kinds: [],
+  next_step_severity: 9,
+  report_due_on: null,
+  report_status: null,
+  assigned_staff_id: "22222222-2222-2222-2222-222222222222",
+  flagged_for_review: false,
+  stage_request_id: null,
+};
+{
+  const { worth, clear } = tilesSplit(tilesFor(false), [{ ...ROW, next_kinds: ["quiet"] }], TODAY);
+  if (!worth.some((w) => w.tile.key === "contact")) {
+    failures.push(`${SHAPE}: a tile holding something is not on the strip.`);
+  }
+  if (worth.some((w) => w.n === 0)) {
+    failures.push(`${SHAPE}: a tile holding nothing is still a tile.`);
+  }
+  if (!clear.length) {
+    failures.push(`${SHAPE}: nothing folded into the line, so the zeros are still boxes.`);
+  }
+  if (worth.length + clear.length !== tilesFor(false).length) {
+    failures.push(`${SHAPE}: the split lost a tile - it is on neither the strip nor the line.`);
+  }
+}
+{
+  // A tile somebody is standing on stays, whatever it holds: the board is
+  // filtered to it, and a tile that vanishes under the hand that pressed it
+  // leaves no way back.
+  const { worth, clear } = tilesSplit(tilesFor(false), [ROW], TODAY, "report");
+  if (!worth.some((w) => w.tile.key === "report")) {
+    failures.push(`${SHAPE}: a pressed tile is folded away while the board is filtered to it.`);
+  }
+  if (clear.some((t) => t.key === "report")) {
+    failures.push(`${SHAPE}: the pressed tile is on the strip and on the line at once.`);
+  }
+}
+
+/* -- group by stage: a default per role, saved per person ---- */
+//
+// The owner, 8 December 2026: Reports and Admin default to stage, Job Search
+// and Job Coach to none, sorted by Next step. Asked of every role the practice
+// has, so a role added later cannot quietly fall through to nothing.
+const GROUPED = "lib/board-grouping.ts";
+const WANTED = {
+  Admin: "stage",
+  Reports: "stage",
+  "Case Manager": "stage",
+  Billing: "stage",
+  "Job Search": "none",
+  "Job Coach": "none",
+};
+for (const role of ROLE_NAMES) {
+  if (defaultGrouping(role) !== WANTED[role]) {
+    failures.push(
+      `${GROUPED}: ${role} defaults to ${defaultGrouping(role)}, and the ruling says ${WANTED[role]}.`,
+    );
+  }
+}
+// A saved choice wins, a value from an older build does not, and choosing the
+// role's own default stores nothing - the three the columns rule learnt.
+if (groupingFor("Job Search", "stage") !== "stage" || groupingFor("Admin", "none") !== "none") {
+  failures.push(`${GROUPED}: a saved choice does not win over the role's default.`);
+}
+for (const junk of ["stages", "", null, 7, ["none"], {}]) {
+  if (groupingFor("Job Search", junk) !== "none") {
+    failures.push(`${GROUPED}: ${JSON.stringify(junk)} is read as a choice.`);
+  }
+}
+if (groupingToStore("Admin", "stage") !== null || groupingToStore("Job Coach", "none") !== null) {
+  failures.push(`${GROUPED}: choosing a role's own default stores a copy of it.`);
+}
+if (groupingToStore("Job Coach", "stage") !== "stage") {
+  failures.push(`${GROUPED}: a real choice is not stored.`);
+}
+if (groupingToStore("Admin", "junk") !== null) {
+  failures.push(`${GROUPED}: a value that is not a grouping is stored anyway.`);
+}
+if (GROUPINGS.length !== 2) {
+  failures.push(`${GROUPED}: ${GROUPINGS.length} groupings, and the control draws two.`);
+}
+// The other half cannot be run without React, so it is asked of the file: a
+// board that takes the choice and draws the bands whatever it says is the bug.
+if (!/grouping === "none"/.test(grid) || !/grouping === "stage" &&/.test(grid)) {
+  failures.push(`${GRID} does not draw one of the two shapes the choice offers.`);
+}
+if (!/SORT_WITHOUT_GROUPS/.test(grid)) {
+  failures.push(`${GRID} does not sort an ungrouped board by ${SORT_WITHOUT_GROUPS}.`);
+}
+if (!/action=\{setGrouping\}/.test(grid)) {
+  failures.push(`${GRID} offers no way to change the grouping, so the choice cannot be made.`);
+}
+// And the page has to read it, or every board is drawn on the default.
+const PAGE = "app/(app)/clients/page.tsx";
+const page = read(PAGE);
+if (!/groupingFor\(/.test(page) || !/grouping=\{grouping\}/.test(page)) {
+  failures.push(`${PAGE} does not read the saved grouping, so nobody's choice reaches the board.`);
 }
 
 if (failures.length) {

@@ -142,6 +142,41 @@ export const REQUESTS_TILE: Tile = {
 export const tilesFor = (isAdmin: boolean): Tile[] =>
   isAdmin ? [...TILES, REQUESTS_TILE] : TILES;
 
+/**
+ * Which tiles are worth pressing, and which have nothing in them (item 5).
+ *
+ * The strip drew all six whatever they held, so a practice that was up to
+ * date had a row of six zeros across the top of its busiest screen - six
+ * things to read and nothing to do, every one of them a filter to an empty
+ * board. The ones with something in them stay tiles; the rest fold into one
+ * line that says they are clear, which is the same information in a tenth of
+ * the room.
+ *
+ * Counted here rather than on the screen so the split and the number on a
+ * tile are the same arithmetic, which is the rule this file exists for.
+ *
+ * A tile that is pressed stays a tile even at nothing, because its count is
+ * taken over every row rather than the filtered ones - but a tile that was
+ * pressed and then emptied by somebody else's work would otherwise vanish
+ * under the person's own hand, with the board still filtered to it and no
+ * way back.
+ */
+export function tilesSplit(
+  tiles: Tile[],
+  rows: ClientBoardRow[],
+  today: string,
+  pressed: string | null = null,
+): { worth: { tile: Tile; n: number }[]; clear: Tile[] } {
+  const worth: { tile: Tile; n: number }[] = [];
+  const clear: Tile[] = [];
+  for (const tile of tiles) {
+    const n = rows.filter((r) => tile.holds(r, today)).length;
+    if (n > 0 || tile.key === pressed) worth.push({ tile, n });
+    else clear.push(tile);
+  }
+  return { worth, clear };
+}
+
 /** What a group's footer says: the three things somebody is behind on. */
 export function groupFooter(rows: ClientBoardRow[], today: string) {
   return {
