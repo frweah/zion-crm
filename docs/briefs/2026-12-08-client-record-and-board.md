@@ -72,11 +72,13 @@ out of a git history it cannot be taken back out of.
   colleagues arrive and leave.
 
   - **A staff record active more than 30 days whose onboarding tasks are still
-    open:** close them as *not needed*, closed by Admin, dated the day it
-    runs.
-  - **An inactive staff record:** close its open tasks the same way, and
-    reassign the **client-facing** ones to the client's assigned staff. This
-    is the **standing behaviour on deactivation**, not a one-off sweep.
+    open:** close them as *completed*, closed by Admin, dated the day it runs.
+    Briefed as *not needed* and ruled *completed* on 9 December, which is also
+    the only one of the two the table can say: an item is done on a date by
+    somebody, and there is no third state to put it in.
+  - **A staff record being deactivated:** the open tasks that are theirs alone
+    come off the list, and the ones about a client go to the client's assigned
+    staff. **Standing behaviour on deactivation**, not a one-off sweep.
 
   This step changes existing data, so it reports what it would close, and for
   how many records, before it closes anything.
@@ -84,8 +86,7 @@ out of a git history it cannot be taken back out of.
   **Ruled standing** (owner, 9 December 2026), so it has a home in the
   scheduler rather than a `once_` script: `zion-onboarding-sweep`, nightly,
   calling `close_stale_onboarding(practice_today())`. One firing rather than
-  two, because it compares dates and not hours. Done in the commit this item
-  names below.
+  two, because it compares dates and not hours. Done in `4b98125`.
 
   The report came first and it changed what the item is. **Eleven of the
   fourteen onboarding items cannot be closed by anybody**: they carry an
