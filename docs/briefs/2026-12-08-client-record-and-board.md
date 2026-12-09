@@ -3,10 +3,10 @@
 > Briefed 8 December 2026. Five items, one push each, in this order. Reporting
 > Phases B–D follow the last of them.
 
-No person is named in this file. Where an item is about particular staff
-records, the identities stay in the conversation and are supplied when the
-step runs — a staff name in git history cannot be taken back out. Each item
-says so where it applies.
+No person is named in this file, and no item needs one. Where an item is about
+particular staff records it asks the staff table for them by rule, which is
+what keeps it true as colleagues arrive and leave as well as what keeps a name
+out of a git history it cannot be taken back out of.
 
 ## Steps
 
@@ -24,17 +24,24 @@ says so where it applies.
   **Nobody deletes.** *Entered in error* hides a note from the timeline and
   from reports and keeps it.
 
-- [ ] **3. Onboarding tasks, and what deactivation does** — close the open
-  onboarding tasks on three staff records as *not needed*, closed by the
-  owner, dated the day it runs. The three are named in the conversation and
-  deliberately not here.
+- [ ] **3. Onboarding tasks, and what deactivation does** — two rules, asked
+  of the staff table rather than of a list of people, so neither goes stale as
+  colleagues arrive and leave.
 
-  Then the rule, which is the lasting half: **deactivating a staff record
-  closes their open tasks the same way and reassigns the client-facing ones to
-  the client's assigned staff.** Apply it to the record being deactivated now.
+  - **A staff record active more than 30 days whose onboarding tasks are still
+    open:** close them as *not needed*, closed by Admin, dated the day it
+    runs.
+  - **An inactive staff record:** close its open tasks the same way, and
+    reassign the **client-facing** ones to the client's assigned staff. This
+    is the **standing behaviour on deactivation**, not a one-off sweep.
 
-  This step changes existing data, so it reports what it would close before it
-  closes anything.
+  This step changes existing data, so it reports what it would close, and for
+  how many records, before it closes anything.
+
+  **Open:** whether the 30-day close is also standing — a one-off sweep
+  leaves the same backlog re-accumulating in a month, but a standing close
+  needs a home in the scheduler rather than a `once_` script. Briefed as the
+  sweep; the deactivation half is explicitly standing.
 
 - [ ] **4. The client record, one row** — per the *Client Record, One Row*
   canvas.
