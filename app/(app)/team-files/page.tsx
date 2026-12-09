@@ -199,7 +199,7 @@ export default async function TeamFilesPage({
                   {f.filename}
                   {f.in_error_at && (
                     <div style={{ color: "var(--warn)", fontSize: "var(--text-sm)" }}>
-                      Added in error
+                      Removed from view
                     </div>
                   )}
                   {f.note && (

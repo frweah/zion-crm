@@ -553,9 +553,13 @@ function JobItem({
           <form action={remAction} style={{ marginTop: 8 }}>
             <input type="hidden" name="match_id" value={job.match_id} />
             <input type="hidden" name="client_id" value={clientId} />
+            {/* The same two words as a note (owner, 9 December 2026).
+                The mark this leaves has its own record either way (0423) and
+                the Removed list below has a Put it back on every row. */}
             <button className="btn ghost" type="submit" disabled={removing}>
-              {removing ? "…" : "Remove this job"}
+              {removing ? "…" : "Delete"}
             </button>
+            <div className="lock">Removed from view. It stays on the record and Admin can put it back.</div>
           </form>
         )}
     </div>

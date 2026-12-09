@@ -23,7 +23,7 @@ const FIELD_LABEL: Record<string, string> = {
   at: "Date",
   type: "Type",
   category: "Category",
-  method: "How",
+  method: "How we reached them",
   visible_roles: "Visible to",
 };
 
@@ -82,18 +82,25 @@ export function NoteCorrections({
     <div style={{ marginTop: 6 }}>
       {withdrawn && (
         <div className="chip warn" style={{ marginBottom: 6 }}>
-          Entered in error — off the timeline and out of reports
+          Removed from view
         </div>
       )}
 
       <div className="row2" style={{ gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         {canCorrect && !withdrawn && !correcting && !asking && (
           <>
+            {/* The button says what the person wants, not what the
+                database does (owner, 9 December 2026). These read "Correct"
+                and "Entered in error", which are the column's words: the
+                note is marked `in_error_at` and drops out of the timeline and
+                out of reports. What the person wants is to edit it, or to get
+                rid of it, and the sentence beside the confirmation is where
+                "it is kept and Admin can put it back" belongs. */}
             <button className="btn ghost" type="button" onClick={() => setCorrecting(true)}>
-              Correct
+              Edit
             </button>
             <button className="btn ghost" type="button" onClick={() => setAsking(true)}>
-              Entered in error
+              Delete
             </button>
           </>
         )}
@@ -110,11 +117,12 @@ export function NoteCorrections({
 
         {asking && (
           <>
+            <span className="lock">Removed from view. It stays on the record and Admin can put it back.</span>
             <form action={outAction} style={{ display: "inline" }}>
               <input type="hidden" name="client_id" value={clientId} />
               <input type="hidden" name="note_id" value={note.id} />
               <button className="btn danger" type="submit" disabled={withdrawing}>
-                {withdrawing ? "…" : "Mark it"}
+                {withdrawing ? "…" : "Delete"}
               </button>
             </form>
             <button className="btn ghost" type="button" onClick={() => setAsking(false)}>
@@ -162,7 +170,7 @@ export function NoteCorrections({
               </select>
             </label>
             <label>
-              How
+              How we reached them
               <select name="method" defaultValue={note.method ?? ""}>
                 <option value="">Not said</option>
                 {CONTACT_METHODS.map((m) => (

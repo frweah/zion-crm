@@ -43,8 +43,46 @@ export const CONTACT_NOTE_TYPES = [
   "No-show / not responding",
 ] as const;
 
-/** The types a form asks about. A phone call is a phone call. */
+/**
+ * The types that have to say how, which is the database's own list.
+ *
+ * `note_is_contact` holds the four above and the trigger beside it refuses a
+ * note of three of them with no method - a phone call is a phone call and the
+ * database fills that one in. Asked of the live function on 9 December 2026,
+ * not read off the migration.
+ */
 export const NEEDS_METHOD: string[] = CONTACT_NOTE_TYPES.filter((t) => t !== "Phone call");
+
+/**
+ * The types a form offers the field on (owner, 9 December 2026).
+ *
+ * Four of these are the owner's list: a meeting, a coaching session, an
+ * employer contact and a counselor contact are the notes where how we reached
+ * somebody is worth recording, and it is hidden on an application, an
+ * interview and a General note, where it told nobody anything.
+ *
+ * The fifth is here because the database requires it. *No-show / not
+ * responding* is in `note_is_contact`, so a note of that type with no method
+ * is refused - and a screen that hides the field on a type the database
+ * refuses without it is the 23 November fault exactly: a note refused with a
+ * question the screen has no field to answer. Hiding it there is a change to
+ * what the database enforces, which is not a change of label, so it is not in
+ * this push.
+ *
+ * Employer contact and Counselor contact are the other way round: the
+ * database does not ask for a method on either, so the field is offered and
+ * not required, and leaving it unsaid stays allowed. `NEEDS_METHOD` above is
+ * still the list that decides whether an answer is compulsory - two lists,
+ * because "offer it" and "insist on it" are two questions and the screens got
+ * them confused by having one list for both.
+ */
+export const SHOWS_METHOD: string[] = [
+  "Meeting",
+  "Coaching session",
+  "Employer contact",
+  "Counselor contact",
+  "No-show / not responding",
+];
 
 /**
  * What counts as a contact on a client's month (ruling 5).

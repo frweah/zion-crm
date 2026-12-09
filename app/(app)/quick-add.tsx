@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { CONTACT_METHODS, NEEDS_METHOD } from "@/lib/contact-methods";
+import { CONTACT_METHODS, NEEDS_METHOD, SHOWS_METHOD } from "@/lib/contact-methods";
 import { NOTE_TYPES, JOB_STATUSES } from "@/lib/constants";
 import { QUICK_KINDS, type QuickKind } from "@/lib/quick-add";
 import { ClientPicker } from "./client-picker";
@@ -199,10 +199,15 @@ export function QuickAdd({
                   {/* How it happened, where the type does not say (Part 3).
                       A phone call is a phone call, which is the default type
                       here and the commonest thing this box catches. */}
-                  {NEEDS_METHOD.includes(noteType) && (
+                  {SHOWS_METHOD.includes(noteType) && (
                     <label className="field">
-                      How
-                      <select name="method" defaultValue="In person" required>
+                      How we reached them
+                      <select
+                        name="method"
+                        defaultValue={NEEDS_METHOD.includes(noteType) ? "In person" : ""}
+                        required={NEEDS_METHOD.includes(noteType)}
+                      >
+                        {!NEEDS_METHOD.includes(noteType) && <option value="">Not said</option>}
                         {CONTACT_METHODS.map((m) => (
                           <option key={m}>{m}</option>
                         ))}

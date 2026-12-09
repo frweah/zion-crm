@@ -32,6 +32,18 @@ It does not apologise and it does not blame.
 words** — "Remove", "Take it down" — not a question about whether somebody is
 sure.
 
+**The button says what the person wants, not what the database does** (owner,
+9 December 2026). A note's two controls said "Correct" and "Entered in error",
+which are the column's words: the row gets `in_error_at` and drops off the
+timeline and out of reports. What the person wants is to **edit** it or to
+**delete** it, and those are the two words, on a note, on a job the board is
+carrying and on a team file. What the table actually does with it belongs in
+the sentence beside the confirmation — "Removed from view. It stays on the
+record and Admin can put it back." — where it is a reassurance rather than a
+job title. `check-copy` reads the labels, conditional ones included, because
+every one of those four was written as `{pending ? "…" : "Withdraw"}` and a
+check that only read literal button text saw none of them.
+
 **A person reads about their work, not about ours.** No RLS, no RPC, no
 Postgres, no stack traces. Where the database refuses something it refuses it
 in a sentence somebody can act on, and the screen passes that sentence through

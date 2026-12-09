@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { addNote, type DetailState } from "./actions";
 import { NOTE_TYPES, fmtStamp } from "@/lib/constants";
-import { CONTACT_METHODS, NEEDS_METHOD } from "@/lib/contact-methods";
+import { CONTACT_METHODS, NEEDS_METHOD, SHOWS_METHOD } from "@/lib/contact-methods";
 import { NOTE_CATEGORIES, categoryForStage, type NoteCategory } from "@/lib/report-shape";
 import { ROLE_NAMES, ROLE_LABEL, type Role } from "@/lib/roles";
 import { onTypeChange } from "@/lib/note-template";
@@ -151,10 +151,20 @@ export function NotesTab({
                 somebody (Part 3, 23 November 2026). A phone call says it
                 itself, so it is not asked twice - the database fills that one
                 in and would refuse the others with no answer. */}
-            {NEEDS_METHOD.includes(type) && (
+            {SHOWS_METHOD.includes(type) && (
               <label className="field" style={{ maxWidth: 200 }}>
-                How
-                <select name="method" defaultValue="In person" required>
+                How we reached them
+                <select
+                  name="method"
+                  defaultValue={NEEDS_METHOD.includes(type) ? "In person" : ""}
+                  required={NEEDS_METHOD.includes(type)}
+                >
+                  {/* Offered on five types and compulsory on three of them.
+                      The database asks for a method on a meeting, a coaching
+                      session and a no-show, and asks for none on an employer
+                      or counselor contact - so those two keep a blank, and a
+                      required field is not invented for them. */}
+                  {!NEEDS_METHOD.includes(type) && <option value="">Not said</option>}
                   {CONTACT_METHODS.map((m) => (
                     <option key={m}>{m}</option>
                   ))}

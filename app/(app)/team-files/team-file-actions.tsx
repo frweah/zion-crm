@@ -89,7 +89,7 @@ export function TeamFileActions({
         <>
           {" "}
           <button className="btn ghost" type="button" onClick={() => setCorrecting(true)}>
-            Correct
+            Edit
           </button>
         </>
       )}
@@ -97,8 +97,11 @@ export function TeamFileActions({
       {canCorrect && !withdrawn && !correcting && !asking && !askingOut && (
         <>
           {" "}
+          {/* The same two words as a note. "Take it down" below is a
+              different thing and keeps its own words: it removes the file,
+              and this only takes it out of view. */}
           <button className="btn ghost" type="button" onClick={() => setAskingOut(true)}>
-            Added in error
+            Delete
           </button>
         </>
       )}
@@ -118,10 +121,11 @@ export function TeamFileActions({
       {askingOut && (
         <>
           {" "}
+          <span className="lock">Removed from view. It stays on the record and Admin can put it back.</span>{" "}
           <form action={outAction} style={{ display: "inline" }}>
             <input type="hidden" name="file_id" value={file.id} />
             <button className="btn danger" type="submit" disabled={withdrawing}>
-              {withdrawing ? "…" : "Withdraw"}
+              {withdrawing ? "…" : "Delete"}
             </button>
           </form>{" "}
           <button className="btn ghost" type="button" onClick={() => setAskingOut(false)}>

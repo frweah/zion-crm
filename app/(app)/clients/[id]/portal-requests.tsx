@@ -223,8 +223,13 @@ export function PortalRequests({
                       <form action={wAction}>
                         <input type="hidden" name="client_id" value={clientId} />
                         <input type="hidden" name="request_id" value={r.id} />
+                        {/* Not one of the ruling's two words, because this is
+                            not that pattern: it takes back a request sent to
+                            a client rather than hiding a record. "Withdraw"
+                            is still the status column's word for it, and the
+                            person wants the request taken back. */}
                         <button className="btn ghost" type="submit" disabled={withdrawing}>
-                          Withdraw
+                          Take it back
                         </button>
                       </form>
                     )}

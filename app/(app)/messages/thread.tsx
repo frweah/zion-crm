@@ -127,7 +127,7 @@ export function MessageActions({ messageId, body, createdAt }: { messageId: stri
         {editState.error && <div className="alert bad">{editState.error}</div>}
         <input type="hidden" name="message_id" value={messageId} />
         <label className="field" style={{ margin: 0, flex: 1 }}>
-          <span className="sr-only">Correct this message</span>
+          <span className="sr-only">Edit this message</span>
           <textarea name="body" rows={2} defaultValue={body} maxLength={8000} required />
         </label>
         <button className="btn" type="submit" disabled={saving}>
@@ -147,7 +147,7 @@ export function MessageActions({ messageId, body, createdAt }: { messageId: stri
       <FileToClient messageId={messageId} />
       {stillEditable && (
         <button type="button" className="linkish" onClick={() => setEditing(true)}>
-          Correct
+          Edit
         </button>
       )}
       <form action={removeAction} style={{ display: "inline" }}>

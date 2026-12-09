@@ -79,6 +79,14 @@ const VOICE = [
 ];
 
 /* ── labels and buttons ────────────────────────────────────── */
+
+/**
+ * Words a button must not use, because they are the record's and not the
+ * person's (owner, 9 December 2026). "Take it down" is deliberately not here:
+ * it is plain English for a file being removed, and on a team file it is the
+ * one action that is not the reversible one.
+ */
+const DB_WORDS = /^(correct|entered in error|added in error|withdraw|withdrawn|mark it|in error)$/i;
 const BARE = /^(ok|okay|submit|yes|no|done it|go)$/i;
 
 /* ── a screen named in copy exists ─────────────────────────── */
@@ -170,6 +178,81 @@ for (const url of await sourceFiles(APP, [".tsx", ".ts"])) {
     if (/\.$/.test(text)) {
       fail(`${path} has a button labelled "${text}" with a full stop. A button is a label, not a sentence.`);
     }
+    if (DB_WORDS.test(text)) {
+      fail(
+        `${path} has a button labelled "${text}", which is what the record does rather than what the person wants. A button says "Edit" or "Delete".`,
+      );
+    }
+  }
+
+  /*
+   * And it says what the person wants, not what the database does.
+   *
+   * A note's controls read "Correct" and "Entered in error" - the column's
+   * own words, for a row that gets `in_error_at` and drops off the timeline
+   * and out of reports. What the person wants is to edit it or delete it.
+   *
+   * This reads the quoted labels as well as the bare text, because all four
+   * of the labels that broke the rule were written `{pending ? "…" :
+   * "Withdraw"}` and the loop above cannot see inside a brace - which is how
+   * a check comes to pass the very screens it was written for. The
+   * opening tag is skipped: className and aria-label are not what a button
+   * says.
+   */
+  for (const m of src.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
+    const span = m[0];
+
+    /*
+     * The words between the tags, which the loop above cannot reach either.
+     *
+     * Its `<button\b[^>]*>` stops at the first ">" in the opening tag, and
+     * `onClick={() => setAsking(true)}` puts one in the middle of every
+     * button that opens something - so the two labels this rule was written
+     * for, both of them plain text under an arrow handler, matched nothing at
+     * all and the check passed them twice. The end of the opening tag is the
+     * first ">" with no "=" in front of it.
+     *
+     * (The same hole means the loop above does not judge those buttons for
+     * being bare or for ending in a full stop either. Widening those two is a
+     * bigger change than a label push, and it is reported rather than done
+     * here.)
+     */
+    let tagEnd = span.indexOf(">");
+    while (tagEnd > 0 && span[tagEnd - 1] === "=") tagEnd = span.indexOf(">", tagEnd + 1);
+    const body = span.slice(tagEnd + 1, span.lastIndexOf("</button>"));
+    const bare = body
+      .replace(/\{[^{}]*\}/g, " ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (DB_WORDS.test(bare)) {
+      fail(
+        `${path} has a button labelled "${bare}", which is what the record does rather than what the person wants. A button says "Edit" or "Delete".`,
+      );
+    }
+
+    /*
+     * Every quoted string in the span except the attribute values, which are
+     * the ones a "=" comes before: className and aria-label are not what a
+     * button says.
+     *
+     * No minimum length on the match, which is the bug this had when it was
+     * first written. `{pending ? "…" : "Withdraw"}` with a two-character
+     * floor skipped the one-character "…" and resynchronised on its closing
+     * quote, so the string it reported was the `" : "` between the two and
+     * the label itself was never read. The fault was put back, the check
+     * passed it, and that is the only reason this comment exists.
+     */
+    for (const q of span.matchAll(/"([^"\n]*)"/g)) {
+      if (span[q.index - 1] === "=") continue;
+      const text = q[1].trim();
+      if (text.length < 2) continue;
+      if (DB_WORDS.test(text)) {
+        fail(
+          `${path} has a button labelled "${text}", which is what the record does rather than what the person wants. A button says "Edit" or "Delete".`,
+        );
+      }
+    }
   }
 }
 
@@ -252,6 +335,20 @@ const NAMED_BY_THE_OWNER = new Set([
 ]);
 const HELPER_WORDS = 12;
 
+/**
+ * Helper text the owner wrote, which the word count does not judge.
+ *
+ * The standard's own carve-out is that helper prose survives when it changes
+ * what the person does next, and this sentence is the case it was written
+ * for: it sits beside a Delete and says the thing is recoverable. Fourteen
+ * words, and shortening it would take out either the fact that the record
+ * keeps it or the fact that Admin can undo it. Named here rather than
+ * exempting the kind, so the next fourteen-word line still fails.
+ */
+const SAID_BY_THE_OWNER = new Set([
+  "Removed from view. It stays on the record and Admin can put it back.",
+]);
+
 let headingHits = 0;
 let helperHits = 0;
 
@@ -279,6 +376,7 @@ for (const url of await sourceFiles(APP, [".tsx"])) {
   for (const m of src.matchAll(/className="(?:sub|lock)"[^>]*>([^<{}]+)</g)) {
     const text = m[1].replace(/\s+/g, " ").trim();
     if (!/[A-Za-z]{2}/.test(text)) continue;
+    if (SAID_BY_THE_OWNER.has(text)) continue;
     const words = text.split(/\s+/).length;
     if (words > HELPER_WORDS) {
       helperHits++;

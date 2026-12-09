@@ -141,7 +141,7 @@ function CorrectForm({
   if (!open) {
     return (
       <button className="btn ghost" onClick={() => setOpen(true)} style={{ padding: "2px 10px" }}>
-        Correct
+        Edit
       </button>
     );
   }
