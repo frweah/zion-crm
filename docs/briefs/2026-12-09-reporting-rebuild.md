@@ -74,11 +74,48 @@ drafted for a person to approve.
   the person approving the draft. That is the gap to put to the owner, not a
   thing to guess at.
 
-- [ ] **C. The Monday weekly report** — the week for the practice rather than
+- [x] **C. The Monday weekly report** — the week for the practice rather than
   for one client: what each client's week held, what was billed against it,
   and the end-of-day gaps. Reads the same assembly, one window per client.
-  The audience is staff, so `counselor` and `client` items both appear and
-  `internal` does too.
+  The audience is staff, so `counselor` and `client` items both appear —
+  `internal` does not, which the first draft of this step said wrongly: §2
+  makes `client` a subset of `counselor` and keeps `internal` out of every
+  surface, and a step that said otherwise was describing a screen rather than
+  the rule.
+
+  Done in `71d2dcd`. The weekly had been drafting every Monday for months — 21
+  rows for the week of 30 November, 20 the week before, not one of them ever
+  confirmed — and what was in them was the practice's own writing, pasted: a
+  note's body behind its type, a contact's topic and outcome, the free-text
+  note on a service entry, somebody's end-of-day description, an email's
+  subject, an Outlook appointment's title. Nothing failed while that was
+  true, because a report with a staff member's shorthand in it reads exactly
+  like a good one.
+
+  The builder reads the assembly now, and `withheld` is gone from the shape,
+  the drafts, the monthly and the card. Three findings came out of building
+  last week against production rather than out of the tests:
+
+  **A typed status was the second prose route.** The board has seven statuses
+  and all 548 rows hold one of them; the status inside a note is whatever
+  somebody wrote, and "For Interview (Hiring Event: 11 December)" was
+  reaching a counselor through the classifier's own sentence. It is read for
+  what it means and dropped now — one of five plain outcomes, or "Update"
+  where it cannot be read — which also stopped "Waiting for an employer's
+  reply" being announced as an outcome in a client's Friday text.
+
+  **An appointment nobody filed was in no report at all.** The old builder
+  read `calendar_events` and the assembler did not. It does now, for the day
+  only, deduped against a filed appointment on the day alone: the title was
+  the only other thing the two records had in common, and it is written by
+  whoever made the invitation.
+
+  **No hours anywhere attach to a client.** `service_entries` has never held
+  a row, and all 128 work sessions are clocked without a client, so both
+  figures are zero for every client in the database. The card prints neither
+  where there is nothing to print — "0 hr billable" reads as a measurement of
+  a week nobody measured. Which of the two the practice means to record is
+  the owner's to say, and Phase D's hours removal rests on it.
 
 - [ ] **D. The monthly counselor report** — the month's `counselor` items for
   one client, in the counselor's own form. Service hours do not appear in it
