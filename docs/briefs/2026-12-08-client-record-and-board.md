@@ -59,7 +59,7 @@ out of a git history it cannot be taken back out of.
   was never enough: `lib/report-drafts.ts` builds with a service-role client,
   so the filter is in all five derived-content readers as well.
 
-  **Left undone, then done** (9 December 2026, the commit below):
+  **Left undone, then done** in `aee30d9`:
   `client_threads_board` was counting a withdrawn note as a reply, so for its
   author and for Admin — the two seats a withdrawn note stays in reach of — a
   client answered only by a note since taken back still read as answered. It
