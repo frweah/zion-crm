@@ -117,8 +117,48 @@ drafted for a person to approve.
   a week nobody measured. Which of the two the practice means to record is
   the owner's to say, and Phase D's hours removal rests on it.
 
-- [ ] **D. The monthly counselor report** — the month's `counselor` items for
+- [x] **D. The monthly counselor report** — the month's `counselor` items for
   one client, in the counselor's own form. Service hours do not appear in it
   (spec §5). The monthly USOR report had been asked for by nobody since 1
   November, so the first question this phase answers is whether anything still
   calls it.
+
+  **Nothing calls it.** Asked of the live database: `usor96` has never been
+  created once, no form of any kind has ever been completed, the last form of
+  any kind was made on 10 November, no task anywhere asks for a monthly
+  report, and the view that would have flagged a missing one —
+  `authorization_missing_forms`, which the generated types still declare —
+  is not in the database at all. The DWS-USOR 96 is marked required for
+  billing and 164 invoices exist, so the practice is producing it somewhere
+  that is not this system. Whether the CRM should carry a form feature nobody
+  has ever completed is the owner's, and it is not a thing to decide by
+  deleting.
+
+  Done in `3b05ae7`. A month is now built from the weeks somebody confirmed and
+  from nothing else. It used to be a second reading of the record: a week with
+  a row contributed its lines whatever its status, and a week with no row at
+  all was filled in by reading the record directly, with one sentence under
+  the report saying "2 stretches of the month taken from the record without a
+  weekly account". **155 weeks have been drafted and none has ever been
+  confirmed**, so every monthly report in the database was that second
+  reading, and no counselor was ever told in terms they could act on.
+
+  So the consequence is deliberate, and it is the finding of this phase:
+  until somebody confirms a week, every month reads "None of 6 weeks this
+  month was confirmed by the staff member who did the work, so nothing from
+  them is in this report". The authorized services are still sections saying
+  nothing was recorded under them — an unconfirmed month is not a month with
+  no authorization, and a counselor can tell those apart. Nothing has ever
+  been sent, so no counselor loses anything they were given.
+
+  Hours leave the report and stay on the row: the summary counts visits, an
+  entry carries no figure, and "How this was prepared" no longer opens with a
+  total. An hours line keeps its figure in its own field rather than in its
+  sentence, so the week card can print the number and the monthly can render
+  the sentence alone.
+
+  The stretches nobody confirmed are metadata. They are on the month screen
+  for whoever is about to sign; 34 CFR 361.38 is the reason a counselor is
+  told what the account rests on rather than which Monday somebody here
+  missed. Three sentences on that screen said the report had been read off
+  the record and were no longer true.
