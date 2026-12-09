@@ -235,6 +235,108 @@ begin
     raise notice 'ok  % type(s) offered, from the table rather than from a file', v_n;
   end if;
 
+  -- ── 9. correcting one is the uploader's, and Admin's ───────
+  -- A fresh file, because section 6 took the first one down.
+  insert into public.team_files
+    (filename, storage_path, category, month, note, uploaded_by, uploaded_by_name)
+  select 'ZZ correctable.pdf', 'verify/zz-correctable', k.key, v_month,
+         'the note as filed', v_filer.id, v_filer.name
+    from public.team_file_categories k where k.active
+   order by k.sort_order limit 1
+  returning id into v_file;
+
+  if v_other.user_id is not null then
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_other.user_id::text, 'role', 'authenticated')::text, true);
+    -- Silently, which is the point: an update RLS declines raises nothing and
+    -- reports no rows, so the screen has to read the row back to notice.
+    update public.team_files set filename = 'ZZ taken over.pdf' where id = v_file;
+    get diagnostics v_n = row_count;
+    if v_n <> 0 then
+      failures := failures || format('FAILED: a %s seat corrected a report it did not file', v_other.role)::text;
+    else
+      raise notice 'ok  somebody who did not file it cannot correct it';
+    end if;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_filer.user_id::text, 'role', 'authenticated')::text, true);
+  update public.team_files
+     set filename = 'ZZ corrected.pdf', note = 'the note as corrected'
+   where id = v_file;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then
+    failures := failures || 'FAILED: the person who filed a report cannot correct it'::text;
+  else
+    raise notice 'ok  the person who filed it corrects the name and the note';
+  end if;
+
+  select exists (
+    select 1 from public.team_file_events
+     where file_id = v_file and action = 'Edited'
+       and changes -> 'filename' ->> 'from' = 'ZZ correctable.pdf'
+       and changes -> 'filename' ->> 'to' = 'ZZ corrected.pdf'
+       and changes -> 'note' ->> 'from' = 'the note as filed'
+  ) into v_ok;
+  if not v_ok then
+    failures := failures || 'FAILED: the log does not hold what the correction changed, from and to'::text;
+  else
+    raise notice 'ok  the log holds every corrected field, before and after';
+  end if;
+
+  -- ── 10. the grant names the fields, not the whole row ──────
+  -- RLS lets the uploader write this row; the column grant decides *what* of
+  -- it. Asked here rather than read off the catalog, because the catalog says
+  -- what was granted and this says what a seat can actually do.
+  begin
+    update public.team_files set storage_path = 'verify/somewhere-else' where id = v_file;
+    failures := failures || 'FAILED: the uploader pointed a team file at a different stored object'::text;
+  exception when insufficient_privilege or sqlstate '42501' then
+    raise notice 'ok  the stored path is not the uploader''s to change';
+  end;
+
+  -- ── 11. withdrawn is hidden and kept, and said once ────────
+  update public.team_files set in_error_at = now() where id = v_file;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then
+    failures := failures || 'FAILED: the person who filed a report cannot withdraw it'::text;
+  else
+    raise notice 'ok  the person who filed it marks it added in error';
+  end if;
+
+  select count(*) into v_n from public.team_files where id = v_file and in_error_at is not null;
+  if v_n <> 1 then
+    failures := failures || 'FAILED: a withdrawn report is not kept'::text;
+  else
+    raise notice 'ok  a withdrawn report is still on file, and says who withdrew it';
+  end if;
+
+  select exists (
+    select 1 from public.team_files where id = v_file and in_error_by = v_filer.id
+  ) into v_ok;
+  if not v_ok then
+    failures := failures || 'FAILED: a withdrawn report does not record who withdrew it'::text;
+  end if;
+
+  -- Its own word in the log, not a field change: the practice reads "Added in
+  -- error", not "in_error_at: from null to a timestamp".
+  select count(*) into v_n from public.team_file_events
+   where file_id = v_file and action = 'Added in error';
+  if v_n <> 1 then
+    failures := failures || format('FAILED: the log holds %s "Added in error" line(s) for one withdrawal', v_n)::text;
+  else
+    raise notice 'ok  a withdrawal is its own line in the log';
+  end if;
+
+  update public.team_files set in_error_at = null, in_error_by = null where id = v_file;
+  select count(*) into v_n from public.team_file_events
+   where file_id = v_file and action = 'Put back';
+  if v_n <> 1 then
+    failures := failures || 'FAILED: putting a withdrawn report back is not in the log'::text;
+  else
+    raise notice 'ok  putting one back is in the log too';
+  end if;
+
   perform set_config('request.jwt.claims', '', true);
   perform set_config('role', 'postgres', true);
 

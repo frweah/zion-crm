@@ -68,10 +68,25 @@ function refusals(sql) {
     /create trigger\s+(\w+)[\s\S]{0,400}?execute function\s+(?:public\.)?(\w+)\s*\(/gi,
   )) {
     const [, trigger, fn] = m;
+    /*
+     * The body runs from the dollar-quote that opens it to the *same* tag
+     * closing it, so the tag is captured and then matched rather than assumed.
+     *
+     * This read the body as everything lazily up to `$function$`, which stops
+     * at the delimiter that *opens* it: the body was never in the match, so a
+     * `raise exception` inside one was invisible and the declaration it should
+     * have demanded was never asked for. A migration written `$$ ... $$;`
+     * matched the second branch and was read correctly, which is why twelve
+     * were found and every one written with `$function$` was waved through.
+     * 0434 was the one that showed it, by being waved through itself.
+     */
     const body = sql.match(
-      new RegExp(`function\\s+(?:public\\.)?${fn}\\s*\\(\\)[\\s\\S]*?\\$function\\$|function\\s+(?:public\\.)?${fn}\\s*\\(\\)[\\s\\S]*?\\$\\$;`, "i"),
+      new RegExp(
+        `function\\s+(?:public\\.)?${fn}\\s*\\([\\s\\S]*?\\bas\\s*(\\$\\w*\\$)([\\s\\S]*?)\\1`,
+        "i",
+      ),
     );
-    const raises = body ? /raise exception/i.test(body[0]) : /raise exception/i.test(sql);
+    const raises = /raise exception/i.test(body ? body[2] : sql);
     if (raises) found.push(`the trigger ${trigger}`);
   }
 

@@ -33,9 +33,11 @@ type FileRow = {
   category: string;
   month: string;
   note: string;
+  uploaded_by: string | null;
   uploaded_by_name: string;
   created_at: string;
   client_id: string | null;
+  in_error_at: string | null;
 };
 
 /** "2026-11-01" → "November 2026", without letting a timezone near it. */
@@ -77,7 +79,7 @@ export default async function TeamFilesPage({
       // point at a client who has since been closed, and the picker's list
       // stops at the active ones.
       .select(
-        "id, filename, storage_path, category, month, note, uploaded_by_name, created_at, client_id",
+        "id, filename, storage_path, category, month, note, uploaded_by, uploaded_by_name, created_at, client_id, in_error_at",
       )
       .order("month", { ascending: false })
       .order("created_at", { ascending: false }),
@@ -89,7 +91,16 @@ export default async function TeamFilesPage({
     supabase.from("clients").select("id, name").neq("status", "Closed").order("name"),
   ]);
 
-  const all = (files ?? []) as FileRow[];
+  /*
+   * A file withdrawn as added in error leaves the drawer and stays on file.
+   *
+   * Admin keeps seeing it, marked, because the alternative is that a
+   * withdrawal can only be undone by somebody who cannot see what they are
+   * undoing. Everybody else reads a drawer with the mistake out of it, which
+   * is the whole point of withdrawing one.
+   */
+  const isAdmin = me.role === "Admin";
+  const all = ((files ?? []) as FileRow[]).filter((f) => isAdmin || !f.in_error_at);
   const kinds = categories ?? [];
 
   // The names of whoever the rows point at, closed clients included.
@@ -186,6 +197,11 @@ export default async function TeamFilesPage({
               name: (
                 <>
                   {f.filename}
+                  {f.in_error_at && (
+                    <div style={{ color: "var(--warn)", fontSize: "var(--text-sm)" }}>
+                      Added in error
+                    </div>
+                  )}
                   {f.note && (
                     <div className="lock" style={{ whiteSpace: "normal" }}>
                       {f.note}
@@ -196,7 +212,16 @@ export default async function TeamFilesPage({
               client: (f.client_id && nameOf.get(f.client_id)) || "—",
               by: f.uploaded_by_name,
               added: shortDate(f.created_at),
-              do: <TeamFileActions file={f} canRemove={me.role === "Admin"} />,
+              do: (
+                <TeamFileActions
+                  file={f}
+                  canRemove={isAdmin}
+                  canCorrect={isAdmin || f.uploaded_by === me.id}
+                  categories={kinds}
+                  clients={clients ?? []}
+                  months={months}
+                />
+              ),
             },
             sort: {
               month: f.month,

@@ -69,6 +69,116 @@ export async function recordTeamFile(
 }
 
 /**
+ * Corrects what a report says about itself: month, type, name, client, note.
+ *
+ * Nothing here checks who may do it. `team_files_update` admits the uploader
+ * and Admin, the UPDATE grant names these five columns and no others, and the
+ * log trigger watches exactly these five and records each one's before and
+ * after. A copy of any of those rules kept here is a copy that drifts.
+ *
+ * `.select()` on the way out is how a refusal is noticed at all: an update
+ * RLS declines raises nothing and reports no rows, so without reading the row
+ * back the screen would show a correction that never happened.
+ */
+export async function correctTeamFile(
+  _prev: TeamFileState,
+  formData: FormData,
+): Promise<TeamFileState> {
+  const me = await getCurrentStaff();
+  if (!me) return { error: "You are not signed in.", ok: null };
+
+  const id = String(formData.get("file_id") ?? "");
+  const filename = String(formData.get("filename") ?? "").trim();
+  const month = String(formData.get("month") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const clientId = String(formData.get("client_id") ?? "").trim();
+
+  if (!id) return { error: "Say which file is being corrected.", ok: null };
+  if (!filename) return { error: "A file needs a name.", ok: null };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("team_files")
+    .update({
+      filename,
+      month,
+      category,
+      client_id: clientId || null,
+      note: String(formData.get("note") ?? "").trim(),
+    })
+    .eq("id", id)
+    .select("filename")
+    .maybeSingle();
+
+  // The database's own sentence, unchanged. A warrant number typed into the
+  // name or the note comes back this way and already says what to do.
+  if (error) return { error: error.message, ok: null };
+  if (!data) return { error: "Only the person who added this file, or an Admin, can correct it.", ok: null };
+
+  revalidatePath("/team-files");
+  return { error: null, ok: `${data.filename} corrected.` };
+}
+
+/**
+ * Withdraws a report as added in error, or puts a withdrawn one back.
+ *
+ * Hidden, kept, logged (owner, 8 December 2026). The row stays and so does the
+ * stored file; the drawer stops showing it and Admin still does. Remove is
+ * still the only thing that takes it away, and Remove is still Admin's.
+ *
+ * Which way it goes is read from the row rather than sent by the button, so a
+ * stale page cannot withdraw something twice or put back something nobody
+ * withdrew.
+ */
+export async function withdrawTeamFile(
+  _prev: TeamFileState,
+  formData: FormData,
+): Promise<TeamFileState> {
+  const me = await getCurrentStaff();
+  if (!me) return { error: "You are not signed in.", ok: null };
+
+  const id = String(formData.get("file_id") ?? "");
+  if (!id) return { error: "Say which file this is about.", ok: null };
+
+  const supabase = await createClient();
+  const { data: row, error: readError } = await supabase
+    .from("team_files")
+    .select("filename, in_error_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message, ok: null };
+  if (!row) return { error: "That file is not there.", ok: null };
+
+  const putting = row.in_error_at !== null;
+
+  const { data, error } = await supabase
+    .from("team_files")
+    .update(
+      putting
+        ? { in_error_at: null, in_error_by: null }
+        : { in_error_at: new Date().toISOString(), in_error_by: me.id },
+    )
+    .eq("id", id)
+    .select("filename")
+    .maybeSingle();
+
+  if (error) return { error: error.message, ok: null };
+  if (!data) {
+    return {
+      error: "Only the person who added this file, or an Admin, can withdraw it.",
+      ok: null,
+    };
+  }
+
+  revalidatePath("/team-files");
+  return {
+    error: null,
+    ok: putting ? `${data.filename} is back in the drawer.` : `${data.filename} marked added in error.`,
+  };
+}
+
+/**
  * A short-lived link to one report.
  *
  * The bucket is private, so this is the only way to open one, and the storage

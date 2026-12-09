@@ -14684,3 +14684,70 @@ meant to run after the evening's last push and the quiet window opens at 7pm,
 so the two rules leave a two-hour window in which the suite can be green.
 Reported rather than fixed: the choice between freezing those fixtures' clock
 and exempting them is the owner's.
+
+## A team file can be corrected, and withdrawn without being lost
+
+Record brief item 1. Whoever added a report to Team files may now correct what
+it says about itself — month, type, name, client, note — and may mark it
+*added in error*, which takes it out of the drawer and keeps it. Remove is
+still Admin's, and still the only thing that takes a file away.
+
+Three of the four pieces of this were already in the database and did not need
+building: `team_files_update` already admitted the uploader and Admin, and
+`team_file_log` already watched exactly the five fields the owner named and
+recorded each one's before and after. What was missing was the screen, and one
+genuine widening: `authenticated` held UPDATE on **all twelve** columns of
+`team_files`, `storage_path` among them, so the grant permitted a seat to point
+a row at a different stored object while RLS was busy deciding whether it could
+write the row at all. 0434 revokes the table-wide grant and names seven
+columns — the owner's five, plus the two the withdrawal needs. Live, the seven
+are `category, client_id, filename, in_error_at, in_error_by, month, note`, and
+`created_at, id, mime_type, size_bytes, storage_path, uploaded_by,
+uploaded_by_name` are no longer writable by anybody holding `authenticated`,
+Admin included. RLS decides *whether*; the grant decides *what*.
+
+A withdrawal is its own word in the log rather than a field change, because
+"Added in error" is what the practice needs to read and `in_error_at: from null
+to a timestamp` is what it would otherwise have got.
+
+**The verify script found the fault the migration had just introduced.**
+`team_file_events_action_check` allowed three actions — Added, Edited, Removed.
+The new trigger writes a fourth and a fifth, so the first withdrawal anybody
+attempted would have failed in production, and failed talking about a check
+constraint on a table they have never heard of, over a column they did not type
+into. Nothing about the migration looked wrong; the eleven new assertions were
+run before the screen was trusted and the tenth of them raised it. The
+constraint now holds five words, and the new set permits everything the old one
+did, so nothing already in the log stopped being valid.
+
+### The check that was asking a question near the rule
+
+`check-migrations` is in `prebuild` and gates every deploy. It reports how many
+migrations can refuse a write and how many of those say how they get along with
+the live code. With 0434 written and declared, it reported **the same twelve it
+had reported before 0434 existed**.
+
+Its trigger-body lookup was
+`function NAME\s*\(\)[\s\S]*?\$function\$`. `[\s\S]*?` is lazy, so it stops at
+the **opening** `$function$` — the body was never in the match, and a
+`raise exception` inside one was invisible. Migrations written `$$ ... $$;`
+matched a second branch and were read correctly, which is why twelve were found
+at all and every migration written with `$function$` was waved through without
+its declaration ever being demanded. The fix captures the dollar-quote tag and
+matches it, so the body runs from the quote that opens it to the same tag
+closing it.
+
+The count went twelve to thirteen, and all thirteen are declared — so the blind
+spot had not yet let an undeclared migration through. Then the fault was put
+back: 0434's declaration was removed and the check failed, naming the trigger.
+Restored, it passes. A check that passes the bug it was written for is the first
+thing to suspect, and this is the fourth time in this repository that the
+question being asked was merely *near* the rule.
+
+**Two things cost more than they should have.** `check-migrations` is read by
+`prebuild` on every build and had been reporting a number nobody could check
+against anything. And the fix to it failed twice before it applied, both times
+for the same reason, already written down in this repository: a heredoc halves
+backslashes, so a regex written through one arrives with half its escapes and
+the replacement matches nothing. The lesson had been recorded and was not
+reached for until after it had been paid for again.

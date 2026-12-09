@@ -6659,6 +6659,8 @@ export type Database = {
           uploaded_by: string | null;
           uploaded_by_name: string;
           created_at: string;
+          in_error_at: string | null;
+          in_error_by: string | null;
         };
         Insert: {
           id?: string;
@@ -6673,6 +6675,8 @@ export type Database = {
           uploaded_by?: string | null;
           uploaded_by_name?: string;
           created_at?: string;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Update: {
           id?: string;
@@ -6687,6 +6691,8 @@ export type Database = {
           uploaded_by?: string | null;
           uploaded_by_name?: string;
           created_at?: string;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Relationships: [];
       };
