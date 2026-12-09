@@ -71,15 +71,25 @@ begin
   update public.staff set user_id = v_other_uid where id = v_other;
 
   insert into public.clients (name, stage, status)
-  values ('ZZ Packet Client', 'Working', 'Active') returning id into v_client;
+  values ('ZZ Packet Client', 'Assessment', 'Active') returning id into v_client;
   insert into public.clients (name, stage, status)
-  values ('ZZ Packet Other', 'Working', 'Active') returning id into v_second;
+  values ('ZZ Packet Other', 'Assessment', 'Active') returning id into v_second;
 
   -- WSA Tier 2 rather than Job Coaching: Job Coaching is the one monthly
   -- service and its month is a case of its own, below.
+  --
+  -- Flat Fee at 585, because that is what the service is: all 32 of the
+  -- practice's WSA Tier 2 authorizations are flat fee at that rate and not one
+  -- is hourly. The first version of this fixture said Hourly with 20 hours and
+  -- none logged, which is the one case `submit_authorization_on_send` is
+  -- deliberately tolerant of - nothing to bill yet raises no invoice - so the
+  -- packet went out, the authorization moved, and the assertion below that an
+  -- invoice carries a number failed against code that was doing the right
+  -- thing. A fixture billing a service in a way the practice never bills it
+  -- tests the tolerance, not the rule.
   insert into public.authorizations
-    (client_id, number, service_type, rate_type, rate, total_hours, status, start_date, end_date)
-  values (v_client, 'V9000101', 'WSA Tier 2', 'Hourly', 45, 20, 'Authorized',
+    (client_id, number, service_type, rate_type, rate, status, start_date, end_date)
+  values (v_client, 'V9000101', 'WSA Tier 2', 'Flat Fee', 585, 'Authorized',
           public.practice_today() - 60, public.practice_today() + 60)
   returning id into v_auth;
 
@@ -230,6 +240,12 @@ begin
   end;
 
   -- ── 7. not a submission ────────────────────────────────────
+
+  -- Seeding is the owner's work, not the seat's: `authenticated` holds no
+  -- INSERT on authorizations, so a fixture built while still wearing the
+  -- billing seat fails on the grant and proves nothing about the rule.
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
   insert into public.authorizations
     (client_id, number, service_type, rate_type, rate, status, start_date, end_date)
   values (v_client, 'V9000104', 'Job Development', 'Flat Fee', 560, 'Authorized',
@@ -243,6 +259,13 @@ begin
           'clients/zq/zq-148-again.pdf', 'application/pdf', 1000,
           public.practice_today() - 1, v_bil, 'ZZ Packet Billing')
   returning id into v_148;
+
+  -- Back to the billing seat this section asks as. `packets_to_confirm` reads
+  -- as the person reading it, so asking it as the owner would answer past the
+  -- rule rather than through it.
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_bil_uid, 'role', 'authenticated')::text, true);
 
   if not exists (select 1 from public.packets_to_confirm where document_id = v_148) then
     failures := failures || 'a second piece of billable-hours paper raises no question'::text;
