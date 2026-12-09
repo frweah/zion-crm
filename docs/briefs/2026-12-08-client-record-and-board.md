@@ -10,10 +10,25 @@ out of a git history it cannot be taken back out of.
 
 ## Steps
 
-- [ ] **1. Team files are editable by whoever uploaded them** — the uploader,
+- [x] **1. Team files are editable by whoever uploaded them** — the uploader,
   and an Admin, may edit month, type, name, client and note on their own
   upload. The uploader may mark one *added in error*: hidden, kept, logged.
   **Remove stays Admin's.**
+
+  Done in `db0fcaf`. Three of the four pieces were already in the database —
+  the update policy already admitted the uploader and Admin, and the log
+  already watched exactly those five fields, before and after. What was built
+  is the screen, and one real narrowing: the UPDATE grant was table-wide, so
+  `storage_path` was writable by any signed-in seat; it now names seven
+  columns, those five and the two the withdrawal needs.
+
+  Two findings worth keeping. The log's action check allowed three words, so
+  the first withdrawal anybody attempted would have failed in production —
+  found by the new verify assertions before the screen was trusted, not by
+  reading the migration. And `check-migrations`, which gates every deploy, was
+  reading a trigger body with a match that stopped at the dollar-quote opening
+  it, so a refusal inside one was invisible; twelve became thirteen once it was
+  fixed, and the fault was put back to watch it fail.
 
 - [ ] **2. Notes — report first** — before any code: who can edit a note
   today, and is any history kept? That report is the first deliverable and
