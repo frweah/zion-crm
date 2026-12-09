@@ -14751,3 +14751,86 @@ for the same reason, already written down in this repository: a heredoc halves
 backslashes, so a regex written through one arrives with half its escapes and
 the replacement matches nothing. The lesson had been recorded and was not
 reached for until after it had been paid for again.
+
+## A note is corrected in the open, and nothing deletes one
+
+Record brief item 2. The author corrects their own notes and an Admin corrects
+any, both into a history that says who changed which field from what to what.
+Nothing deletes a note. *Entered in error* takes one off the timeline and out
+of every report, and keeps it.
+
+The report that preceded this had found that who may edit already matched what
+was asked — `notes_update` has admitted the author and Admin since it was
+written — and that two halves were missing: no history was kept anywhere, and
+deletion was allowed. Both are now the other way round, and two narrowings came
+with them.
+
+`authenticated` held UPDATE on **all seventeen** columns of `notes`, including
+`client_id`, `staff_id`, `staff_name` and the timestamps. An edit could
+therefore move a note to a different client or re-attribute it to a different
+colleague, and the new version history would have faithfully recorded that
+happening. The grant now names the six fields an edit is about. DELETE goes
+entirely, policy and grant both: "nobody deletes" is not a rule a policy can
+express on its own, because a policy decides *which rows* and a grant decides
+*whether at all*. `lib/rls-writes.json` now records `notes` as insert, select,
+update — and `note_events` as select only.
+
+Nothing deployed updated or deleted a note, which is why the missing history
+had never cost anything: there was no edit screen, so the policy had gone
+unexercised since the day it was written. It also means the migration could
+not refuse a write the live code makes, whichever order the two went out in.
+
+### A row cannot be updated into invisibility
+
+The first version hid a withdrawn note from everybody but Admin, in the read
+policy, so that all nine readers of `notes` would stop showing it without any
+of them being changed. The author could then not withdraw their own note at
+all. Postgres refuses an update whose new row the updating seat could no longer
+read — **"new row violates row-level security policy for table notes"** — and
+that is exactly what the brief asks the author to do.
+
+The message says nothing about the cause, and a plain text correction by the
+same seat worked a few lines earlier, so it reads as a question about *who*
+rather than about *what*. What settled it was taking the one clause back out
+inside a rolled-back transaction and watching the withdrawal succeed.
+
+So the policy keeps the author and Admin able to read it, and the **timeline**
+does the hiding: the client record draws the live notes and puts the withdrawn
+ones behind a count. Every other seat loses the row outright. The undo stays
+with whoever made the mistake, which is the better place for it.
+
+### RLS was never going to be enough on its own
+
+Hiding a note in the read policy covers every reader holding a staff session.
+It does not cover the service role, and one reader runs as it:
+`lib/report-drafts.ts` calls `buildPeriodContent(admin, …)` three times. RLS is
+not a rule the service role is subject to, so a withdrawn note would have been
+hidden from every screen in the practice and still printed in a drafted report
+— the one place it most needs not to be. The filter is therefore in the query
+as well, in all five derived-content readers: `report.ts`, `report-period.ts`,
+`client-period.ts` twice, and `form-autofill.ts`.
+
+### What the checks and the suite found
+
+Three faults, none of them in the part being built:
+
+- **`check-reports`** refused the correction action for reading the category
+  straight off the form instead of through `noteCategoryFromForm`. The rule is
+  good and the check runs it rather than reading it — its own comment records
+  that an earlier version matched the guard in the source and passed with
+  `false &&` written in front.
+- **`verify_activity` and `verify_no_warrant_in_prose`** both failed on
+  `note_events_note_id_fkey`. Neither has anything to do with notes being
+  corrected; both write a note, read it and delete it as the owner, where the
+  revoked grant does not apply. The key is now `on delete cascade`.
+- **`verify_system_account`** named the new table: a table with no write
+  policies at all is not the same answer as a table that refuses the system
+  account, and it asks the rule of every table rather than of a list.
+  `apply_system_read_only` is now called on it.
+
+`note_events` deliberately carries **no `client_id`**.
+`verify_records_request` asks the catalog for every table holding one and
+requires each to be in a client's records bundle or on a written list of
+exclusions, so a `client_id` here would have forced a decision about what a
+client is owed that the brief does not make. The note carries the client,
+nothing deletes notes, so the path always resolves.

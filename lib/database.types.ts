@@ -3939,6 +3939,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      note_events: {
+        Row: {
+          id: string;
+          seq: number;
+          at: string;
+          note_id: string | null;
+          note_type: string;
+          action: string;
+          changes: Json;
+          staff_id: string | null;
+          staff_name: string;
+        };
+        Insert: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          note_id?: string | null;
+          note_type?: string;
+          action: string;
+          changes?: Json;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Update: {
+          id?: string;
+          seq?: number;
+          at?: string;
+          note_id?: string | null;
+          note_type?: string;
+          action?: string;
+          changes?: Json;
+          staff_id?: string | null;
+          staff_name?: string;
+        };
+        Relationships: [];
+      };
       note_templates: {
         Row: {
           note_type: string;
@@ -3982,6 +4018,8 @@ export type Database = {
           from_ocr: boolean;
           category: string;
           method: string | null;
+          in_error_at: string | null;
+          in_error_by: string | null;
         };
         Insert: {
           id?: string;
@@ -4001,6 +4039,8 @@ export type Database = {
           from_ocr?: boolean;
           category: string;
           method?: string | null;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Update: {
           id?: string;
@@ -4020,6 +4060,8 @@ export type Database = {
           from_ocr?: boolean;
           category?: string;
           method?: string | null;
+          in_error_at?: string | null;
+          in_error_by?: string | null;
         };
         Relationships: [];
       };

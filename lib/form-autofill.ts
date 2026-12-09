@@ -133,6 +133,8 @@ export async function autofillForm(
         .from("notes")
         .select("at, ts, type, text")
         .eq("client_id", clientId)
+        // Entered in error is out of a form that goes to USOR.
+        .is("in_error_at", null)
         .gte("at", `${month}-01`)
         .lt("at", nextMonth(month))
         .in("type", activityTypes)

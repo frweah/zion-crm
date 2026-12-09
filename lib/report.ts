@@ -56,6 +56,9 @@ export async function buildReportText(
       .from("notes")
       .select("text, type, ts, at, staff_name, category")
       .eq("client_id", clientId)
+      // Entered in error is out of reports, in the query as well as in the
+      // read policy, because not every caller of this path holds a session.
+      .is("in_error_at", null)
       .gte("at", start)
       .lte("at", end)
       .order("ts"),

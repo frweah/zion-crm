@@ -317,6 +317,119 @@ export async function addNote(_prev: DetailState, formData: FormData): Promise<D
   return { error: null, ok: "Note added." };
 }
 
+/**
+ * Corrects a note, into a history that says who changed what.
+ *
+ * Nothing here decides who may do it. `notes_update` admits the author and
+ * Admin and has since it was written; the UPDATE grant names the six fields
+ * an edit is about and no others, so `client_id`, `staff_name` and the
+ * timestamps are out of reach whatever this sends; and `note_log` records
+ * every one of those six, before and after. A copy of any of those rules kept
+ * here is a copy that drifts.
+ *
+ * `.select()` on the way out is how a refusal is noticed at all: an update
+ * that RLS declines raises nothing and reports no rows, so without reading
+ * the row back this would report a correction that never happened.
+ */
+export async function correctNote(_prev: DetailState, formData: FormData): Promise<DetailState> {
+  const me = await getCurrentStaff();
+  if (!me) return { error: "You are not signed in.", ok: null };
+
+  const clientId = String(formData.get("client_id") ?? "");
+  const noteId = String(formData.get("note_id") ?? "");
+  const text = String(formData.get("text") ?? "").trim();
+  const at = String(formData.get("at") ?? "").trim();
+  const method = String(formData.get("method") ?? "").trim();
+  // Through the same rule the insert uses, for the same reason: the category
+  // decides which service a note counts towards, so one the list does not
+  // hold is refused rather than written.
+  const category = noteCategoryFromForm(formData.get("category"));
+
+  if (!noteId) return { error: "Say which note is being corrected.", ok: null };
+  if (!text) return { error: "A note that says nothing is not a correction — write what happened.", ok: null };
+  if (!category) return { error: "Say which service this note is about.", ok: null };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("notes")
+    .update({
+      text,
+      ...(at ? { at } : {}),
+      category,
+      method: method || null,
+    })
+    .eq("id", noteId)
+    .select("id")
+    .maybeSingle();
+
+  // The database's own sentence, unchanged. A warrant number typed into the
+  // correction comes back this way, and so does a category it will not take.
+  if (error) return { error: error.message, ok: null };
+  if (!data) {
+    return { error: "Only the person who wrote this note, or an Admin, can correct it.", ok: null };
+  }
+
+  revalidatePath(`/clients/${clientId}`);
+  return { error: null, ok: "Corrected, and the change is on the note." };
+}
+
+/**
+ * Marks a note as entered in error, or puts one back.
+ *
+ * Hidden, kept, logged (owner, 8 December 2026). The note stays on file and
+ * leaves the timeline and every report. Nothing deletes it, because nothing
+ * can: 0435 took DELETE off `notes` entirely, policy and grant both.
+ *
+ * Which way it goes is read from the row rather than sent by the button, so a
+ * stale page cannot withdraw something twice or put back a note nobody
+ * withdrew. After a withdrawal the note is invisible to everybody but Admin,
+ * so Admin is in practice the seat that puts one back - which is the right way
+ * round, since putting a note back ought to be done by somebody who can see
+ * what they are putting back.
+ */
+export async function withdrawNote(_prev: DetailState, formData: FormData): Promise<DetailState> {
+  const me = await getCurrentStaff();
+  if (!me) return { error: "You are not signed in.", ok: null };
+
+  const clientId = String(formData.get("client_id") ?? "");
+  const noteId = String(formData.get("note_id") ?? "");
+  if (!noteId) return { error: "Say which note this is about.", ok: null };
+
+  const supabase = await createClient();
+  const { data: row, error: readError } = await supabase
+    .from("notes")
+    .select("in_error_at")
+    .eq("id", noteId)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message, ok: null };
+  if (!row) return { error: "That note is not there.", ok: null };
+
+  const putting = row.in_error_at !== null;
+
+  const { data, error } = await supabase
+    .from("notes")
+    .update(
+      putting
+        ? { in_error_at: null, in_error_by: null }
+        : { in_error_at: new Date().toISOString(), in_error_by: me.id },
+    )
+    .eq("id", noteId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { error: error.message, ok: null };
+  if (!data) {
+    return { error: "Only the person who wrote this note, or an Admin, can mark it.", ok: null };
+  }
+
+  revalidatePath(`/clients/${clientId}`);
+  return {
+    error: null,
+    ok: putting ? "Back on the timeline." : "Marked entered in error, and off the timeline.",
+  };
+}
+
 /** Raise a task against this client. */
 export async function addTask(_prev: DetailState, formData: FormData): Promise<DetailState> {
   const me = await getCurrentStaff();

@@ -411,6 +411,9 @@
       "select",
       "update"
     ],
+    "note_events": [
+      "select"
+    ],
     "note_templates": [
       "delete",
       "insert",
@@ -418,7 +421,6 @@
       "update"
     ],
     "notes": [
-      "delete",
       "insert",
       "select",
       "update"

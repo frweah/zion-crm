@@ -8,6 +8,7 @@ import { NOTE_CATEGORIES, categoryForStage, type NoteCategory } from "@/lib/repo
 import { ROLE_NAMES, ROLE_LABEL, type Role } from "@/lib/roles";
 import { onTypeChange } from "@/lib/note-template";
 import { OpenFile } from "./authorization-files";
+import { NoteCorrections, type NoteEvent } from "./note-corrections";
 
 const initial: DetailState = { error: null, ok: null };
 
@@ -25,6 +26,15 @@ export type NoteRow = {
   from_ocr: boolean;
   /** The document it was made from, when this person may open it. */
   file: { storage_path: string; filename: string } | null;
+  /** What the note was about, and how the contact happened. */
+  category: string;
+  method: string | null;
+  /** Set when it was entered in error: kept, and off every report. */
+  in_error_at: string | null;
+  /** Whether this person wrote it, which is who may correct it. */
+  mine: boolean;
+  /** Every correction and withdrawal, newest first. */
+  history: NoteEvent[];
 };
 
 export function NotesTab({
@@ -33,16 +43,25 @@ export function NotesTab({
   myName,
   templates,
   stage,
+  isAdmin,
 }: {
   clientId: string;
   notes: NoteRow[];
   myName: string;
+  /** Admin corrects any note, and is the seat that sees a withdrawn one. */
+  isAdmin: boolean;
   /** The skeleton each activity type starts with. A type with none is blank. */
   templates: Record<string, string>;
   /** The stage the client is on, which is the category's opening guess. */
   stage: string | null;
 }) {
   const [state, action, pending] = useActionState(addNote, initial);
+
+  // The timeline is the live notes. A withdrawn one is still here - only its
+  // author and Admin can read it at all - and sits behind a count below.
+  const live = notes.filter((n) => !n.in_error_at);
+  const withdrawn = notes.filter((n) => n.in_error_at);
+  const [showingErrors, setShowingErrors] = useState(false);
 
   const [type, setType] = useState("General");
   // Guessed from the stage and changeable. The guess is the point: a picker
@@ -200,44 +219,92 @@ export function NotesTab({
         </form>
       </div>
 
-      {notes.length === 0 && <div className="empty">No notes visible to your role yet.</div>}
+      {live.length === 0 && <div className="empty">No notes visible to your role yet.</div>}
 
-      {notes.map((n) => (
-        <div key={n.id} className="noteitem">
-          <div className="meta">
-            {/* A note made from a document is dated by the document, not a time of day. */}
-            <b style={{ color: "var(--ink)" }}>{n.dated_from ? n.at : n.ts ? fmtStamp(n.ts) : n.at}</b> ·{" "}
-            {n.staff_name || "—"}
-            {n.type && n.type !== "General" && (
-              <>
-                {" "}
-                · <span className="chip" style={{ padding: "0 6px" }}>{n.type}</span>
-              </>
-            )}{" "}
-            · visible to{" "}
-            {n.visible_roles
-              .map((r) => ROLE_LABEL[r as Role] ?? r)
-              .join(", ")}
-          </div>
-          <div className="note-body">{n.text}</div>
-          {(n.file || n.from_ocr || n.dated_from === "File date (fallback)") && (
-            <div className="row2" style={{ gap: 6, alignItems: "center", marginTop: 4 }}>
-              {n.file && (
-                <>
-                  <span className="lock">{n.file.filename}</span>
-                  <OpenFile file={n.file} />
-                </>
-              )}
-              {n.dated_from === "File date (fallback)" && (
-                <span className="chip warn">Dated by the file&rsquo;s saved date</span>
-              )}
-              {n.from_ocr && (
-                <span className="chip warn">Read by OCR — check it against the file</span>
-              )}
-            </div>
-          )}
-        </div>
+      {live.map((n) => (
+        <OneNote key={n.id} n={n} clientId={clientId} isAdmin={isAdmin} />
       ))}
+
+      {/*
+        A note entered in error is off the timeline and behind a count.
+
+        The read policy cannot be the thing that hides it: a row cannot be
+        updated into invisibility, so a policy excluding a withdrawn note from
+        its own author refuses the withdrawal itself. The author and Admin keep
+        the row and this keeps it out of the way, which is the same outcome
+        with the undo left in the hands of whoever made the mistake.
+      */}
+      {withdrawn.length > 0 && (
+        <>
+          <button
+            className="btn ghost"
+            type="button"
+            style={{ marginTop: 12 }}
+            onClick={() => setShowingErrors(!showingErrors)}
+          >
+            {showingErrors
+              ? "Hide the ones entered in error"
+              : withdrawn.length === 1
+                ? "1 entered in error"
+                : `${withdrawn.length} entered in error`}
+          </button>
+          {showingErrors &&
+            withdrawn.map((n) => (
+              <OneNote key={n.id} n={n} clientId={clientId} isAdmin={isAdmin} />
+            ))}
+        </>
+      )}
     </>
+  );
+}
+
+/** One note on the timeline, live or withdrawn. */
+function OneNote({
+  n,
+  clientId,
+  isAdmin,
+}: {
+  n: NoteRow;
+  clientId: string;
+  isAdmin: boolean;
+}) {
+  return (
+    <div className="noteitem">
+      <div className="meta">
+        {/* A note made from a document is dated by the document, not a time of day. */}
+        <b style={{ color: "var(--ink)" }}>{n.dated_from ? n.at : n.ts ? fmtStamp(n.ts) : n.at}</b> ·{" "}
+        {n.staff_name || "—"}
+        {n.type && n.type !== "General" && (
+          <>
+            {" "}
+            · <span className="chip" style={{ padding: "0 6px" }}>{n.type}</span>
+          </>
+        )}{" "}
+        · visible to{" "}
+        {n.visible_roles.map((r) => ROLE_LABEL[r as Role] ?? r).join(", ")}
+      </div>
+      <div className="note-body">{n.text}</div>
+      {(n.file || n.from_ocr || n.dated_from === "File date (fallback)") && (
+        <div className="row2" style={{ gap: 6, alignItems: "center", marginTop: 4 }}>
+          {n.file && (
+            <>
+              <span className="lock">{n.file.filename}</span>
+              <OpenFile file={n.file} />
+            </>
+          )}
+          {n.dated_from === "File date (fallback)" && (
+            <span className="chip warn">Dated by the file&rsquo;s saved date</span>
+          )}
+          {n.from_ocr && <span className="chip warn">Read by OCR — check it against the file</span>}
+        </div>
+      )}
+      <NoteCorrections
+        note={n}
+        clientId={clientId}
+        mine={n.mine}
+        isAdmin={isAdmin}
+        history={n.history}
+      />
+    </div>
   );
 }

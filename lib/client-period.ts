@@ -182,6 +182,8 @@ export async function assembleClientPeriod(
       .from("notes")
       .select("at, type, category")
       .eq("client_id", clientId)
+      // Entered in error is out of what a period counts.
+      .is("in_error_at", null)
       .gte("at", fromDay)
       .lte("at", toDay)
       .order("at"),
@@ -204,6 +206,8 @@ export async function assembleClientPeriod(
       .from("notes")
       .select("at, type, category, text")
       .eq("client_id", clientId)
+      // Entered in error is out of what a period reads.
+      .is("in_error_at", null)
       .eq("type", "Application submitted")
       .gte("at", shiftDay(fromDay, -NOTE_TYPED_EARLIER_DAYS))
       .lte("at", shiftDay(toDay, NOTE_TYPED_LATER_DAYS))

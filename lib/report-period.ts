@@ -251,10 +251,21 @@ export async function buildPeriodContent(
           .lte("date", to)
           .order("date")
       : Promise.resolve({ data: [] as never[] }),
+    /*
+     * A note entered in error is out of the report.
+     *
+     * The read policy on `notes` already says this, and would be enough if
+     * every caller held a staff session. `lib/report-drafts.ts` does not - it
+     * builds a draft with an admin client, which RLS is not a rule the service
+     * role is subject to. So the rule is in the query as well, where it holds
+     * whichever client is handed in, and a report is exactly the place a note
+     * nobody meant to write must not turn up.
+     */
     supabase
       .from("notes")
       .select("at, type, text, staff_name, visible_roles, category")
       .eq("client_id", clientId)
+      .is("in_error_at", null)
       .gte("at", from)
       .lte("at", to)
       .order("at"),

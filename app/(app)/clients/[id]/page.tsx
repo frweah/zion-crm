@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { CAN_EDIT_CLIENTS, money, periodRange, today } from "@/lib/constants";
 import { RestrictedPanel, DeleteClient, type ClientDetail } from "./client-detail";
 import { NotesTab, type NoteRow } from "./notes-tab";
+import type { NoteEvent } from "./note-corrections";
 import { AuthorizationFiles } from "./authorization-files";
 import { type TaskRow } from "./tasks-tab";
 import { IntakeTab, type IntakeRow } from "./intake-tab";
@@ -1408,7 +1409,9 @@ export default async function ClientPage({
         .order("created_at", { ascending: false }),
       supabase
         .from("notes")
-        .select("id, text, type, ts, at, staff_name, visible_roles, dated_from, attachment_id, from_ocr")
+        .select(
+          "id, text, type, ts, at, staff_name, staff_id, visible_roles, dated_from, attachment_id, from_ocr, category, method, in_error_at",
+        )
         .eq("client_id", id)
         .order("ts", { ascending: false }),
       // The headings each activity type starts with. Fetched with the notes
@@ -1432,9 +1435,44 @@ export default async function ClientPage({
       ? await supabase.from("attachments").select("id, storage_path, filename").in("id", noteFileIds)
       : { data: [] as { id: string; storage_path: string; filename: string }[] };
     const noteFileById = new Map((noteFiles ?? []).map((f) => [f.id, f]));
+
+    /*
+     * What has been corrected on these notes.
+     *
+     * Read in one query for the whole timeline rather than per note: the log
+     * is small and a note that has never been corrected has no rows at all.
+     * `note_events` is readable only for a note the person can read, so this
+     * needs no visibility filter of its own - which also means a withdrawn
+     * note's history is Admin's alone, like the note.
+     */
+    const noteIds = (noteRows ?? []).map((n) => n.id);
+    const { data: noteEventRows } = noteIds.length
+      ? await supabase
+          .from("note_events")
+          .select("id, at, action, staff_name, changes, note_id")
+          .in("note_id", noteIds)
+          .order("seq", { ascending: false })
+      : { data: [] as { id: string; at: string; action: string; staff_name: string; changes: unknown; note_id: string | null }[] };
+
+    const historyFor = new Map<string, NoteEvent[]>();
+    for (const e of noteEventRows ?? []) {
+      if (!e.note_id) continue;
+      const list = historyFor.get(e.note_id) ?? [];
+      list.push({
+        id: e.id,
+        at: e.at,
+        action: e.action,
+        staff_name: e.staff_name,
+        changes: (e.changes ?? {}) as NoteEvent["changes"],
+      });
+      historyFor.set(e.note_id, list);
+    }
+
     const notes: NoteRow[] = (noteRows ?? []).map((n) => ({
       ...n,
       file: n.attachment_id ? (noteFileById.get(n.attachment_id) ?? null) : null,
+      mine: n.staff_id === me.id,
+      history: historyFor.get(n.id) ?? [],
     }));
 
     const forms = (formRows ?? []) as FormRow[];
@@ -1493,7 +1531,7 @@ export default async function ClientPage({
             filed on the days there is one. #notes is where a link written to
             the old Notes tab lands. */}
         <div id="notes">
-          <NotesTab clientId={id} notes={notes} myName={me.name} templates={noteTemplates} stage={client.stage} />
+          <NotesTab clientId={id} notes={notes} myName={me.name} templates={noteTemplates} stage={client.stage} isAdmin={me.role === "Admin"} />
         </div>
 
         {/* What the record itself holds about this person, as against what
