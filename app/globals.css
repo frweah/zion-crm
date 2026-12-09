@@ -3647,6 +3647,17 @@ table.board tr.group th {
   align-items: baseline;
   gap: 6px 14px;
   padding: 8px 12px;
+  /* Opaque, because every band is sticky at the same 33px and the browser
+     does not hold a sticky table cell inside its own tbody: scrolled far
+     enough, four of them sit on that one line at once. Transparent, that was
+     the Clients board's stacking bands - four pairs of hairlines and four
+     stage names over each other. Opaque, the band painted last covers the
+     ones before it, and the band painted last is the group whose rows are
+     under it, so what you see is the stage you are reading. The billing
+     board never showed the fault because group-needs-invoice and its
+     siblings set a background of their own; they are declared after this and
+     still win. */
+  background: var(--paper);
   border-top: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line-strong);
   text-transform: none;
