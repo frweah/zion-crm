@@ -1,0 +1,183 @@
+# The monthly report fills the forms, and a barrier is a note
+
+> Briefed 9 December 2026, from the owner's rulings of that evening. Five
+> steps, a push each. It follows the reporting rebuild
+> (`2026-12-09-reporting-rebuild.md`), whose four phases are live, and it is
+> the phase that ruling (3) deferred the brief for.
+
+No client, colleague or counselor is named in this file. Where a step is about
+particular people the identities stay in the conversation and are supplied
+when the step runs, and the step says so.
+
+## What this phase is for
+
+The practice owes USOR three monthly forms, and **the CRM has never produced
+one of them**. Asked of the live database on 9 December: `usor96` has never
+been created once, no form of any kind has ever been completed, the last form
+of any kind was made on 10 November, and the whole `forms` table holds seven
+rows. The forms are marked required for billing and 164 invoices exist, so
+the practice is filling them somewhere that is not this system.
+
+The reporting rebuild has just finished assembling a month — the authorized
+services, the items of activity with their audiences, the dates, the
+outcomes — and the forms ask for very nearly that. So the ruling: **the
+monthly report fills the USOR 96, 93 and 95, as one report in the counselor's
+shape.** Not three readers of the record that each decide for themselves what
+a month was.
+
+Three facts shape every step, and all three were measured rather than assumed:
+
+**USOR 96's autofill pastes a staff note into a form that goes to USOR.**
+`lib/form-autofill.ts` fills the Job Development activity table's *Outcome*
+column with `notes.text`. That is the prose route §2 of the reporting spec
+closed everywhere else — the assembler does not select the prose columns at
+all, and `check-weekly-report` and `check-reports` hold it to that. The form
+path is older and was not changed with them. Closing it is the first thing
+this phase does, and it is the reason the ruling's shape is the right one:
+a form filled from the one assembled month cannot paste a note, because the
+month does not hold one.
+
+**USOR 93 is barely fillable and USOR 95 already is.** 93 asks for an
+employer, a supervisor, two worksite observation dates and ten ratings each,
+an appraisal, the problems, the interventions used and the interventions
+recommended; its autofill fills three fields — the month, today's date and
+the employer. Nothing in the database holds a worksite rating. 95, by
+contrast, is filled completely from `service_entries` against the
+authorization, and has been for months: it is empty only because
+**`service_entries` has never held a row**. Which ruling (2) settles — a
+client's hours are `service_entries`, logged from the client record against
+the authorization, and the staff clock stays staff time.
+
+**Hours on a form are not hours in a report.** §5 keeps service hours out of
+the monthly counselor report, and these three forms are largely made of
+hours: 95 is a coaching log, 96 asks for total development hours. There is no
+contradiction to resolve. A progress report that opens with a figure invites
+the counselor to read the figure as the account of the service; a form that
+USOR requires an hour count on is a form. The figure stays on the report row,
+which is what billing reconciles against, and the forms read it from there.
+
+## Steps
+
+- [ ] **1. Report first: what each monthly form can be filled from, and what
+  it cannot.** Before any code. Every field of USOR 96, 93 and 95, and
+  against each one the structured source that answers it or the word nothing.
+
+  This is a step rather than a paragraph because of what the counting is
+  likely to show. 93 has twenty-eight fields and twenty of them are worksite
+  ratings; if the answer is that two thirds of this form cannot be filled from
+  anything the practice records, then the honest version of this phase fills
+  two forms and says so, and capturing a worksite visit is a separate piece of
+  work with its own brief. **The report decides how much of the rest of this
+  brief is real**, and it is cheap: the templates are declared in
+  `lib/form-templates.ts` and the sources are the tables the assembler
+  already reads.
+
+  It also answers two questions the forms raise and the report does not.
+  USOR 95 wants the client's *total hours worked* and the coaching-to-work
+  ratio, which is the employer's schedule and not ours. And all three are due
+  by the 15th of the following month, which nothing in the CRM counts towards:
+  `authorization_missing_forms`, the view that would have flagged a month with
+  no form, is declared in the generated types and **is not in the live
+  database**.
+
+- [ ] **2. The forms read the one assembled month.** The autofill for USOR 96
+  takes the month's `counselor` items from the assembler instead of querying
+  `notes` itself: the day, the activity and the outcome built by the
+  classifier's own sentence for that item, the way the weekly and monthly
+  reports build theirs. 95 keeps the reader it has, which is already
+  structured and already correct. 93 fills whatever step 1 says it can.
+
+  The prose route closes as a consequence rather than as a rule bolted on,
+  which is the point: there is no column to paste from once the form reads the
+  month. A check asks it the way the reporting checks ask theirs — no form
+  autofill selects a prose column, no form autofill reads `notes` or
+  `contact_log` directly, and the fault put back and watched to fail.
+
+  Worth saying because it is the kind of thing that gets lost: the Personal
+  category and the `in_error_at` exclusion that the current USOR 96 branch
+  applies by hand are already the assembler's behaviour, so this removes two
+  hand-written filters rather than two safeguards.
+
+- [ ] **3. Hours are logged from the client record against the
+  authorization** (ruling 2). The write path that makes `service_entries`
+  real: logged from the client's record, against the authorization that paid
+  for it, with the staff clock left alone.
+
+  Everything on 95 and the hour columns of 96 are blank today for one reason
+  and it is this one. The table is right and empty — nothing had ever written
+  to it from the record — and all 128 rows of the staff clock carry no client,
+  so no existing figure can be migrated into it. There is nothing to backfill
+  and nothing to correct: the first entry is the first entry.
+
+  This step writes data, so it reports what it would write before it writes
+  anything, and it is the step most likely to need the owner on the screen:
+  a service entry carries a primary and a secondary service code, and which
+  codes a visit gets is the practice's knowledge rather than the repository's.
+
+- [ ] **4. The Barrier note** (ruling 4). A tenth note type, `Barrier`,
+  carrying what was done about it. `notes.type` has **no check constraint** —
+  asked of `pg_constraint` on 9 December — so the type itself is a code
+  change: `NOTE_TYPES` in `lib/constants.ts`, and the five readers of that
+  vocabulary, which include the classifier, the notes tab, the "+" and the
+  note-templates screen. `notes.category` is constrained to its eight values
+  and a barrier is not one of them, which is consistent with the ruling: a
+  barrier is what a note *is*, not what it is *about*.
+
+  The classifier has to place it, and that is the judgment call in this step.
+  A barrier is the counselor's business and not the client's: USOR 96 asks for
+  "barriers to CIE" in the summary a person signs, and §4's weekly barriers
+  section — the one with no structured source until now — is read by staff.
+  So `counselor`, not `client`, and a sentence that names the barrier and the
+  date rather than the staff member's account of it, because §2 keeps staff
+  prose out of what a counselor reads. **The USOR 96 summary stays a person's
+  to write**, offered the month's barriers and their dates rather than having
+  a note pasted into it. Both of those are the owner's to overrule, and the
+  second one is the half worth arguing about: a form field that asks a human
+  for prose is not the same risk as a report that sends itself.
+
+  No Barrier note exists yet, so this step has no backlog to classify and
+  nothing to re-read.
+
+- [ ] **5. The month hands the forms over.** From the monthly report screen,
+  the forms that month needs: created, filled from step 2, and named by what
+  the client is authorized for rather than from a list somebody keeps —
+  Job Development asks for the 96, Job Coaching for the 93 and the 95. Plus
+  whatever step 1 found about the 15th, so a month that owes a form says so
+  before the deadline rather than after it.
+
+  Nothing in this step sends anything. A form is completed and signed by a
+  person, and the sending is theirs, the way the monthly report's signature
+  already is.
+
+## What this phase does not do
+
+**It does not capture a worksite visit.** Twenty of USOR 93's fields are
+ratings taken standing in a workplace, and inventing a screen for them inside
+a phase about reports would be the third thing this brief is trying to be.
+Step 1 says plainly how much of 93 is left unfilled, and that is the brief
+for the work, not a gap to paper over.
+
+**It does not retire the form feature.** Ruled on 9 December: the forms stay.
+That question is settled and this phase does not reopen it.
+
+**It does not decide the deadline behaviour on its own.** Something should
+say a month owes a form, and the view that was meant to is missing from the
+database. Whether that becomes a scheduled job, a tile, or a line on the
+month screen is step 1's to recommend and the owner's to pick.
+
+## Two things that bound the testing
+
+**The first real week is 15 December 2026** (ruling 1): weeks are confirmed
+on the Monday by whoever did the work, from their own board, and the 155 old
+drafts are superseded. A month is built from confirmed weeks alone, so the
+first monthly report with anything in it is December's, and until then every
+step here is proved on fixtures and on read-only dry runs rather than on a
+month with content in it. That is not a reason to wait: a form filled from an
+empty month is exactly the case that must not produce a form that looks
+filled.
+
+**A step is a push, and a push waits for its window.** The hours are
+`PUSH_DAY` for a push with no migration and `PRACTICE_DAY` for one that
+carries a migration, and step 3 is the one most likely to carry a migration.
+One push at a time, each verdict read, and the verify suite after the
+evening's last push.
