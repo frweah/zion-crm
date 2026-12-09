@@ -48,7 +48,13 @@ declare
     -- for - and the file did account for it; the roster did not. Which is why
     -- `check-scheduler` now reads every `cron.schedule` in the repository and
     -- refuses a build whose names this array does not match.
-    'zion-prune-cron-history'
+    'zion-prune-cron-history',
+    -- Scheduled by 0436 on 9 Dec 2026: the onboarding items of a record more
+    -- than thirty days old, closed as completed by Admin. One firing rather
+    -- than two, because it compares dates through practice_today() and does
+    -- not care which hour in Utah it lands on - which is the opposite of the
+    -- jobs above, and is why that is said out loud in the migration.
+    'zion-onboarding-sweep'
   ];
   v_name text;
   v_want text;

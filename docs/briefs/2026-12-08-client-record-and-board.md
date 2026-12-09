@@ -67,7 +67,7 @@ out of a git history it cannot be taken back out of.
   scripts the practice's 8am–9pm texting rule refuses outside that window —
   the fix and its proof belong in the same sitting.
 
-- [ ] **3. Onboarding tasks, and what deactivation does** — two rules, asked
+- [x] **3. Onboarding tasks, and what deactivation does** — two rules, asked
   of the staff table rather than of a list of people, so neither goes stale as
   colleagues arrive and leave.
 
@@ -81,10 +81,50 @@ out of a git history it cannot be taken back out of.
   This step changes existing data, so it reports what it would close, and for
   how many records, before it closes anything.
 
-  **Open:** whether the 30-day close is also standing — a one-off sweep
-  leaves the same backlog re-accumulating in a month, but a standing close
-  needs a home in the scheduler rather than a `once_` script. Briefed as the
-  sweep; the deactivation half is explicitly standing.
+  **Ruled standing** (owner, 9 December 2026), so it has a home in the
+  scheduler rather than a `once_` script: `zion-onboarding-sweep`, nightly,
+  calling `close_stale_onboarding(practice_today())`. One firing rather than
+  two, because it compares dates and not hours. Done in the commit this item
+  names below.
+
+  The report came first and it changed what the item is. **Eleven of the
+  fourteen onboarding items cannot be closed by anybody**: they carry an
+  `auto_key`, the screen reads those as done only when the thing itself has
+  happened, and `reject_manual_tick` answers an attempt with *"That item is
+  answered by the system, not by ticking it."* So the rule reaches the three
+  manual items — the SOPs read, the practice email set up, the introductions
+  made — and the other eleven are open because a tax form is not signed or an
+  address is not on file. A sweep that marked those would have been making a
+  claim about a document while the screen carried on contradicting it.
+
+  **An inactive record cannot have one closed either way.**
+  `staff_record_frozen` refuses every write to an inactive record's
+  onboarding, because the record is kept as it was for retention — which
+  settles the question of whether the sweep should tidy up the people who have
+  left. It may not, and it should not want to.
+
+  The one-off closed **twelve items across four records**. One more active
+  record was inside the rule and had nothing open; the two inactive records
+  are out of reach as above. The **Admin's own record has no onboarding
+  checklist at all** — every item applies to an Employee or a Contractor and
+  that record's employment type is Owner — so the rule cannot catch it, which
+  corrects what was said in conversation about who the 30-day rule reaches.
+
+  On the deactivation half, **neither inactive record had an open task**, so
+  the standing behaviour was proved on fixtures rather than on a backlog:
+  a task about a client goes to that client's assigned staff, a task that is
+  theirs alone comes off the list — off the list, not Done, which 0297 keeps
+  apart on purpose — and a task whose client has nobody goes to Admin, because
+  a task that cannot be handed on must not quietly stay with somebody who has
+  gone.
+
+  Worth keeping: **the tidying could have broken the deactivation itself.**
+  `task_removal_stamp` wrote `removed_by` from the session's staff row, and a
+  deactivation from a path with no seat would have left it null — which
+  `tasks_removal_is_recorded` refuses, failing the whole deactivation for the
+  tidying rather than for anything the Admin did. The stamp still prefers the
+  seat where there is one; where there is none, the caller's value stands. Put
+  back, that fault is the one assertion of the nine that fails.
 
 - [ ] **4. The client record, one row** — per the *Client Record, One Row*
   canvas.
