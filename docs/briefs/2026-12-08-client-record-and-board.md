@@ -193,7 +193,8 @@ out of a git history it cannot be taken back out of.
   that use it will go looking for it. Never sent from a session. The draft is
   `docs/announcements/2026-12-09-report-and-bill.md`.
 
-- [ ] **5. The clients board** — four changes.
+- [x] **5. The clients board** — four changes. Finished in `45462a7`; the band
+  fix was `5b43b91` a day earlier.
 
   - **Bug:** stage bands stack on scroll. One band pinned at a time; the next
     pushes it off. The column header stays sticky. **Done, 5b43b91.** Every band
@@ -205,10 +206,33 @@ out of a git history it cannot be taken back out of.
     replacement rather than a slide - a band that truly slides off needs each
     group in its own block rather than a tbody, which would mean fixing the
     column widths across six tables, and that is not done.
-  - Tiles: show only tiles with a count worth pressing; zeros fold into one
-    line.
-  - *Group by* in the Columns menu — stage or none, saved per person the way
-    columns are. Reports and Admin default to stage; Job Search and Job Coach
-    default to none, sorted by Next step.
-  - The Next step cell on one line: the most urgent step as the link, a count
-    badge for the rest, the pill's colour on the link.
+  - **Done.** Tiles: only the ones holding something are tiles; the rest are
+    one grey line saying they are clear. A tile somebody is standing on stays
+    one whatever it holds — the board is filtered to it, and a tile that
+    vanishes under the hand that pressed it leaves no way back. `tilesSplit`
+    in `lib/clients-board-shape.ts`, so the split and the number on a tile are
+    the same arithmetic.
+  - **Done.** *Group by* — stage or none, in the board's Columns menu, kept in
+    `staff_prefs` the way the list's columns are. Reports and Admin get the
+    bands, Job Search and Job Coach one list sorted by Next step. Case Manager
+    and Job Coach are derived by the pairing the columns already use; **Billing
+    is named by neither half of the ruling and keeps the bands**, which is what
+    every seat had the day before — a role nobody has ruled on is not a role to
+    guess about, and that one is worth a word when you next look at the board.
+    The rule is `lib/board-grouping.ts`, read on the server and handed to the
+    board: a board that regroups itself after the first paint moves the row
+    somebody was reading.
+  - **Done.** The Next step cell on one line: the step as the link with the
+    colour the severity scale decided, a `+N` badge for the rest, and the
+    chip's word gone because the sentence beside it said the same thing. The
+    **fix button stays** — for consent, a form and a reply, the thing that
+    starts the work is a different screen from the thing that shows it, so
+    dropping it would take an action off the board rather than tidy one. Drawn
+    by `ActionLine` in `action-pill.tsx` rather than by the board, because
+    `check-next-steps` refuses a screen that colours a kind itself, which is
+    how the three screens drifted apart the first time.
+  - The checks are in `check-clients-board`, which is in `prebuild`: the split
+    with the answer put in by hand, the default for every one of the six roles,
+    a saved choice winning over it, six kinds of junk not being read as a
+    choice, and the board drawing both shapes. Each of the three faults was put
+    back and it failed on each.
