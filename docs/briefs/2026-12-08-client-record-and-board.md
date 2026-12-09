@@ -110,7 +110,15 @@ out of a git history it cannot be taken back out of.
 - [ ] **5. The clients board** — four changes.
 
   - **Bug:** stage bands stack on scroll. One band pinned at a time; the next
-    pushes it off. The column header stays sticky.
+    pushes it off. The column header stays sticky. **Done, 5b43b91.** Every band
+    is sticky at the same offset and a browser does not hold a sticky table
+    cell inside its own tbody, so past three short stages four bands sat on
+    one line; `.group-bar` set no background, which is what made the pile
+    visible. The band is opaque now, so the one painted last covers the rest
+    and that one is the group whose rows are under it. The motion is a
+    replacement rather than a slide - a band that truly slides off needs each
+    group in its own block rather than a tbody, which would mean fixing the
+    column widths across six tables, and that is not done.
   - Tiles: show only tiles with a count worth pressing; zeros fold into one
     line.
   - *Group by* in the Columns menu — stage or none, saved per person the way
