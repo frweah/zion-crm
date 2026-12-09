@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 
 import { ClientRail, type RailContact } from "./rail";
+import type { TaskRow } from "./tasks-tab";
 
 /**
  * The rail, for a section that is a page of its own.
@@ -19,8 +20,14 @@ import { ClientRail, type RailContact } from "./rail";
 export async function ClientRailFor({ clientId }: { clientId: string }) {
   const supabase = await createClient();
 
-  const [{ data: client }, { data: link }, { data: office }, { data: consent }, { data: contacts }] =
-    await Promise.all([
+  const [
+    { data: client },
+    { data: link },
+    { data: office },
+    { data: consent },
+    { data: contacts },
+    { data: tasks },
+  ] = await Promise.all([
       supabase
         .from("clients")
         .select(
@@ -41,6 +48,15 @@ export async function ClientRailFor({ clientId }: { clientId: string }) {
         .eq("client_id", clientId)
         .eq("active", true)
         .order("created_at"),
+      // The rail carries the client's tasks since item 4, so this reads them
+      // too - Open and Done, as the record page reads them, and never "not
+      // Done", which would bring the removed ones back.
+      supabase
+        .from("tasks")
+        .select("id, title, due, status, done_at, assigned_staff_id, system_generated")
+        .eq("client_id", clientId)
+        .in("status", ["Open", "Done"])
+        .order("due", { nullsFirst: false }),
     ]);
 
   // A record this person may not read is not an empty rail with a name on it.
@@ -49,6 +65,15 @@ export async function ClientRailFor({ clientId }: { clientId: string }) {
   const { data: seat } = client.assigned_staff_id
     ? await supabase.from("staff").select("name").eq("id", client.assigned_staff_id).maybeSingle()
     : { data: null as { name: string } | null };
+
+  // Who each task is for, by name. Read as a second query rather than an
+  // embed: `tasks` has three foreign keys to `staff` and PostgREST refuses an
+  // embed it cannot choose between, which shows up as an empty panel.
+  const forStaff = [...new Set((tasks ?? []).map((t) => t.assigned_staff_id).filter(Boolean))] as string[];
+  const { data: named } = forStaff.length
+    ? await supabase.from("staff").select("id, name").in("id", forStaff)
+    : { data: [] as { id: string; name: string }[] };
+  const nameOf = new Map((named ?? []).map((s) => [s.id, s.name]));
 
   return (
     <ClientRail
@@ -68,6 +93,10 @@ export async function ClientRailFor({ clientId }: { clientId: string }) {
       contacts={(contacts ?? []) as RailContact[]}
       canText={Boolean(consent?.can_text)}
       consentState={consent?.state ?? null}
+      tasks={(tasks ?? []).map((t) => ({
+        ...t,
+        assigned_name: t.assigned_staff_id ? (nameOf.get(t.assigned_staff_id) ?? "") : "",
+      }))}
     />
   );
 }

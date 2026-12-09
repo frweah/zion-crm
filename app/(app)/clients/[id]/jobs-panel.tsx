@@ -965,6 +965,23 @@ export function JobsPanel({
 
   return (
     <section style={{ marginTop: 14 }}>
+      {/*
+        The section's own two actions, at the top of it (client record brief,
+        item 4). They were at the end, under the removed jobs, which on a
+        client with thirty applications is two screens below the thing they
+        act on. "Job update", the third the brief names for this section, was
+        a link to this section from the old row of buttons under the client's
+        name: on the section itself it would be a link to the page you are
+        reading, so what it led to - the status on each application's own row
+        - is where it stays.
+      */}
+      {canEdit && (
+        <div className="panel-actions no-print">
+          <PasteJobs clientId={clientId} employers={employers} jobs={jobs} />
+          <AddJob clientId={clientId} employers={employers} saidNo={saidNo} />
+        </div>
+      )}
+
       <h2 className="h2">Jobs we have tried</h2>
       <p className="sub" style={{ marginTop: 4 }}>
         {open.length} still going
@@ -1028,18 +1045,6 @@ export function JobsPanel({
             }))}
             empty="Nothing yet — add the first job this client has applied for."
           />
-        </div>
-      )}
-
-      {canEdit && (
-        <div style={{ marginTop: 10 }}>
-          <AddJob clientId={clientId} employers={employers} saidNo={saidNo} />
-        </div>
-      )}
-
-      {canEdit && (
-        <div style={{ marginTop: 10 }}>
-          <PasteJobs clientId={clientId} employers={employers} jobs={jobs} />
         </div>
       )}
 

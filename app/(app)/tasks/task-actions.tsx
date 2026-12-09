@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { removeTask, restoreTask, setTaskStatus, type TaskState } from "./actions";
 
 /**
@@ -78,6 +78,54 @@ export function TaskActions({ taskId, compact = false }: { taskId: string; compa
       </button>
       {doneState.error && <span className="task-remove-error">{doneState.error}</span>}
     </span>
+  );
+}
+
+/**
+ * The same two facts as a box to tick, for a list that is read sideways.
+ *
+ * The client record's rail (client record brief, item 3) shows the client's
+ * open tasks in a column four inches wide, where "Mark complete" and "Remove"
+ * side by side do not fit and would wrap under every task. So the box is the
+ * control there - and it is **here**, in the one file a task's actions are
+ * drawn in, because the last time the record had a control of its own it was
+ * a circle that filled in, said nothing to a screen reader, and wrote the
+ * same column through an action nobody else used.
+ *
+ * It is a real checkbox with the task as its label, not a glyph: ticking it
+ * is "Mark complete" said the short way, and a screen reader reads out the
+ * task it belongs to. Removing a task is not offered here. It is the rarer of
+ * the two and it asks a question; the rail links to where the task is listed
+ * in full, and that list still has both.
+ */
+export function TaskTick({
+  taskId,
+  title,
+  done,
+}: {
+  taskId: string;
+  title: string;
+  /** What it is now. Ticked means done, and unticking it opens it again. */
+  done: boolean;
+}) {
+  const [state, setStatus, pending] = useActionState(setTaskStatus, initial);
+  const form = useRef<HTMLFormElement>(null);
+
+  return (
+    <form action={setStatus} ref={form} className="task-tick">
+      <input type="hidden" name="task_id" value={taskId} />
+      <input type="hidden" name="open" value={done ? "false" : "true"} />
+      <label>
+        <input
+          type="checkbox"
+          checked={done}
+          disabled={pending}
+          onChange={() => form.current?.requestSubmit()}
+        />
+        <span>{title}</span>
+      </label>
+      {state.error && <span className="task-remove-error">{state.error}</span>}
+    </form>
   );
 }
 

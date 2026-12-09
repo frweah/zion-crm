@@ -3917,6 +3917,91 @@ table.board tr.sub:hover .pin-client { background: var(--accent-soft-hover); }
   margin-top: 14px;
 }
 
+/* The client's tasks in the rail, under the contacts (client record brief,
+   item 4). Small type, because the rail is four inches wide and the tasks are
+   context rather than the thing being read; the grey line under each one is
+   when it is due and who it is for. */
+.rail-tasks {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.rail-tasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.rail-tasks li {
+  display: grid;
+  gap: 1px;
+}
+.rail-tasks p {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.rail-task-when {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  /* The box is 13px wide plus the 7px gap the label sets, so the second line
+     starts where the task's own words do rather than under the box. */
+  padding-left: 20px;
+}
+.rail-task-when.late {
+  color: var(--bad);
+}
+.rail-tasks details {
+  margin-top: 10px;
+}
+.rail-tasks summary {
+  font-size: var(--text-md);
+  color: var(--muted);
+  cursor: pointer;
+}
+.rail-tasks details ul {
+  margin-top: 8px;
+}
+
+/* The box itself. It is the one control (app/(app)/tasks/task-actions.tsx) in
+   its short shape, so the task is the label: a tick with no words beside it
+   says nothing to anybody reading with a screen reader, which is why the
+   record's old circle was taken out. */
+.task-tick label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.task-tick input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  margin: 3px 0 0;
+  accent-color: var(--teal);
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+.task-tick input[type="checkbox"]:checked + span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* A section's own actions, at the top of its panel (item 4). The seven that
+   were a row under the client's name are here, on the section each of them
+   belongs to; they wrap rather than squeeze, because a Job Coach sees two of
+   them and Admin sees three. */
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 14px;
+}
+.panel-actions:empty {
+  display: none;
+}
+
 /* One control, two shapes: the softphone on a desktop, the telephone in the
    hand on a phone. Both are in the markup and the screen picks, because which
    one a person has is not something a server can know. */

@@ -1,4 +1,4 @@
-import { can, ORG } from "@/lib/roles";
+import { can, canReach, ORG } from "@/lib/roles";
 import Link from "next/link";
 import { authorizationNumberLabel } from "@/lib/billing";
 import { notFound, redirect } from "next/navigation";
@@ -39,7 +39,7 @@ import type { BillOption, VisitAuth } from "./record-actions";
 import { TextingPanel, type ConsentRow } from "./texting-panel";
 import { TextReply } from "./messages-tab";
 import { CommunicationTiles, ChannelTimeline, type TimelineRow, type TextFacts } from "./communication";
-import { RecordActions } from "./record-actions";
+import { SectionActions } from "./record-actions";
 import { RecordHeader } from "../../record-header";
 import { DataTable } from "../../data-table";
 import { type WorklistRow } from "../../billing/worklist";
@@ -184,6 +184,7 @@ export default async function ClientPage({
     { data: economics },
     { data: authFiles },
     { data: railContacts },
+    { data: railTasks },
   ] = await Promise.all([
     supabase.rpc("next_steps", { p_scope: "client", p_person: me.id, p_client: id }),
     supabase
@@ -211,6 +212,16 @@ export default async function ClientPage({
       .eq("client_id", id)
       .eq("active", true)
       .order("created_at"),
+    // The client's tasks, on every section rather than on Overview: the rail
+    // carries them since item 4 of the client record brief. Open and Done,
+    // because the rail offers the finished ones a press away - and asked for
+    // by name, never as "not Done", which would bring the removed ones back.
+    supabase
+      .from("tasks")
+      .select("id, title, due, status, done_at, assigned_staff_id, system_generated")
+      .eq("client_id", id)
+      .in("status", ["Open", "Done"])
+      .order("due", { nullsFirst: false }),
   ]);
 
   // Opening a record puts it at the top of this person's recents, which is
@@ -310,6 +321,16 @@ export default async function ClientPage({
    * and "can this person see the restricted details" answered in two places
    * is the shape of bug this brief exists to remove.
    */
+  const tasksForRail: TaskRow[] = (railTasks ?? []).map((t) => ({
+    id: t.id,
+    title: t.title,
+    due: t.due,
+    status: t.status,
+    done_at: t.done_at,
+    assigned_name: t.assigned_staff_id ? (staffName.get(t.assigned_staff_id) ?? "") : "",
+    system_generated: t.system_generated,
+  }));
+
   const rail = (
     <ClientRail
       clientId={id}
@@ -333,6 +354,7 @@ export default async function ClientPage({
       canText={Boolean(consentRow?.can_text)}
       consentState={consentRow?.state ?? null}
       section={tab}
+      tasks={tasksForRail}
     />
   );
 
@@ -359,24 +381,13 @@ export default async function ClientPage({
             clientId={id}
           />
         }
-        actions={
-          <RecordActions
-            clientId={id}
-            clientName={detail.name}
-            tab={tab}
-            staff={staff}
-            myId={me.id}
-            canLogHours={CAN_LOG_HOURS.includes(me.role) || canBill}
-            visitAuths={visitAuths}
-            bills={bills}
-            coachingCodes={[...COACHING_CODES]}
-            counselorEmail={counselor?.email ?? null}
-            counselorName={counselor?.name ?? ""}
-            agency={ORG.name}
-            preparedBy={me.name}
-            billingOffice={billingOfficeRow?.billing_office ?? null}
-          />
-        }
+        /*
+         * No actions here (item 4). The seven buttons that were under the
+         * name are at the top of the section each of them belongs to: a row
+         * of links above a strip of links was two strips saying different
+         * kinds of thing in the same shape, and five of the seven did nothing
+         * on five sections out of six.
+         */
       />
 
       <WhatsNext items={nextActions} />
@@ -385,11 +396,31 @@ export default async function ClientPage({
     </>
   );
 
+  const sectionActions = (
+    <SectionActions
+      section={tab}
+      clientId={id}
+      clientName={detail.name}
+      staff={staff}
+      myId={me.id}
+      canLogHours={CAN_LOG_HOURS.includes(me.role) || canBill}
+      visitAuths={visitAuths}
+      bills={bills}
+      coachingCodes={[...COACHING_CODES]}
+      counselorEmail={counselor?.email ?? null}
+      counselorName={counselor?.name ?? ""}
+      agency={ORG.name}
+      preparedBy={me.name}
+      billingOffice={billingOfficeRow?.billing_office ?? null}
+    />
+  );
+
   const shell = (content: React.ReactNode) => (
     <div className="record-shell">
       {rail}
       <div className="record-main">
         {header}
+        {sectionActions}
         {content}
       </div>
     </div>
@@ -890,17 +921,10 @@ export default async function ClientPage({
 
     const [
       { data: activity },
-      { data: taskRows },
       { data: eventRows },
       { data: mailRows },
     ] = await Promise.all([
       query,
-      supabase
-        .from("tasks")
-        .select("id, title, due, status, done_at, assigned_staff_id, system_generated")
-        .eq("client_id", id)
-        .eq("status", "Open")
-        .order("due", { nullsFirst: false }),
       supabase
         .from("calendar_events")
         .select(
@@ -934,15 +958,6 @@ export default async function ClientPage({
     const counts = new Map<string, number>();
     for (const row of all) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
 
-    const tasks: TaskRow[] = (taskRows ?? []).map((t) => ({
-      id: t.id,
-      title: t.title,
-      due: t.due,
-      status: t.status,
-      done_at: t.done_at,
-      system_generated: t.system_generated,
-      assigned_name: t.assigned_staff_id ? (staffName.get(t.assigned_staff_id) ?? "") : "",
-    }));
     const events = (eventRows ?? []) as EventRow[];
 
     return shell(
@@ -970,7 +985,9 @@ export default async function ClientPage({
 
         <WhereTheyAre clientId={id} jobs={jobs} />
 
-        <ComingUp clientId={id} tasks={tasks} events={events} myId={me.id} now={new Date().toISOString()} />
+        {/* Tasks are in the rail now (item 4), so this is appointments and
+            the visits still waiting to be asked about their hours. */}
+        <ComingUp clientId={id} events={events} myId={me.id} now={new Date().toISOString()} />
         {/* The mail filed on this client, above the timeline rather than
             inside it: the timeline says a message arrived, and this says
             which conversation it belongs to and what to do about it
@@ -1328,7 +1345,11 @@ export default async function ClientPage({
           </details>
         ) : null}
 
-        <ClientAuthorizations rows={authorizations} canBill={canBill} />
+        <ClientAuthorizations
+          rows={authorizations}
+          canBill={canBill}
+          canOpen={canReach(me, "/billing/authorizations")}
+        />
 
         <p className="lock">
           Each authorization carries its own forms, files, submission checklist and payment —{" "}

@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { Dial } from "../../dial";
+import { RailTasks } from "./rail-tasks";
+import type { TaskRow } from "./tasks-tab";
 
 import { PRACTICE_TZ } from "@/lib/constants";
 
@@ -51,9 +53,12 @@ export function ClientRail({
   canText,
   consentState,
   section,
+  tasks,
 }: {
   clientId: string;
   name: string;
+  /** The client's tasks, open and finished: the rail shows the open ones. */
+  tasks: TaskRow[];
   clientNo: number | null;
   agencyId: string;
   status: string;
@@ -226,14 +231,20 @@ export function ClientRail({
         )}
       </div>
 
-      <div className="rail-do no-print">
-        <Link className="btn" href={`/clients/${clientId}?tab=documents#notes`}>
-          Add note
-        </Link>
-        <Link className="btn ghost" href={`/clients/${clientId}?tab=messages`}>
-          Send text
-        </Link>
-      </div>
+      {/*
+        The tasks, under the contacts (client record brief, item 3). They were
+        a card at the top of Overview and are beside every section now.
+      */}
+      <RailTasks tasks={tasks} />
+
+      {/*
+        And the rail's own two buttons are gone with the action row above it.
+        Each section carries its own actions at the top of its panel and
+        nothing else offers them, which a pair of buttons standing beside
+        every section is the clearest case of: "Add note" here and "Add note"
+        on Overview are two controls for one thing, and the rail's one was
+        a link to another section rather than the note itself.
+      */}
     </aside>
   );
 }

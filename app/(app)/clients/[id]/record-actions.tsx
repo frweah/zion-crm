@@ -17,21 +17,39 @@ const initialTask: DetailState = { error: null, ok: null };
 const initialVisit: VisitState = { error: null, ok: null };
 
 /**
- * What you can do to a client, on the record, on every tab.
+ * What you can do to a client, on the section where you do it.
  *
- * The seven things the day is actually made of. Each one opens here with the
- * client already filled in, because the client is the thing you are holding -
- * going out to a feature screen and finding them again is where the note
- * stops getting written.
+ * These seven were a row of buttons under the client's name, on every section
+ * of the record: the row and the tab strip under it were two strips of links
+ * saying different kinds of thing in the same shape, and five of the seven did
+ * nothing on five sections out of six. Report & bill on the Overview of a
+ * client with nothing to bill is a button somebody presses once and learns to
+ * stop looking at.
  *
- * Which ones appear depends on what is true of this client: no open
- * authorization, no visit to log and nothing to bill; no counselor on the
- * record, nobody to email.
+ * So each section carries its own, at the top of its panel, and nothing else
+ * offers them (client record brief, item 4):
+ *
+ *   Overview       Log a visit · Add note · Add task
+ *   Communication  Message · Email counselor
+ *   Job search     the panel's own two, at the top of it rather than the end
+ *   Reports        Send report
+ *   Billing        Report & bill
+ *
+ * **Who sees what has not changed.** Every condition that decided whether a
+ * button appeared decides it here: no authorization open, no visit to log and
+ * nothing to bill; no counselor on the record, nobody to email; and the seats
+ * that could not bill before still cannot, because what they are offered is
+ * worked out by the page from the same facts it always was.
+ *
+ * Two of the seven are gone rather than moved. "Job update" was a link to the
+ * Job search section, which is now a tab a press away - on that section it
+ * would be a link to the page you are reading. "Add note" stays a link,
+ * because the note is written where the notes are kept.
  */
-export function RecordActions({
+export function SectionActions({
+  section,
   clientId,
   clientName,
-  tab,
   staff,
   myId,
   canLogHours,
@@ -44,9 +62,9 @@ export function RecordActions({
   preparedBy,
   billingOffice,
 }: {
+  section: string;
   clientId: string;
   clientName: string;
-  tab: string;
   staff: Option[];
   myId: string;
   canLogHours: boolean;
@@ -59,48 +77,82 @@ export function RecordActions({
   preparedBy: string;
   billingOffice: string | null;
 }) {
-  return (
-    <>
-      {canLogHours && visitAuths.length > 0 && (
-        <LogVisit clientId={clientId} auths={visitAuths} codes={coachingCodes} />
-      )}
-      {bills.length > 0 && (
-        <ReportAndBill
-          clientId={clientId}
-          clientName={clientName}
-          bills={bills}
-          counselorName={counselorName}
-          agency={agency}
-          preparedBy={preparedBy}
-          billingOffice={billingOffice}
-        />
-      )}
-      <Link className="btn ghost" href={`/clients/${clientId}?tab=jobs`} style={{ textDecoration: "none" }}>
-        Job update
-      </Link>
-      <Link className="btn ghost" href={`/clients/${clientId}?tab=messages`} style={{ textDecoration: "none" }}>
-        Message
-      </Link>
-      {counselorEmail && (
-        <Link className="btn ghost" href={`/mail/compose?client=${clientId}`} style={{ textDecoration: "none" }}>
-          Email counselor
+  const group = (children: ReactNode) => <div className="panel-actions no-print">{children}</div>;
+
+  if (section === "dashboard") {
+    return group(
+      <>
+        {canLogHours && visitAuths.length > 0 && (
+          <LogVisit clientId={clientId} auths={visitAuths} codes={coachingCodes} />
+        )}
+        <Link
+          className="btn ghost"
+          href={`/clients/${clientId}?tab=documents#notes`}
+          style={{ textDecoration: "none" }}
+        >
+          Add note
         </Link>
-      )}
-      <Link className="btn ghost" href={`/clients/${clientId}?tab=documents#notes`} style={{ textDecoration: "none" }}>
-        Add note
-      </Link>
-      <AddTask clientId={clientId} staff={staff} myId={myId} />
-      {/* The eighth (owner, 20 Sept 2026): the progress report is a different
-          thing from emailing the counselor - it is built from the record, not
-          typed - and it was on this header before, so it is back on it. */}
-      <Link
-        className="btn ghost"
-        href={`/clients/${clientId}?tab=${tab}&report=Weekly`}
-        style={{ textDecoration: "none" }}
-      >
-        Send report
-      </Link>
-    </>
+        <AddTask clientId={clientId} staff={staff} myId={myId} />
+      </>,
+    );
+  }
+
+  if (section === "messages") {
+    return group(
+      <>
+        {/* The thread can be long, and the box to type in is under it. */}
+        <Link className="btn ghost" href="#send" style={{ textDecoration: "none" }}>
+          Message
+        </Link>
+        {counselorEmail && (
+          <Link className="btn ghost" href={`/mail/compose?client=${clientId}`} style={{ textDecoration: "none" }}>
+            Email counselor
+          </Link>
+        )}
+      </>,
+    );
+  }
+
+  if (section === "billing" && bills.length > 0) {
+    return group(
+      <ReportAndBill
+        clientId={clientId}
+        clientName={clientName}
+        bills={bills}
+        counselorName={counselorName}
+        agency={agency}
+        preparedBy={preparedBy}
+        billingOffice={billingOffice}
+      />,
+    );
+  }
+
+  if (section === "reports") return group(<SendReport clientId={clientId} />);
+
+  return null;
+}
+
+/**
+ * Send report, as its own export.
+ *
+ * Reports is the one section that is a page of its own, and that page holds
+ * none of the facts the rest of these need. So this is the control and
+ * `SectionActions` uses it too, rather than the page drawing a second copy of
+ * a button that opens the same dialog.
+ *
+ * It lands on Notes & documents with the dialog open, which is where a link
+ * written to the old `?tab=report` has landed since the sections were
+ * consolidated - one destination for the dialog rather than one per section.
+ */
+export function SendReport({ clientId }: { clientId: string }) {
+  return (
+    <Link
+      className="btn ghost"
+      href={`/clients/${clientId}?tab=documents&report=Weekly`}
+      style={{ textDecoration: "none" }}
+    >
+      Send report
+    </Link>
   );
 }
 

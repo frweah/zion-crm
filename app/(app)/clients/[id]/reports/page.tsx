@@ -16,6 +16,7 @@ import { periodRange, money } from "@/lib/constants";
 import { CAN_EDIT_CLIENTS } from "@/lib/constants";
 import { ClientRailFor } from "../rail-for";
 import { RecordSections } from "../record-sections";
+import { SendReport } from "../record-actions";
 
 /**
  * One client's reports.
@@ -192,6 +193,11 @@ export default async function ClientReportsPage({
         />
 
         <RecordSections clientId={id} current="reports" isAdmin={me.role === "Admin"} />
+
+        {/* This section's own action, at the top of it (item 4). */}
+        <div className="panel-actions no-print">
+          <SendReport clientId={id} />
+        </div>
 
         {/* The anchor the board's week chip falls back to when every week
             this month is confirmed (0377). */}

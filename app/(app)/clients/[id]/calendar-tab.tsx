@@ -9,7 +9,6 @@ import {
   type EventState,
 } from "./calendar-actions";
 import { excludeThread, type MailState } from "./mail-actions";
-import { ClientTaskRow, type TaskRow } from "./tasks-tab";
 import { PRACTICE_TZ } from "@/lib/constants";
 
 const initial: EventState = { error: null, ok: null };
@@ -148,22 +147,24 @@ export function ExcludeThread({ conversationId }: { conversationId: string }) {
 }
 
 /**
- * The top of Activity: what is still to happen.
+ * The top of Overview: what is still to happen.
  *
- * Open tasks, appointments not yet over, and your own finished visits still
- * waiting to be asked about their hours. These used to be the Tasks and
- * Calendar & mail tabs. What has already happened - tasks done, past
- * appointments, mail - is in the feed below, in one order with everything else.
+ * Appointments not yet over, and your own finished visits still waiting to be
+ * asked about their hours. These used to be the Calendar & mail tabs. What has
+ * already happened - past appointments, mail - is in the feed below, in one
+ * order with everything else.
+ *
+ * The client's open tasks were here too, which put them on one section of six
+ * and spent the width of the page on four words and a date. They are in the
+ * rail now (client record brief, item 4), beside every section.
  */
 export function ComingUp({
   clientId,
-  tasks,
   events,
   myId,
   now,
 }: {
   clientId: string;
-  tasks: TaskRow[];
   events: EventRow[];
   myId: string;
   now: string;
@@ -177,17 +178,13 @@ export function ComingUp({
 
   return (
     <div className="card" style={{ marginBottom: 14 }}>
-      <h3 style={{ marginTop: 0 }}>Tasks &amp; coming up</h3>
+      <h3 style={{ marginTop: 0 }}>Coming up</h3>
 
-      {tasks.length === 0 && upcoming.length === 0 && waitingForHours.length === 0 && (
+      {upcoming.length === 0 && waitingForHours.length === 0 && (
         <p className="empty" style={{ margin: 0 }}>
-          No open tasks and nothing scheduled.
+          Nothing scheduled — add an appointment from the calendar.
         </p>
       )}
-
-      {tasks.map((t) => (
-        <ClientTaskRow key={t.id} task={t} />
-      ))}
 
       {upcoming.map((e) => (
         <div key={e.id} className="taskrow" style={{ alignItems: "flex-start" }}>

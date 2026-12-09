@@ -89,9 +89,23 @@ const worth = (r: ClientAuthRow) =>
 export function ClientAuthorizations({
   rows,
   canBill,
+  canOpen,
 }: {
   rows: ClientAuthRow[];
   canBill: boolean;
+  /**
+   * Whether this seat can open the authorization's own record.
+   *
+   * The sweep found the dead link this closes: on the client record's Billing
+   * section a Job Search seat was offered every authorization number as a
+   * link to /billing/authorizations/<id>, which `canReach` refuses to a role
+   * with no Billing in its navigation - so the press landed on Home with
+   * nothing said. Asked for rather than inferred from `canBill`: reading an
+   * authorization and billing it are different permissions, and the roles
+   * that can do the first without the second are exactly the ones this got
+   * wrong.
+   */
+  canOpen: boolean;
 }) {
   /**
    * Current and Upcoming to begin with: what is being worked and what is
@@ -172,13 +186,15 @@ export function ClientAuthorizations({
           rows={showing.map((r) => ({
             key: r.id,
             cells: {
-              number: (
+              number: canOpen ? (
                 <Link
                   href={`/billing/authorizations/${r.id}`}
                   style={{ color: "var(--teal)", fontWeight: 600 }}
                 >
                   {authorizationNumberLabel(r)}
                 </Link>
+              ) : (
+                <span style={{ fontWeight: 600 }}>{authorizationNumberLabel(r)}</span>
               ),
               service: (
                 <>
