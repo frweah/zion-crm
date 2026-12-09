@@ -8747,6 +8747,10 @@ export type Database = {
         Args: { p_client: string | null; p_employer: string | null };
         Returns: { at: string | null; said: string | null }[];
       };
+      client_texting_number: {
+        Args: { p_client: string | null };
+        Returns: string;
+      };
       client_thread_stream: {
         Args: { p_client: string | null; p_since?: string | null };
         Returns: { item_key: string | null; channel: string | null; at: string | null; direction: string | null; who: string | null; body: string | null; status: string | null; media_url: string | null; media_type: string | null; ref_id: string | null; web_link: string | null; collected: boolean | null }[];

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { draftWeeklyUpdates } from "@/lib/draft-week";
 import { getCurrentStaff } from "@/lib/session";
 import { sendClientText } from "@/lib/sms";
 
@@ -187,13 +188,22 @@ export async function sendApprovedUpdates(
 export async function draftThisWeek(_prev: UpdateState, formData: FormData): Promise<UpdateState> {
   const me = await getCurrentStaff();
   if (!me) return { error: "You are not signed in.", ok: null };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("draft_weekly_updates", {
-    p_week_start: String(formData.get("week") ?? ""),
-  });
-  if (error) return refusal(error.message);
-  done();
-  const made = Number(data ?? 0);
+  /**
+   * Drafted by the same code the Friday sweep runs, under the service role.
+   *
+   * The SQL function this replaced was SECURITY DEFINER and drafted for the
+   * whole practice on behalf of any active staff member, and both tables
+   * refuse an insert from a staff session - so the privilege is the one this
+   * button always had. The check above is what the function's own
+   * `is_active_staff()` was.
+   */
+  let made = 0;
+  try {
+    const week = await draftWeeklyUpdates(String(formData.get("week") ?? ""));
+    made = week.drafted;
+  } catch (e) {
+    return refusal((e as Error).message);
+  }
   return {
     error: null,
     ok: made === 0 ? "They were all drafted already." : `${made} drafted. Nothing has been sent.`,

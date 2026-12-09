@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+
+import { draftWeeklyUpdates } from "@/lib/draft-week";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sweepAccess } from "@/lib/sync-callers";
 import { ensureFreshToken } from "@/lib/graph";
@@ -135,6 +137,12 @@ async function handle(request: NextRequest) {
   const drafting = (isFriday && hour === 14) || forced;
   let drafted: number | null = null;
   let expired: number | null = null;
+  // How many of the drafts asked a question rather than reporting anything,
+  // and how many clients the closure gate held back. Reported because the
+  // spec asks for both to be counted, and a number nothing prints is a
+  // number nobody reads.
+  let fallbacks: number | null = null;
+  let held: number | null = null;
   if (drafting && !dry) {
     const monday = (() => {
       const d = new Date(`${now}T00:00:00Z`);
@@ -146,9 +154,22 @@ async function handle(request: NextRequest) {
     if (closed.error) return NextResponse.json({ error: closed.error.message }, { status: 500 });
     expired = Number(closed.data ?? 0);
 
-    const made = await admin.rpc("draft_weekly_updates", { p_week_start: monday });
-    if (made.error) return NextResponse.json({ error: made.error.message }, { status: 500 });
-    drafted = Number(made.data ?? 0);
+    /**
+     * Drafted here rather than by `draft_weekly_updates`, which read
+     * `lead_matches` and nothing else and so told a client whose week held a
+     * meeting, a coaching session and a start date that there was nothing to
+     * report. The words come from the assembly layer now, which is in
+     * TypeScript, which is why the loop had to come out of the database with
+     * them. The SQL function is still there and is called by nothing.
+     */
+    try {
+      const week = await draftWeeklyUpdates(monday);
+      drafted = week.drafted;
+      fallbacks = week.fallbacks;
+      held = week.held;
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    }
   }
 
   if (dry || !due) {
@@ -159,7 +180,7 @@ async function handle(request: NextRequest) {
       today: now,
       friday: isFriday,
       utah_hour: hour,
-      weekly_updates: { drafted, expired },
+      weekly_updates: { drafted, expired, fallbacks, held },
       letters,
     });
   }

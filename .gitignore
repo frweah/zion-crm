@@ -30,6 +30,14 @@ zion-crm-prototype.jsx
 *authorization*.pdf
 *auth*.pdf
 
+# The reporting spec the owner pasted into the folder names a client on nearly
+# every page, and it was one `git add -A` from the history, which is the one
+# mistake nothing takes back (a name reached it once already, 29 October). It
+# is working material rather than source: it stays in the folder and out of the
+# repository. Named rather than matched by a pattern, so a spec written later
+# is not ignored silently.
+Zion-CRM-Client-Reporting-Spec.md
+
 # editors / OS
 .vscode/
 .idea/

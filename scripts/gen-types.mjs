@@ -67,6 +67,11 @@ const { rows } = await client.query(`
 // than swept up wholesale: trigger functions and internal helpers are not part
 // of the client API and should not be typed as if they were.
 const RPC_FUNCTIONS = [
+  // The number a client is texted on, which is their own normalized. The
+  // Friday drafting asks for it rather than normalizing a column itself:
+  // `normalize_phone` has no TypeScript twin, and a second normalizer is how
+  // a text goes to a number the thread is not filed under.
+  "client_texting_number",
   // The authorization is the bill (Billing Simplification Brief §§1, 12.3).
   "authorization_gate",
   "authorization_gate_met",

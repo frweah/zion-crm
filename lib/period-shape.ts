@@ -389,6 +389,17 @@ export type PeriodItem = {
   offered: boolean;
   /** The employer, where the item is about one. Named in a client's own text. */
   employer?: string | null;
+  /**
+   * The job title, on an application.
+   *
+   * Kept beside the employer rather than only folded into the sentence: the
+   * Friday text's numbered list labels an application with the employer
+   * alone, and with the title as well where the same employer appears twice
+   * in one week - which it cannot do from a finished sentence. It is a job
+   * title off `job_leads`, which the practice already prints to clients, not
+   * anything written about a client.
+   */
+  title?: string | null;
   /** The application this is about, so a numbered reply can resolve to it. */
   match_id?: string | null;
   /** Hours, on a work-session item and nowhere else. */

@@ -311,7 +311,9 @@ export async function assembleClientPeriod(
       direction?: string | null;
     },
   ) => {
-    const { title, status, direction, ...rest } = item;
+    // The title stays on the item as well as going into the sentence: the
+    // Friday text's numbered list needs the employer and the title apart.
+    const { status, direction, ...rest } = item;
     raw.push({
       ...rest,
       standing: item.standing ?? false,
@@ -322,7 +324,7 @@ export async function assembleClientPeriod(
           kind: item.kind,
           date: item.date,
           employer: item.employer,
-          title,
+          title: item.title,
           status,
           service: item.service,
           direction,
