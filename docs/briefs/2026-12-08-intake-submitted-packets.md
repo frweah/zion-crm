@@ -21,8 +21,8 @@ reason: a name in git history cannot be taken back out.
   ours, and paper nobody can act on. Split, with 'Not ours' as its own
   ending. Done in `4d57277`.
 
-- [ ] **3. Submitted packets are recognised and queued** — all but the sent
-  date was built in `1dee770` and is live. `packets_to_confirm` recognises a
+- [x] **3. Submitted packets are recognised and queued** — recognised and
+  queued in `1dee770`, and the sent date in `65d6575`. `packets_to_confirm` recognises a
   filed invoice or a signed 148, pairs it with the open authorizations of the
   family rather than a monthly child, and offers both answers; the billing
   screen reads it; `that_packet_went_out` is the one door and refuses a seat
@@ -34,13 +34,23 @@ reason: a name in git history cannot be taken back out.
   packet emailed from the CRM attaches a document that already exists, so it
   is already recognised.
 
-  **Still to do:** the sent date. The door stamps `now()` and the screen sends
-  only the month, so an authorization records when somebody noticed rather
-  than when the packet went out. The date wanted is the copy's own
-  (`packets_to_confirm.dated`). This is a signature change on two
-  `SECURITY DEFINER` functions, so it is its own push: a defaulted parameter
-  would create a *second* function with its own grants, and a required one
-  would break the live caller until the code shipped.
+  **The sent date**, done in `65d6575`. `authorizations.submitted_on` was
+  already the right column, and `authorization_transition` was already
+  stamping it with today the moment a row became Submitted — so a packet
+  filed on the 18th and answered on the 8th of the next month was recorded as
+  sent on the 8th. It is now set in the same statement that moves the status,
+  from the paper's own `document_date`, because `post_authorization` dates the
+  AR posting from that column as the status moves: correcting it afterwards
+  would leave the ledger and the authorization disagreeing about when the same
+  event happened, with the money already posted to the wrong day.
+
+  A typed date still wins. The trigger only stamps when the column is null, so
+  a date a Billing seat typed on the board survives untouched.
+
+  Left alone and reported instead: `invoices.submitted_on`, which
+  `raise_invoice` sets to today and which feeds `ledger_payment_lag`, so
+  backdating it would move reporting on 164 invoices; and the by-hand send
+  route, which supplies no date because a form emailed now did go out today.
 
 - [ ] **4. The queue announces itself** — a count on the intake desk's board
   and on Home: *"N documents waiting, oldest X days"*, oldest first. An engine
@@ -55,9 +65,6 @@ reason: a name in git history cannot be taken back out.
   oldest row at the bottom of the page — `admin/inbox/inbox-view.tsx`, whose
   own label says "newest first", and `billing/pending-authorizations.tsx`.
   `admin/inbox/section.tsx` was already put right.
-
-  Also fix the dead link the sweep found: the Billing tab offers
-  `/billing/authorizations/<id>` to a Job Search seat, which cannot open it.
 
 - [x] **5. A verify script with no passing silence** — done in `1dee770`.
   0431 asks the negation as a view, `documents_with_no_ending`, and
