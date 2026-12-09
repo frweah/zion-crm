@@ -30,7 +30,7 @@ out of a git history it cannot be taken back out of.
   it, so a refusal inside one was invisible; twelve became thirteen once it was
   fixed, and the fault was put back to watch it fail.
 
-- [ ] **2. Notes — report first** — before any code: who can edit a note
+- [x] **2. Notes — report first** — before any code: who can edit a note
   today, and is any history kept? That report is the first deliverable and
   nothing is built until it has been read.
 
@@ -38,6 +38,34 @@ out of a git history it cannot be taken back out of.
   when, before and after. An Admin edits any note, into the same log.
   **Nobody deletes.** *Entered in error* hides a note from the timeline and
   from reports and keeps it.
+
+  Report delivered first, and it found: who may edit already matched what was
+  asked, `notes_update` having admitted the author and Admin since it was
+  written; **no history was kept anywhere** — no history table, no
+  `updated_at`, no trigger — so an edit left no trace at all; and **deletion
+  was allowed**, contrary to this brief. Built in `780a006`.
+
+  Two narrowings came with it. The UPDATE grant covered **all seventeen**
+  columns, so an edit could move a note to another client or re-attribute it
+  while the new history recorded it faithfully; it now names the six fields an
+  edit is about. DELETE goes entirely, policy and grant both, because a policy
+  decides which rows and a grant decides whether at all.
+
+  Worth keeping: **a row cannot be updated into invisibility.** Hiding a
+  withdrawn note from its own author in the read policy meant the author could
+  not withdraw it — Postgres refuses an update whose new row the updating seat
+  cannot read. The policy keeps the author and Admin in and the timeline does
+  the hiding, so the undo stays with whoever made the mistake. And RLS alone
+  was never enough: `lib/report-drafts.ts` builds with a service-role client,
+  so the filter is in all five derived-content readers as well.
+
+  **Left undone, deliberately:** `client_threads_board` counts a note as a
+  reply and does not yet exclude a withdrawn one, so for its author and for
+  Admin a withdrawn note would still read as having answered the client. No
+  note has been withdrawn yet, so nothing can act on it before it is fixed,
+  and it is held because `verify_the_threads_board` is one of the three
+  scripts the practice's 8am–9pm texting rule refuses outside that window —
+  the fix and its proof belong in the same sitting.
 
 - [ ] **3. Onboarding tasks, and what deactivation does** — two rules, asked
   of the staff table rather than of a list of people, so neither goes stale as
