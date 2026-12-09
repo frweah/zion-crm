@@ -128,7 +128,7 @@ export function MonthReport({
         <div className="card" data-layout="why">
           {weeks.length === 0 ? (
             <p className="empty">
-              No week was kept for this month — everything above was read off the record.
+              No week was kept for this month, so the report has nothing in it.
             </p>
           ) : (
             weeks.map((w) => (
@@ -145,14 +145,19 @@ export function MonthReport({
           )}
           {gaps.map((g) => (
             <p className="lock" key={g.from}>
-              {day(g.from)} to {day(g.to)} — nobody kept a week, read off the record
+              {day(g.from)} to {day(g.to)} — no confirmed week, so these days are not in it
             </p>
           ))}
         </div>
         {unconfirmed > 0 && !signed && (
+          /*
+            The consequence, not just the count (§5). A month is the weeks
+            somebody confirmed, so an unconfirmed week is a week missing from
+            the report rather than a week with a warning on it.
+          */
           <p className="alert warn">
-            {unconfirmed} of these {weeks.length} weeks has not been confirmed by whoever did the
-            work
+            {unconfirmed} of these {weeks.length} weeks {unconfirmed === 1 ? "is" : "are"} not
+            confirmed, so {unconfirmed === 1 ? "it is" : "they are"} not in the report
           </p>
         )}
       </section>
@@ -236,7 +241,7 @@ export function MonthReport({
               </label>
               {!report.note && (
                 <p className="lock">
-                  Drafted from the record — replace it with your own account
+                  Drafted from the confirmed weeks — replace it with your own account
                 </p>
               )}
               {canSign && (

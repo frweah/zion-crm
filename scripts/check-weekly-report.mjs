@@ -352,9 +352,25 @@ console.log("\n── the hours are two numbers ──────────�
   );
   is("the billable total adds up the billable ones", content.hours, 3.5);
   is("a non-billable entry is a line with no hours on it", lines(content)[2].hours, 0);
-  is("and says so", lines(content)[2].text, "4 hr (non-billable)");
+  is("and says so", lines(content)[2].text, "Service visit (non-billable)");
   is("what was worked is carried beside it", content.worked, 7.5);
-  is("an hours line carries no prose", lines(content)[0].text, "2 hr");
+  /*
+   * The figure is in the field and not in the sentence (§5).
+   *
+   * The line said "2 hr", which put the hours into the text - and the
+   * monthly report renders the same text while §5 keeps hours out of it. The
+   * week card prints the number beside the sentence, because a staff screen
+   * may.
+   */
+  is("an hours line says what happened", lines(content)[0].text, "Service visit");
+  is("and carries the figure in its own field", lines(content)[0].hours, 2);
+  is(
+    "the card prints the figure beside the sentence",
+    /l\.hours \? <span className="lock"> \{l\.hours\} hr<\/span>/.test(
+      readFileSync("app/(app)/clients/[id]/reports/week-card.tsx", "utf8"),
+    ),
+    true,
+  );
 
   /*
    * And a week with nothing recorded prints no number at all.

@@ -1,6 +1,8 @@
 import "server-only";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { servicesInWindow } from "@/lib/client-period";
+import { SERVICE_CODE } from "@/lib/constants";
 import {
   GENERAL,
   REPORT_ROLES,
@@ -155,7 +157,14 @@ export async function draftWeek(
 export type MonthlyContent = PeriodContent & {
   /** The weeks this month was assembled from, in order, with their words. */
   weeks: { week_start: string; status: string; note: string }[];
-  /** Stretches of the month no weekly report covered, read off the record. */
+  /**
+   * Stretches of the month no confirmed week covered (§5).
+   *
+   * Metadata, and not part of the report: the month screen shows them to
+   * whoever is about to sign, and nothing is read off the record to fill
+   * them in. They used to be filled in, which is what made the sentence
+   * under the old report - "2 stretches taken from the record" - true.
+   */
   gaps: { from: string; to: string }[];
 };
 
@@ -184,6 +193,34 @@ function mergeSections(parts: ReportSection[][]): ReportSection[] {
   return out;
 }
 
+/**
+ * One month, as the content a monthly report row holds (spec §5).
+ *
+ * **Built from the weeks somebody confirmed, and from nothing else.** That is
+ * the whole of the change of 9 December 2026, and it is the reason the weekly
+ * exists: a month is the practice's own account of what it did, stood behind
+ * by the person who did it, rather than a second reading of the record that
+ * happens to be dated the same way.
+ *
+ * It used to work the other way. A week with a row contributed its lines
+ * whatever its status, and a week with **no** row at all was filled in by
+ * reading the record directly - so a month nobody had written up came out
+ * looking exactly like a month somebody had, with one sentence under it
+ * saying "2 stretches of the month taken from the record without a weekly
+ * account". 155 weeks have been drafted and **none has ever been confirmed**,
+ * which means every monthly report in the database was that second reading.
+ *
+ * So: a confirmed week's lines, the services the month was authorized for
+ * whether or not a confirmed week mentions them, and the stretches nobody
+ * confirmed - as metadata the screen shows and the report does not.
+ *
+ * **The services come from the authorizations, not from the weeks.** A month
+ * with no confirmed week would otherwise have no sections, and the renderer
+ * would say "no service was authorized for this month" - which is a
+ * different fact and not a true one. The month says which services it was
+ * for, says nothing happened under them that anybody has confirmed, and the
+ * counselor can tell those two apart.
+ */
 export async function buildMonthContent(
   admin: Supabase,
   clientId: string,
@@ -205,16 +242,14 @@ export async function buildMonthContent(
   const weeks: MonthlyContent["weeks"] = [];
   const gaps: MonthlyContent["gaps"] = [];
 
-  // A run of days with no weekly report behind them, read off the record when
-  // the run ends. Collected as a run rather than a day at a time so the month
-  // says "4 to 10 November" instead of seven identical complaints.
+  // A run of days no confirmed week covers, closed when the run ends.
+  // Collected as a run rather than a day at a time so the month says "4 to 10
+  // November" instead of seven identical complaints - and nothing is read off
+  // the record to fill it, which is the point.
   let gapFrom: string | null = null;
-  const closeGap = async (gapTo: string) => {
+  const closeGap = (gapTo: string) => {
     if (!gapFrom) return;
-    const span = { from: gapFrom, to: gapTo };
-    gaps.push(span);
-    const content = await buildPeriodContent(admin, clientId, span.from, span.to);
-    parts.push(content.sections);
+    gaps.push({ from: gapFrom, to: gapTo });
     gapFrom = null;
   };
 
@@ -224,11 +259,18 @@ export async function buildMonthContent(
     const sliceTo = addDays(week, 6) > to ? to : addDays(week, 6);
     const row = held.get(week);
 
-    if (!row) {
+    // A week nobody confirmed is a gap, whether it was drafted or never
+    // existed. A draft is not an account: it is what the build thought the
+    // week held before anybody read it.
+    if (!row || row.status !== "Confirmed") {
       gapFrom = gapFrom ?? sliceFrom;
+      // A draft still appears in `weeks`, because "1 of 4 weeks confirmed" is
+      // the sentence the report carries and it cannot be said without the
+      // denominator.
+      if (row) weeks.push({ week_start: week, status: row.status, note: row.note ?? "" });
       continue;
     }
-    await closeGap(addDays(sliceFrom, -1));
+    closeGap(addDays(sliceFrom, -1));
 
     const content = (row.content ?? {}) as unknown as PeriodContent;
     parts.push(
@@ -239,9 +281,23 @@ export async function buildMonthContent(
     );
     weeks.push({ week_start: week, status: row.status, note: row.note ?? "" });
   }
-  await closeGap(to);
+  closeGap(to);
 
-  const sections = mergeSections(parts);
+  /*
+   * The services the month was authorized for, as empty sections under
+   * whatever the confirmed weeks put in them.
+   *
+   * First in the list, so `mergeSections` keeps the authorization's own
+   * order and a service a confirmed week mentions without an authorization
+   * behind it still lands where it always did.
+   */
+  const authorized: ReportSection[] = (await servicesInWindow(admin, clientId, from, to)).map((s) => ({
+    service: s.service,
+    code: SERVICE_CODE[s.service] ?? "—",
+    lines: [],
+  }));
+
+  const sections = mergeSections([authorized, ...parts]);
   const hours = sections.reduce(
     (total, s) => total + s.lines.reduce((t, l) => t + (l.hours ?? 0), 0),
     0,
@@ -251,6 +307,14 @@ export async function buildMonthContent(
     from,
     to,
     sections,
+    /*
+     * Kept in the row and out of the report (§5).
+     *
+     * "Service hours do not appear in the monthly report" is about what a
+     * counselor reads; the number is still what billing reconciles against,
+     * and it is read off the same lines the report is made of, so the two
+     * cannot drift. `lib/report-text.ts` is where it stops.
+     */
     hours: Math.round(hours * 100) / 100,
     weeks,
     gaps,

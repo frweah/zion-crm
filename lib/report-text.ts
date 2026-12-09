@@ -91,27 +91,33 @@ export function draftMonthlySummary(content: MonthlyShape): string {
   const all = content.sections.flatMap((s) => s.lines);
   const of = (kind: ReportLine["kind"]) => all.filter((l) => l.kind === kind);
 
-  // Hours, per authorized service, because that is how they were authorized.
+  /*
+   * The visits, per authorized service, and not the hours (§5).
+   *
+   * This led with "Job Coaching: 12.5 hours over 7 visits" until 9 December
+   * 2026. Hours do not appear in the monthly report - they are what billing
+   * reconciles against, and a progress report that opens with a figure
+   * invites the counselor to read it as the account of the service. The
+   * visits are the same fact without the invoice: how often somebody was
+   * seen, under which authorization.
+   */
   const byService = content.sections
     .map((s) => ({
       service: s.service,
-      hours: s.lines.reduce((t, l) => t + (l.hours ?? 0), 0),
       visits: s.lines.filter((l) => l.kind === "hours").length,
     }))
-    .filter((s) => s.hours > 0);
+    .filter((s) => s.visits > 0);
 
   if (byService.length > 0) {
     lines.push(
       byService
         .map((s) =>
           s.service === GENERAL
-            ? `${hrs(s.hours)} hours over ${plural(s.visits, "visit")}`
-            : `${s.service}: ${hrs(s.hours)} hours over ${plural(s.visits, "visit")}`,
+            ? `${plural(s.visits, "visit")}`
+            : `${s.service}: ${plural(s.visits, "visit")}`,
         )
         .join("; ") + ".",
     );
-  } else {
-    lines.push("No service hours were logged this month.");
   }
 
   const kept = of("appointment");
@@ -132,6 +138,19 @@ export function draftMonthlySummary(content: MonthlyShape): string {
   if (assessments.length > 0) {
     lines.push(assessments.map((l) => l.text).join("; ") + ".");
   }
+
+  /*
+   * And a month with nothing in it says so, in the one line that used to be
+   * "No service hours were logged this month".
+   *
+   * Still the most useful sentence this function produces: it is how a
+   * counselor finds out that a month went by without the service being
+   * delivered, which is exactly what the practice was failing to tell them.
+   * It no longer says it in hours, and it is now also true of a month whose
+   * weeks nobody confirmed - which is the same thing from the counselor's
+   * side, because an account nobody stood behind is not an account.
+   */
+  if (lines.length === 0) lines.push("Nothing was recorded for this month.");
 
   // Five is the brief's cap and this is the only place it is applied, so a
   // sixth kind of line added above cannot quietly make the summary six long.
@@ -210,7 +229,9 @@ export function monthlyReportLines(
       for (const line of happened) {
         say(
           "entry",
-          line.hours ? `${line.text} — ${hrs(line.hours)} hr` : line.text,
+          // The sentence, never the hours beside it (§5). An entry read
+          // "Job coaching — 1.5 hr" and the hour is the invoice's business.
+          line.text,
           line.on,
         );
       }
@@ -224,12 +245,35 @@ export function monthlyReportLines(
     say("blank", "");
   }
 
-  // ── what the account rests on ──────────────────────────────
+  /*
+   * ── what the account rests on ──────────────────────────────
+   *
+   * Three things left this block on 9 December 2026 (§5).
+   *
+   * **The hours.** "14.5 billable hours recorded in the month" opened it.
+   * Hours do not appear in the monthly report; the figure is still in the
+   * row, which is what billing reconciles against.
+   *
+   * **The stretches nobody wrote up.** "2 stretches of the month taken from
+   * the record without a weekly account" was true of the old builder, which
+   * read those stretches off the record to fill them in. Nothing is filled
+   * in now - a month is the confirmed weeks and only those - so the sentence
+   * would be describing something that did not happen. What did happen is
+   * said plainly in the line below: how many of the month's weeks somebody
+   * put their name to. The stretches are on the screen for whoever is about
+   * to sign, which is the practice's own account of how good its account is.
+   *
+   * **"Taken from the client record."** It is not, any more.
+   */
   say("label", "How this was prepared");
-  say("text", `${hrs(content.hours)} billable hours recorded in the month.`);
   const confirmed = content.weeks.filter((w) => w.status === "Confirmed");
-  if (content.weeks.length === 0) {
-    say("text", "Taken from the client record. No weekly account was kept for this month.");
+  if (confirmed.length === 0) {
+    say(
+      "text",
+      content.weeks.length === 0
+        ? "No weekly account was kept for this month."
+        : `None of ${plural(content.weeks.length, "week")} this month was confirmed by the staff member who did the work, so nothing from them is in this report.`,
+    );
   } else {
     say(
       "text",
@@ -238,12 +282,6 @@ export function monthlyReportLines(
     for (const week of confirmed.filter((w) => w.note.trim())) {
       say("entry", week.note.trim(), week.week_start);
     }
-  }
-  if (content.gaps.length > 0) {
-    say(
-      "text",
-      `${plural(content.gaps.length, "stretch", "stretches")} of the month taken from the record without a weekly account.`,
-    );
   }
   /*
    * And nothing about what was left out (§2's withholding rule).

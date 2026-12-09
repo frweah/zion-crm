@@ -114,25 +114,31 @@ function serviceFinder(services: PeriodService[]) {
  * everything, and as a person asking to rebuild a week, where row-level
  * security has already taken out what they may not read.
  */
-export async function assembleClientPeriod(
+/**
+ * The services a window sits in, which is one authorizations read.
+ *
+ * Its own function because the monthly report needs the answer without
+ * needing the window: a month built from the weeks somebody confirmed still
+ * has to say which services were authorized, or an unconfirmed month reads
+ * as a month with no authorization - which is a different thing and not
+ * true. One reader, so the two cannot disagree about what "in the month"
+ * means.
+ *
+ * A missing bound is open in that direction, which is the lesson of 28
+ * October 2026: twelve of forty-five authorizations on active clients have
+ * no start date, and asking the database for the ones that start before the
+ * period dropped a quarter of them. Closed authorizations are left out; Paid
+ * ones are not, because a service that has been billed is still the service
+ * that was delivered in the month being reported on.
+ */
+export async function servicesInWindow(
   supabase: Supabase,
   clientId: string,
   from: string,
   to: string,
-): Promise<ClientPeriod> {
+): Promise<PeriodService[]> {
   const fromDay = day(from);
   const toDay = day(to);
-  const inRange = (d: string | null | undefined): boolean =>
-    Boolean(d && day(d) >= fromDay && day(d) <= toDay);
-
-  // ── the services the window sits in ─────────────────────────
-  //
-  // A missing bound is open in that direction, which is the lesson of 28
-  // October 2026: twelve of forty-five authorizations on active clients have
-  // no start date, and asking the database for the ones that start before the
-  // period dropped a quarter of them. Closed authorizations are left out;
-  // Paid ones are not, because a service that has been billed is still the
-  // service that was delivered in the month being reported on.
   const { data: authRows } = await supabase
     .from("authorizations")
     .select("id, number, service_type, start_date, end_date, status")
@@ -152,6 +158,21 @@ export async function assembleClientPeriod(
       number: a.number ?? null,
     });
   }
+  return services;
+}
+
+export async function assembleClientPeriod(
+  supabase: Supabase,
+  clientId: string,
+  from: string,
+  to: string,
+): Promise<ClientPeriod> {
+  const fromDay = day(from);
+  const toDay = day(to);
+  const inRange = (d: string | null | undefined): boolean =>
+    Boolean(d && day(d) >= fromDay && day(d) <= toDay);
+
+  const services = await servicesInWindow(supabase, clientId, fromDay, toDay);
   const serviceFor = serviceFinder(services);
   const development = serviceFor("development");
 

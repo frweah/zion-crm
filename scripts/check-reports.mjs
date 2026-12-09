@@ -282,7 +282,7 @@ const content = {
       service: "Job Coaching",
       code: "B-2",
       lines: [
-        { on: "2026-10-06", kind: "hours", text: "Job coaching", hours: 4.5 },
+        { on: "2026-10-06", kind: "hours", text: "Service visit", hours: 4.5 },
         { on: "2026-10-08", kind: "note", text: "Meeting on October 8" },
         { on: "2026-10-14", kind: "job", text: "Applied to ZQ Warehousing" },
       ],
@@ -348,11 +348,19 @@ for (const said of ["not included here", "held back", "withheld"]) {
 }
 if (!problems.length) ok("the report says nothing about what it left out");
 
-// The stretch nobody kept a week for is owned, as a count and not as dates: a
-// counselor needs to know what the account rests on, not which Monday
-// somebody here missed.
-if (!/1 stretch of the month taken from the record/.test(whole)) {
-  fail("the report does not say part of the month had no weekly account");
+// The stretch nobody kept a week for is the practice's own business (§5).
+//
+// This required the opposite until 9 December 2026: the report had to carry
+// "1 stretch of the month taken from the record without a weekly account".
+// That sentence was true of a builder that read those stretches off the
+// record to fill them in, and nothing is filled in now - a month is the weeks
+// somebody confirmed. The stretches are on the month screen for whoever is
+// about to sign. `check-monthly-report` asks all of §5; this keeps the
+// sentence from coming back.
+for (const said of ["stretch", "taken from the record", "without a weekly account"]) {
+  if (whole.includes(said)) {
+    fail(`the report tells the counselor which Monday somebody here missed: "${said}"`);
+  }
 }
 
 // A confirmed week's own sentence is the one thing in the report nobody read
@@ -381,8 +389,13 @@ if (MOST_SUMMARY_LINES !== 5) {
 if (!/lines\.slice\(0, MOST_SUMMARY_LINES\)/.test(src("lib/report-text.ts"))) {
   fail("the drafted summary is no longer capped where the cap lives");
 }
-if (!/4\.5 hours/.test(drafted)) {
-  fail(`the drafted summary does not count the hours: "${drafted}"`);
+// Visits, not hours (§5): "Job Coaching: 12.5 hours over 7 visits" opened
+// every monthly summary until 9 December 2026, and hours are what billing
+// reconciles against rather than what a progress report is.
+if (/hour/.test(drafted)) {
+  fail(`the drafted summary still counts the hours: "${drafted}"`);
+} else if (!/1 visit/.test(drafted)) {
+  fail(`the drafted summary does not count the visits: "${drafted}"`);
 }
 const own = monthlyReportLines("2026-10-01", content, { ...meta, summary: "ZZ own words." });
 if (!own.some((l) => l.text === "ZZ own words.")) {
@@ -398,11 +411,11 @@ if (!own.some((l) => l.text === "ZZ own words.")) {
 // with a letterhead on it.
 const nothing = monthlyReportLines(
   "2026-10-01",
-  { from: "2026-10-01", to: "2026-10-31", hours: 0, withheld: 0, sections: [], weeks: [], gaps: [] },
+  { from: "2026-10-01", to: "2026-10-31", hours: 0, sections: [], weeks: [], gaps: [] },
   meta,
 );
-if (!nothing.some((l) => l.text === "No service hours were logged this month.")) {
-  fail("a month with no service hours does not say so");
+if (!nothing.some((l) => l.text === "Nothing was recorded for this month.")) {
+  fail("a month with nothing in it does not say so");
 } else if (!nothing.some((l) => l.text === "No service was authorized for this month.")) {
   fail("a month with no authorized service does not say so");
 } else {

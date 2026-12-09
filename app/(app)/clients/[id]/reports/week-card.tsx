@@ -130,7 +130,14 @@ export function WeekCard({
                     <span className="lock" style={{ minWidth: 72 }}>
                       {l.standing ? "As at" : stamp(l.on)}
                     </span>
-                    <span className="day-main">{l.text}</span>
+                    <span className="day-main">
+                      {l.text}
+                      {/* The figure, on a staff screen. The monthly report
+                          renders the same line's text and §5 keeps hours out
+                          of it, so the number is printed here rather than
+                          written into the sentence. */}
+                      {l.hours ? <span className="lock"> {l.hours} hr</span> : null}
+                    </span>
                   </li>
                 ))}
               </ul>

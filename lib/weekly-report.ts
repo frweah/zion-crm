@@ -197,11 +197,20 @@ export function weekContent(
   let billable = 0;
   for (const h of hours) {
     if (!h.nonBillable) billable += h.hours;
+    /*
+     * The number in the field, the sentence in the text.
+     *
+     * The line used to say "2 hr", which made the hours part of the sentence
+     * - and §5 keeps hours out of the monthly report, which renders the same
+     * line's text. So the text says what happened and `hours` carries the
+     * figure: the week card prints both because it is a staff screen, and
+     * the monthly prints the sentence alone.
+     */
     into(h.service).lines.push({
       on: h.on,
       kind: "hours",
       hours: h.nonBillable ? 0 : h.hours,
-      text: `${h.hours} hr${h.nonBillable ? " (non-billable)" : ""}`,
+      text: h.nonBillable ? "Service visit (non-billable)" : "Service visit",
     });
   }
 
