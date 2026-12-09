@@ -38,10 +38,11 @@ a form filled from the one assembled month cannot paste a note, because the
 month does not hold one.
 
 **USOR 93 is barely fillable and USOR 95 already is.** 93 asks for an
-employer, a supervisor, two worksite observation dates and ten ratings each,
+employer, a supervisor, two worksite observation dates and six ratings each,
 an appraisal, the problems, the interventions used and the interventions
 recommended; its autofill fills three fields — the month, today's date and
-the employer. Nothing in the database holds a worksite rating. 95, by
+the employer. (Step 1 counted them: 23 fields and 12 ratings, where this
+paragraph first guessed twenty-eight and twenty.) Nothing in the database holds a worksite rating. 95, by
 contrast, is filled completely from `service_entries` against the
 authorization, and has been for months: it is empty only because
 **`service_entries` has never held a row**. Which ruling (2) settles — a
@@ -61,6 +62,95 @@ which is what billing reconciles against, and the forms read it from there.
 - [ ] **1. Report first: what each monthly form can be filled from, and what
   it cannot.** Before any code. Every field of USOR 96, 93 and 95, and
   against each one the structured source that answers it or the word nothing.
+
+  **Reported below.** Forty-one fields across the three forms: 8 on USOR
+  96, 23 on USOR 93 and 10 on USOR 95. Sixteen of the forty-one have a
+  structured source. The three tables below are the report; what they add up
+  to is underneath them.
+
+  **USOR 96, Job Development Monthly Report - 5 of 8 answered**
+
+  | Field | Source |
+  | --- | --- |
+  | `month` | the month asked for |
+  | `goal` | `clients.target_jobs` - filled today |
+  | `totalHours` | `service_entries` on the Job Development authorization - **step 3** |
+  | `rows.day` | the assembled month, each item dated |
+  | `rows.hours` | `service_entries` - **step 3** |
+  | `rows.activity` | the item kind, from the classifier |
+  | `rows.outcome` | **`notes.text` today**; the classifier's sentence after step 2 |
+  | `rows.next` | nothing. Next steps are a judgment and stay a person's |
+  | `summary` | nothing by design - a person writes it, offered the month's barriers after step 4 |
+  | `contact`, `contactPhone`, `contactEmail` | a tick, and `ORG` - filled today |
+
+  **USOR 93, Ongoing Supports - 4 of 23 answered**
+
+  | Field | Source |
+  | --- | --- |
+  | `month`, `date`, `employer` | the month, today, the latest placement - filled today |
+  | `contact` | a tick |
+  | `supervisor` | nothing. `placements` has no such column |
+  | `obs1`, `obs2` | nothing. No table records a worksite visit |
+  | 12 ratings (`o1_*`, `o2_*`) | nothing. No column anywhere holds a rating |
+  | `appraisal`, `problems`, `interventionsUsed`, `interventionsRecommended` | nothing |
+
+  **USOR 95, Job Coaching Tracker - 7 of 10 answered**
+
+  | Field | Source |
+  | --- | --- |
+  | `month`, `employer` | the month, the latest placement |
+  | `coachingHours`, `authorized`, `used`, `remaining` | `service_entries` and the authorization's `total_hours` and `carried_used` |
+  | `rows` (day, coach, hours, primary, secondary) | `service_entries` against the authorization |
+  | `clientHours` | nothing. See below |
+  | `ratio` | nothing, because `clientHours` is nothing |
+  | `schedule` | a person ticks it, having attached the schedule |
+
+  **So 93 is not a form this phase fills.** Nineteen of its twenty-three
+  fields have no structured source, and the form says why in its own
+  instruction: *complete twice per month during worksite visits*. It is the
+  record of a visit that nobody records. It gets the month, the date and the
+  employer, and a person writes the rest - which is what happens today. The
+  brief's deferral of worksite capture stands, and is now measured rather than
+  guessed: two dated observations, six ratings each and four written
+  judgments, which is a screen and a table of its own.
+
+  **USOR 95 is already written and empty for one reason.** Seven of its ten
+  fields have been filled from `service_entries` for months. The table has
+  never held a row, so every number comes out blank or zero. Step 3 is the
+  whole of what 95 needs.
+
+  **The ratio USOR asks for cannot be computed, in any month.** 95 wants the
+  client's *total hours worked* and coaching hours as a percentage of it, and
+  nothing in the database records hours a client worked for their employer:
+  `placements.hours_week` is a scheduled week rather than a worked one,
+  `client_job_history.schedule` is text, and `staff_capacity.client_hours_90`
+  counts our hours and not theirs. So the honest form asks the person for that
+  one number and computes the percentage from what they type. Deriving it from
+  the scheduled week would be presenting an estimate to USOR as a measurement.
+
+  **What makes a month owe a form, and nobody has stated it.** On the live
+  database: 42 clients hold an open Job Development authorization, 26 hold an
+  open Job Coaching one, and 14 of those are December monthly children. Read
+  as *every open authorization owes one*, December owes about seventy monthly
+  forms. Read as *every authorization the practice delivered service against*,
+  the number is unknown, because service delivery is `service_entries` and
+  that table is empty. **Step 5 waits on step 3**, and which of the two
+  readings is the rule is the owner's to state. It is not a thing to infer
+  from a count.
+
+  **The list somebody keeps disagrees with itself.**
+  `authorizations.requires_forms` is free text, and holds eight spellings of
+  what an authorization owes: *Form 93, Form 95* · *USOR 96* · *Work
+  Schedule, Form 93, Form 95 (hours 211-230)* · *Form 92* · *USOR 92, CIE 60*
+  · *Form 94* · *148* · *WSA* · and an empty string. It is good evidence of
+  what the practice believes, and it cannot be read by anything. `service_type`
+  is the clean vocabulary - ten values across the open authorizations - and it
+  is what step 5 reads. The free text stays as a note for whoever is filling
+  the form, which is what it has always been.
+
+  **One ordering consequence.** Step 2 does not wait for step 3. The USOR 96
+  activity table's day, activity and outcome need no hours, so the prose route
+  closes on its own push and the hour columns fill in later.
 
   This is a step rather than a paragraph because of what the counting is
   likely to show. 93 has twenty-eight fields and twenty of them are worksite
