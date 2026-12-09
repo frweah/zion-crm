@@ -182,28 +182,44 @@ for (const w of everyWeek("2026-01-05", "2027-12-27")) {
 }
 if (!problems.length) ok("a week is due the Wednesday after it ends and a month the 5th after it");
 
-// ── 4. a held-back note's words stay held back ────────────────
+// ── 4. a note's words reach no report at all ──────────────────
+//
+// This used to ask a narrower question: there was one place a note's body
+// was pasted into a report, behind a gate that asked whether the note was
+// visible to all four of `REPORT_ROLES`, and a note narrowed below them
+// became "note held back, on the client record" with a counter under the
+// report.
+//
+// Both halves are gone (§2, 7 December 2026). The counter is gone because a
+// report that announces its own redactions tells the counselor there is
+// something they are not seeing; the gate is gone because it was answering
+// the wrong question - 440 of 1,082 notes are narrowed below those four
+// roles, and `visible_roles` records which screen wrote the note, not any
+// decision about sensitivity. What replaced the gate is that no sentence
+// anywhere is built from a note body, so the words cannot reach a report by
+// any route. That is the rule asserted here.
 
-const period = src("lib/report-period.ts");
+const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+const period = bare(src("lib/report-period.ts"));
 
-if (!/REPORT_ROLES = \["Admin", "Job Search", "Reports", "Billing"\]/.test(period)) {
-  fail("REPORT_ROLES is no longer the four roles an ordinary note is visible to");
-}
-if (!/REPORT_ROLES\.every\(/.test(period)) {
-  fail("the note gate no longer asks whether a note covers every one of REPORT_ROLES");
-}
-
-// One place puts a note's words into a report, and it is behind the gate.
-const uses = [...period.matchAll(/n\.text/g)];
-if (uses.length !== 1) {
-  fail(`a note's words are read in ${uses.length} places in lib/report-period.ts, expected 1`);
-} else {
-  const before = period.slice(Math.max(0, uses[0].index - 300), uses[0].index);
-  if (!/open\s*\n?\s*\?/.test(before)) {
-    fail("a note's words are used without the visibility gate in front of them");
-  } else {
-    ok("the one place a note's words reach a report is behind the gate");
+for (const column of ["n.text", "c.topic", "c.outcome", "e.notes", "j.note"]) {
+  if (period.includes(column)) {
+    fail(`lib/report-period.ts still reads ${column}, which is somebody's own writing`);
   }
+}
+for (const table of ["notes", "contact_log", "mail_log"]) {
+  if (new RegExp(`from\\("${table}"\\)`).test(period)) {
+    fail(`lib/report-period.ts still reads ${table} itself rather than the assembly layer`);
+  }
+}
+if (!/assembleClientPeriod\(/.test(period)) {
+  fail("the report is no longer built from assembleClientPeriod");
+}
+if (/withheld/.test(period) || /withheld/.test(bare(src("lib/report-shape.ts")))) {
+  fail("the withheld counter is back, and it announces what the report left out");
+}
+if (!problems.length) {
+  ok("no note's words reach a report, and nothing says any were held back");
 }
 
 // ── 5. something actually drafts them ────────────────────────
@@ -246,16 +262,20 @@ if (scheduling.length !== 1) {
 // ── 6. what reaches a counselor ───────────────────────────────
 
 /**
- * A month with one authorized service nothing happened under, one that things
- * did happen under, two notes held back, and a stretch nobody kept a week
- * for. Every property asserted below is a property of a real report, so the
- * content is built to have all of them at once.
+ * A month with one authorized service nothing happened under, one that
+ * things did happen under, and a stretch nobody kept a week for. Every
+ * property asserted below is a property of a real report, so the content is
+ * built to have all of them at once.
+ *
+ * It used to hold a held-back note as well, and the `withheld` count beside
+ * it. Both are gone with the rule (§2): the fixture cannot carry a line the
+ * builder can no longer produce, and a check whose fixture holds what the
+ * rule forbids is a check that cannot see the rule broken.
  */
 const content = {
   from: "2026-10-01",
   to: "2026-10-31",
   hours: 4.5,
-  withheld: 2,
   sections: [
     { service: "WSA Tier 2", code: "A-1", lines: [] },
     {
@@ -263,7 +283,7 @@ const content = {
       code: "B-2",
       lines: [
         { on: "2026-10-06", kind: "hours", text: "Job coaching", hours: 4.5 },
-        { on: "2026-10-08", kind: "note", text: "Progress — note held back, on the client record" },
+        { on: "2026-10-08", kind: "note", text: "Meeting on October 8" },
         { on: "2026-10-14", kind: "job", text: "Applied to ZQ Warehousing" },
       ],
     },
@@ -314,16 +334,19 @@ if (tier < 0) {
   ok("a service with no activity says so rather than being left out");
 }
 
-// The held-back notes are counted and never quoted. The line the builder left
-// behind carries the type and the date and no words, and the count has to
-// reach the page or nobody knows anything was left out.
-if (!/2 notes on this client.s record are not included here/.test(whole)) {
-  fail("the report does not say that notes were held back");
-} else if (!/note held back/.test(whole)) {
-  fail("the held-back note lost its line as well as its words");
-} else {
-  ok("held-back notes are counted on the report and not quoted");
+// And nothing anywhere in it says what was left out.
+//
+// This asserted the other way round until 9 December 2026: the report had to
+// carry "2 notes on this client's record are not included here", and a
+// held-back note had to keep a line saying "note held back". §2 struck both
+// out - "a report that announces its own redactions tells the counselor there
+// is something they are not seeing, which is worse than a shorter report."
+for (const said of ["not included here", "held back", "withheld"]) {
+  if (whole.toLowerCase().includes(said)) {
+    fail(`the report tells the counselor something was left out: "${said}"`);
+  }
 }
+if (!problems.length) ok("the report says nothing about what it left out");
 
 // The stretch nobody kept a week for is owned, as a count and not as dates: a
 // counselor needs to know what the account rests on, not which Monday
@@ -533,13 +556,15 @@ if (went < 0 || marked < 0) {
 // is that it is not counted as withheld either - "two notes are not included
 // here" about somebody's housing is still telling a counselor something.
 {
-  const period = src("lib/report-period.ts");
-  if (!/isPersonal\(n\.category\)\)\s*continue/.test(period)) {
-    fail("the monthly report does not drop a Personal note before anything else");
-  } else if (period.indexOf("isPersonal(n.category)") > period.indexOf("if (!open) withheld++")) {
-    fail("a Personal note is counted as withheld before it is dropped");
+  // Asked of the assembly layer, which is where the two guards live now.
+  // `check-client-period` asks the same rule of the classifier's own output,
+  // with a Personal note put in and looked for; this asks that the marker is
+  // still set, because taking the conditional out is a one-line change.
+  const assembler = src("lib/client-period.ts");
+  if (!/audienceForNote/.test(assembler) || !/"Personal"/.test(assembler)) {
+    fail("the assembler no longer asks whether a note is Personal");
   } else {
-    ok("a Personal note is out of the monthly report and is not counted as held back");
+    ok("a Personal note is marked internal by the assembler, so no report sees it");
   }
 
   // A contact has a category too, since the "To file" inbox started writing
@@ -548,10 +573,9 @@ if (went < 0 || marked < 0) {
   // SQL `category <> 'Personal'` is null for an uncategorised row and in
   // means left out, so a filter written there would have dropped nearly every
   // contact the practice has.
-  if (!/isPersonal\(c\.category\)\)\s*continue/.test(period)) {
-    fail("the monthly report does not drop a Personal contact");
-  } else if (/\.neq\("category", "Personal"\)[\s\S]{0,200}contact_log/.test(period)
-             || /contact_log[\s\S]{0,300}\.neq\("category"/.test(period)) {
+  if (!/const personal = \(c\.category \?\? ""\) === "Personal"/.test(assembler)) {
+    fail("the assembler no longer asks whether a contact-log line is Personal");
+  } else if (/contact_log[\s\S]{0,300}\.neq\("category"/.test(bare(assembler))) {
     fail("the contact query filters Personal in SQL, which also drops every uncategorised contact");
   } else {
     ok("a Personal contact is out of the report, and not by a query that drops the uncategorised with it");

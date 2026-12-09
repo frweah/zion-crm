@@ -21,7 +21,7 @@ import { PRACTICE_TZ } from "@/lib/constants";
 
 const initial: ReportState = { error: null, ok: null };
 
-export type Line = { on: string; kind: string; text: string; hours?: number };
+export type Line = { on: string; kind: string; text: string; hours?: number; standing?: boolean };
 export type Section = { service: string; code: string; lines: Line[] };
 export type WeekRow = {
   id: string;
@@ -30,7 +30,13 @@ export type WeekRow = {
   due_on: string;
   note: string;
   confirmed_by_name: string;
-  content: { sections?: Section[]; withheld?: number; hours?: number } | null;
+  content: {
+    sections?: Section[];
+    hours?: number;
+    worked?: number;
+    plan?: string[];
+    gaps?: { date: string }[];
+  } | null;
 };
 
 const stamp = (iso: string) =>
@@ -52,8 +58,10 @@ export function WeekCard({
 
   const confirmed = week.status === "Confirmed";
   const sections = week.content?.sections ?? [];
-  const withheld = week.content?.withheld ?? 0;
   const hours = week.content?.hours ?? 0;
+  const worked = week.content?.worked ?? 0;
+  const plan = week.content?.plan ?? [];
+  const gaps = week.content?.gaps ?? [];
   const lines = sections.reduce((n, s) => n + s.lines.length, 0);
   const trouble =
     confirmState.error ?? saveState.error ?? reopenState.error ?? redraftState.error;
@@ -79,7 +87,26 @@ export function WeekCard({
           </span>
         </div>
         <span className="lock">
-          {hours} hr · {lines} line{lines === 1 ? "" : "s"} · due {stamp(week.due_on)}
+          {/*
+            Billable beside worked (§4). The two being different is the
+            reconciliation this report is for, so the second number is only
+            printed where it says something the first one does not - and
+            neither is printed at all where there is nothing to print.
+
+            "0 hr billable" is not what a week with no recorded hours means.
+            `service_entries` has never held a row and all 128 work sessions
+            are clocked without a client attached, so every weekly in the
+            database would carry a zero that reads as a measurement. A strip
+            that says "11 lines, due 9 Dec" says what is known; a zero says
+            something that was never recorded.
+          */}
+          {hours > 0 || worked > 0 ? (
+            <>
+              {hours} hr billable
+              {worked !== hours ? ` · ${worked} hr worked` : ""} &middot;{" "}
+            </>
+          ) : null}
+          {lines} line{lines === 1 ? "" : "s"} &middot; due {stamp(week.due_on)}
         </span>
       </div>
 
@@ -101,7 +128,7 @@ export function WeekCard({
                 {s.lines.map((l, i) => (
                   <li key={`${l.on}-${i}`}>
                     <span className="lock" style={{ minWidth: 72 }}>
-                      {stamp(l.on)}
+                      {l.standing ? "As at" : stamp(l.on)}
                     </span>
                     <span className="day-main">{l.text}</span>
                   </li>
@@ -112,9 +139,23 @@ export function WeekCard({
         ))
       )}
 
-      {withheld > 0 && (
+      {plan.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <h3>Coming week</h3>
+          <ul className="day-list">
+            {plan.map((line) => (
+              <li key={line}>
+                <span className="day-main">{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {gaps.length > 0 && (
         <p className="lock" style={{ marginTop: 10 }}>
-          {withheld} note{withheld === 1 ? "" : "s"} held back, on the client record
+          {gaps.length} day{gaps.length === 1 ? "" : "s"} of end-of-day work with no note on the
+          record — {gaps.map((g) => stamp(g.date)).join(", ")}
         </p>
       )}
 

@@ -158,8 +158,15 @@ console.log("\n── the list, and the sentence that counts it ─────�
   const one = weeklyText(week([{ kind: "application", employer: "Zq Hotels", match_id: "m1" }]), ZQ);
   has("one application says one", one.body, "You applied for one job this week:");
 
-  // The sentence counts the list, so an application with no employer to name
-  // - which is not listed - cannot be counted into a list it is not in.
+  /*
+   * An application with no employer to name is not printed at all.
+   *
+   * Not listed, and not counted into a sentence either: §3 offers those to
+   * the approver, who can see the note, and "what they are not is printed".
+   * The renderer filtered by audience itself and so counted four of them into
+   * "You applied for 4 jobs this week"; it goes through `forAudience` now,
+   * which is the house gate and leaves them out.
+   */
   const nameless = week([
     { kind: "application", date: "2026-12-01", employer: "Zq Hotels", match_id: "m1" },
     { kind: "application", date: "2026-12-02", employer: null, match_id: "m2" },
@@ -167,18 +174,45 @@ console.log("\n── the list, and the sentence that counts it ─────�
   const counted = weeklyText(nameless, ZQ);
   is("an application with no employer is not listed", counted.items.length, 1);
   has("and the sentence says one, not two", counted.body, "You applied for one job this week:");
+  const onlyNameless = weeklyText(week([{ kind: "application", employer: null, match_id: "m1" }]), ZQ);
+  is("an application with no employer at all leaves the week empty", onlyNameless.fallback, true);
 
-  // The same rule for a match nobody can reply to: the column that stores
-  // the row is not null, and a numbered line that resolves to nothing is
-  // worse than a line that is not there.
+  /*
+   * Where an application has an employer but no lead-match row, the places
+   * are named and nothing is numbered.
+   *
+   * `weekly_update_items.match_id` is not null, so a numbered line with no
+   * match behind it is a number next week's reply cannot resolve - and
+   * numbering half of them would print numbers that do not line up with the
+   * places under them. Most of the practice's applications arrive this way:
+   * for the week of 30 November, 2 of 23 had a lead-match row.
+   */
   const unmatched = week([
     { kind: "application", date: "2026-12-01", employer: "Zq Hotels", match_id: "m1" },
     { kind: "application", date: "2026-12-02", employer: "Zq Foods", match_id: null },
   ]);
   const resolvable = weeklyText(unmatched, ZQ);
-  is("an application with no match is not listed", resolvable.items.length, 1);
-  has("and is not counted either", resolvable.body, "You applied for one job this week:");
+  is("a week it cannot number is not numbered", resolvable.items.length, 0);
+  has("and names the places instead", resolvable.body, "You applied to Zq Hotels and Zq Foods this week.");
+  hasnt("with no invitation to answer by number", resolvable.body, "Reply with the number");
   is("every listed item names its match", numberedList(three).every((i) => i.match_id), true);
+
+  const four = week([
+    { kind: "application", date: "2026-12-01", employer: "Zq A", match_id: null },
+    { kind: "application", date: "2026-12-02", employer: "Zq B", match_id: null },
+    { kind: "application", date: "2026-12-03", employer: "Zq C", match_id: null },
+    { kind: "application", date: "2026-12-04", employer: "Zq D", match_id: null },
+  ]);
+  has(
+    "three places are named and the rest counted",
+    weeklyText(four, ZQ).body,
+    "You applied to Zq A, Zq B, Zq C and 1 more place this week.",
+  );
+  has(
+    "a contact still hears a count rather than the places",
+    weeklyText(four, { ...ZQ, contactFirst: "Zq Bbb" }).body,
+    "Zq applied for 4 jobs this week.",
+  );
 
   const theirs = weeklyText(three, { ...ZQ, contactFirst: "Zq Bbb" });
   is("a contact's copy writes no list", theirs.items.length, 0);

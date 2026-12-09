@@ -190,11 +190,30 @@ export type PeriodContent = {
   from: string;
   to: string;
   sections: ReportSection[];
-  /** Notes whose words were left out because the note is not for everybody. */
-  withheld: number;
   /** Billable service hours in the period. */
   hours: number;
+  /**
+   * Service hours as `work_sessions` recorded them (§4).
+   *
+   * Beside `hours` rather than instead of it: that one is what may be billed,
+   * this one is what was worked, and the gap between the two is the billing
+   * reconciliation the weekly exists to make visible.
+   */
+  worked?: number;
+  /** What the coming week already holds, from structured fields only (§4). */
+  plan?: string[];
+  /** Days somebody logged work on with nothing on the client record (§1). */
+  gaps?: { date: string }[];
 };
+
+/*
+ * `withheld` was here, and is gone (§2's withholding rule).
+ *
+ * It counted the notes whose words had been left out and the renderers
+ * printed "N notes held back, on the client record" under the report. "A
+ * report that announces its own redactions tells the counselor there is
+ * something they are not seeing, which is worse than a shorter report."
+ */
 
 /**
  * The five reports the practice sends (owner, 30 Oct 2026).

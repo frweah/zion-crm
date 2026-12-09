@@ -35,7 +35,7 @@ drafted for a person to approve.
   letter reaching a client sentence, `internal` reading zero for all 21
   clients, and 26 end-of-day gaps across 9 clients.
 
-- [ ] **B. The Friday client text** — the week's client items, rendered as the
+- [x] **B. The Friday client text** — the week's client items, rendered as the
   text the practice already sends: an opening, two to five short lines, the
   numbered list of where they applied, and the invitation to answer it by
   number. The week with nothing in it asks about the week rather than
@@ -50,6 +50,14 @@ drafted for a person to approve.
   says the wrong thing is a perfectly valid text message. The renderer is
   `lib/weekly-text.ts` and the loop moved out of the database with it, into
   `lib/draft-week.ts`, because the classifier it has to read is in TypeScript.
+
+  Done in `bee866e`. Two faults came out of a read-only dry run against
+  production that the acceptance tests had not asked for: a week holding three
+  job outcomes fell back to "nothing to report" because the renderer's line
+  list had no sentence for that kind, and the drafting loop was handed a
+  caller's client where both tables refuse every session but the service
+  role's, silently. The check loops `ITEM_KINDS` now rather than a list
+  written beside it.
 
   Three things are worth recording against the next phase. The **item number
   means the row written beside it**: the list is written from the same render

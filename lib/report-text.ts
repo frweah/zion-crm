@@ -245,14 +245,14 @@ export function monthlyReportLines(
       `${plural(content.gaps.length, "stretch", "stretches")} of the month taken from the record without a weekly account.`,
     );
   }
-  if (content.withheld > 0) {
-    say(
-      "text",
-      `${plural(content.withheld, "note")} on this client's record ${
-        content.withheld === 1 ? "is" : "are"
-      } not included here.`,
-    );
-  }
+  /*
+   * And nothing about what was left out (§2's withholding rule).
+   *
+   * This said "N notes on this client's record are not included here", which
+   * is the sentence the owner struck out: "a report that announces its own
+   * redactions tells the counselor there is something they are not seeing,
+   * which is worse than a shorter report."
+   */
 
   return out;
 }

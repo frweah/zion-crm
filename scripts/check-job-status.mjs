@@ -205,11 +205,17 @@ if (!chase.includes("mark_applications_with_no_reply")) {
 }
 
 // ── 7. and the report reads the history, not the three dates ─────────
-const report = await readFile(new URL("../lib/report-period.ts", import.meta.url), "utf8");
+//
+// Read of the assembly layer since 9 December 2026. `lib/report-period.ts`
+// asked this question itself until the reporting rebuild moved every read
+// into `assembleClientPeriod`, and the rule is the same one wherever the
+// query lives: three date columns on `lead_matches` can only say applied,
+// interviewed and decided, and the practice has nine statuses.
+const report = await readFile(new URL("../lib/client-period.ts", import.meta.url), "utf8");
 if (!report.includes("client_application_status")) {
-  fail("the monthly report still reads applied_on / interview_on / decided_on, so six of the nine statuses are in no report");
+  fail("the report still reads applied_on / interview_on / decided_on, so six of the nine statuses are in no report");
 } else {
-  ok("the monthly report reads where each application got to");
+  ok("the report reads where each application got to");
 }
 
 // ── 8. the history is added to, never changed ────────────────────────

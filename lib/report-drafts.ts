@@ -204,7 +204,6 @@ export async function buildMonthContent(
   const parts: ReportSection[][] = [];
   const weeks: MonthlyContent["weeks"] = [];
   const gaps: MonthlyContent["gaps"] = [];
-  let withheld = 0;
 
   // A run of days with no weekly report behind them, read off the record when
   // the run ends. Collected as a run rather than a day at a time so the month
@@ -216,7 +215,6 @@ export async function buildMonthContent(
     gaps.push(span);
     const content = await buildPeriodContent(admin, clientId, span.from, span.to);
     parts.push(content.sections);
-    withheld += content.withheld;
     gapFrom = null;
   };
 
@@ -239,7 +237,6 @@ export async function buildMonthContent(
         lines: (s.lines ?? []).filter((l) => l.on >= sliceFrom && l.on <= sliceTo),
       })),
     );
-    withheld += Number(content.withheld ?? 0);
     weeks.push({ week_start: week, status: row.status, note: row.note ?? "" });
   }
   await closeGap(to);
@@ -254,7 +251,6 @@ export async function buildMonthContent(
     from,
     to,
     sections,
-    withheld,
     hours: Math.round(hours * 100) / 100,
     weeks,
     gaps,
@@ -389,10 +385,8 @@ export async function draftReport(
       ? await buildMonthContent(admin, clientId, period)
       : ((await buildPeriodContent(admin, clientId, from, to)) as unknown as MonthlyContent);
 
-  // Only the sections this template carries. The withheld count and the hours
-  // are the period's, not the section's, so they stay as they are: a report
-  // that said "no notes were withheld" because the withheld one was in a
-  // section this template leaves out would be saying something untrue.
+  // Only the sections this template carries. The hours are the period's
+  // rather than the section's, so they stay as they are.
   const content: MonthlyContent = {
     ...whole,
     sections: whole.sections.filter((s) =>

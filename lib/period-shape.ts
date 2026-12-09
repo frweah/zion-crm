@@ -333,6 +333,9 @@ export const ITEM_SOURCES = [
   "work_sessions",
   "recordings",
   "clients",
+  // The calendar, read for its days only: an Outlook title is written by
+  // whoever made the invitation, so it is prose and is not selected.
+  "calendar_events",
 ] as const;
 export type ItemSource = (typeof ITEM_SOURCES)[number];
 
@@ -455,12 +458,21 @@ export function sentenceFor(item: {
       return `Applied to ${place} on ${on}`;
     case "interview":
       return trim(item.employer) ? `Interview with ${where} on ${on}` : `Interview on ${on}`;
-    case "job_outcome":
-      return `${trim(item.status) || "Updated"} - ${place}, ${on}`;
+    case "job_outcome": {
+      // The typed status is read for its meaning and then dropped (§2). What
+      // it could not read is "Update", never the words somebody typed.
+      const said = outcomeOf(item.status);
+      return `${said ? OUTCOME_SAID[said] : "Update"} - ${place}, ${on}`;
+    }
     case "placement":
       return `Started at ${place} on ${on}`;
-    case "retention":
-      return `${trim(item.status) || "Retention check"} - ${where}, ${on}`;
+    case "retention": {
+      // A retention status comes from the structured check, not from a note,
+      // but it is read the same way: a sentence a report prints is one of
+      // the five words or none of them.
+      const said = outcomeOf(item.status);
+      return `${said && said !== "waiting" ? OUTCOME_SAID[said] : "Retention check"} - ${where}, ${on}`;
+    }
     case "appointment":
       return `Appointment on ${on}`;
     case "coaching":
@@ -682,7 +694,7 @@ export function sameApplicationDay(
 }
 
 /**
- * The statuses that mean nothing has happened yet.
+ * The words that mean nothing has happened yet.
  *
  * The template's status line is the only record of how a note-logged
  * application went - there is no `job_status_history` row behind it - so it is
@@ -699,10 +711,67 @@ export const STATUS_NOTHING_HAPPENED_YET = [
   "under review",
   "no response",
   "none",
+  "follow up",
+  "following up",
+  "no update",
 ] as const;
 
-export function statusSaysSomethingHappened(status: string | null | undefined): boolean {
+/**
+ * What a typed application status amounts to.
+ *
+ * The status on a note-logged application is **typed**, not chosen. The board
+ * has seven values and all 548 rows of `client_application_status` hold one
+ * of them; the status inside a note is whatever the person wrote, and the
+ * practice writes things like "For Interview (Hiring Event: 11 December)" and
+ * "Declined Application/Cancelled" and "Waiting for an employer's reply".
+ *
+ * That is staff writing, and §2 says staff writing is not pasted into
+ * anything a counselor reads - which is exactly what the weekly report was
+ * doing with it, through this file's own sentence. So the typed words are
+ * read for what they mean and then dropped, and what the report prints is
+ * one of five plain outcomes.
+ *
+ * Read in order, because the phrases overlap: "declined after interview" is a
+ * decline, and a client who withdrew from an interview withdrew. A status
+ * with no word this recognises is `null` - something was typed and it is not
+ * a waiting word, so something happened, and the line says "Update" rather
+ * than quoting what it could not read.
+ */
+export type Outcome = "withdrawn" | "declined" | "hired" | "interview" | "waiting";
+
+export function outcomeOf(status: string | null | undefined): Outcome | null {
   const said = trim(status).toLowerCase();
-  if (!said) return false;
-  return !STATUS_NOTHING_HAPPENED_YET.some((s) => said === s || said === `${s} application`);
+  if (!said) return "waiting";
+  const has = (...words: string[]) => words.some((w) => said.includes(w));
+
+  if (has("withdrew", "withdraw", "withdrawn", "client declined", "client cancel")) {
+    return "withdrawn";
+  }
+  if (has("declin", "cancel", "reject", "not select", "no longer", "filled", "turned down")) {
+    return "declined";
+  }
+  if (has("hired", "offer", "start date", "starts ", "accepted", "got the job")) return "hired";
+  if (has("interview", "hiring event", "second round", "phone screen")) return "interview";
+  if (
+    STATUS_NOTHING_HAPPENED_YET.some(
+      (s) => said === s || said === `${s} application` || said.startsWith(`${s} `),
+    )
+  ) {
+    return "waiting";
+  }
+  return null;
+}
+
+/** The outcome, as the one sentence a report may print of it. */
+export const OUTCOME_SAID: Record<Outcome, string> = {
+  withdrawn: "Withdrawn",
+  declined: "Declined",
+  hired: "Hired",
+  interview: "Interview",
+  waiting: "Waiting",
+};
+
+export function statusSaysSomethingHappened(status: string | null | undefined): boolean {
+  if (!trim(status)) return false;
+  return outcomeOf(status) !== "waiting";
 }

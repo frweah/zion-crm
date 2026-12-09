@@ -34,7 +34,7 @@
  */
 
 import type { ClientPeriod } from "./client-period.ts";
-import type { PeriodItem } from "./period-shape.ts";
+import { forAudience, type PeriodItem } from "./period-shape.ts";
 import { PRACTICE_TZ } from "./constants.ts";
 
 /** What a draft needs that is not in the period. */
@@ -197,6 +197,20 @@ const LINE_KINDS = [
 export const isNews = (i: PeriodItem): boolean => !i.standing && !i.offered;
 
 /**
+ * The items this text may say something about.
+ *
+ * `forAudience` is the gate every renderer goes through, and this one was not
+ * going through it: it filtered on `audience === "client"` itself, which is
+ * the same answer for two of the three things the gate does and a different
+ * answer for the third. An application with no employer to name is left out
+ * by `applicationNeedsAnEmployer` - "what they are not is printed" (§3) - and
+ * a renderer with its own filter counted four of them into "You applied for 4
+ * jobs this week", which is printing them.
+ */
+const sayable = (period: ClientPeriod): PeriodItem[] =>
+  forAudience(period.items, "client").filter((i) => !i.standing);
+
+/**
  * The numbered list: where they applied this week, in the order the SQL
  * function listed them.
  *
@@ -210,8 +224,8 @@ export const isNews = (i: PeriodItem): boolean => !i.standing && !i.offered;
  * would land on an employer they never rated.
  */
 export function numberedList(period: ClientPeriod): WeeklyItem[] {
-  const applied = period.items
-    .filter((i) => i.kind === "application" && i.audience === "client" && isNews(i))
+  const applied = sayable(period)
+    .filter((i) => i.kind === "application")
     // An employer to name, and a match to resolve a reply against:
     // `weekly_update_items.match_id` is not null, and a numbered line nobody
     // can answer is worse than a line that is not there.
@@ -245,6 +259,23 @@ export function numberedList(period: ClientPeriod): WeeklyItem[] {
 }
 
 /**
+ * "Harmons, Winco Foods and 2 more places", for the sentence that names where
+ * somebody applied without numbering it.
+ *
+ * Three names at most. A text message that lists ten employers in prose is a
+ * text nobody reads to the end, and the count after the names keeps the
+ * sentence true.
+ */
+function placeList(applications: PeriodItem[]): string {
+  const names = [...new Set(applications.map((i) => (i.employer ?? "").trim()).filter(Boolean))];
+  const shown = names.slice(0, 3).map((n) => cutTo(n, 30));
+  const rest = names.length - shown.length;
+  if (rest > 0) return `${shown.join(", ")} and ${rest} more place${rest === 1 ? "" : "s"}`;
+  if (shown.length === 1) return shown[0];
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
+/**
  * The text itself.
  *
  * Returns the body, the list as sent, and whether this was a week with
@@ -261,25 +292,53 @@ export function weeklyText(period: ClientPeriod, who: WeeklyTextFor): WeeklyText
   const has = forContact ? "has" : "have";
   const theirs = forContact ? `${clientFirst}'s` : "Your";
 
-  const mine = period.items.filter((i) => i.audience === "client" && isNews(i));
-  const items = forContact ? [] : numberedList(period);
+  const mine = sayable(period);
+  const applications = mine.filter((i) => i.kind === "application");
+  /*
+   * The list is written only where it can cover every application this week,
+   * and `items` is what gets stored - so a list the body did not print must
+   * not be one either. The check found this the hard way: with one of two
+   * applications carrying a lead-match row, the body named both places in a
+   * sentence and the row written beside it still said item 1 was the matched
+   * one. A reply of "1 YES" would have landed on an employer the client was
+   * never shown as number one.
+   */
+  const listable = forContact ? [] : numberedList(period);
+  const items = listable.length === applications.length ? listable : [];
 
   const lines: string[] = [];
 
   // ── what happened ──────────────────────────────────────────
   if (items.length) {
+    // Numbered, and answerable by number, because every application this week
+    // has a row the reply can resolve against.
     lines.push(
       items.length === 1
         ? "You applied for one job this week:"
         : `You applied for ${items.length} jobs this week:`,
     );
     lines.push(items.map((i) => `${i.item_no}. ${i.label}`).join("\n"));
-  } else {
-    // A contact's copy counts rather than lists, and so does a client's where
-    // every application was logged without an employer to name.
-    const applied = mine.filter((i) => i.kind === "application").length;
-    if (applied === 1) lines.push(`${subject} applied for one job this week.`);
-    else if (applied > 1) lines.push(`${subject} applied for ${applied} jobs this week.`);
+  } else if (!forContact && applications.length) {
+    /*
+     * Named, but not numbered.
+     *
+     * Most of the practice's applications arrive through the two forms and
+     * the notes rather than through a job lead, so they have an employer and
+     * no `lead_matches` row - and `weekly_update_items.match_id` is not null,
+     * which means a reply of "3 NO" would have nothing to resolve to. The
+     * owner's ruling of 24 November is that the client's own copy names the
+     * places, so the places are named in a sentence and no number is offered
+     * that nobody could answer. Mixing the two would be worse than either:
+     * the numbers would not line up with the places under them.
+     */
+    lines.push(`${subject} applied to ${placeList(applications)} this week.`);
+  } else if (applications.length) {
+    // A contact's copy counts rather than naming where somebody applied.
+    lines.push(
+      applications.length === 1
+        ? `${subject} applied for one job this week.`
+        : `${subject} applied for ${applications.length} jobs this week.`,
+    );
   }
 
   for (const kind of LINE_KINDS) {

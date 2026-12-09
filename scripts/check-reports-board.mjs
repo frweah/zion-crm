@@ -226,17 +226,31 @@ if (!canSign(mine, { id: "me", role: "Job Coach" })) {
 }
 
 // ── an appointment is in a month once ────────────────────────
-const period = await read("lib/report-period.ts");
-const loop = period.slice(period.indexOf("for (const ev of eventsResult.data"));
-const filed = period.slice(period.indexOf("const filedAppointments"), period.indexOf("for (const ev of eventsResult.data"));
+//
+// Asked of the assembly layer since 9 December 2026, which is where the two
+// reads live now. The key changed with it: this used to require the day *and*
+// the title the filing wrote, and the title is no longer read from either
+// side - an Outlook title is written by whoever made the invitation, so §2
+// keeps it out of anything a counselor reads. What the two records still
+// have in common is the day, so the day is the whole key.
+const period = await read("lib/client-period.ts");
+const loop = period.slice(period.indexOf("for (const ev of events.data"));
+const filed = period.slice(
+  period.indexOf("const filedAppointments"),
+  period.indexOf("for (const ev of events.data"),
+);
 if (!filed.includes('c.method === "Appointment"')) {
-  fail("the drafter does not look for appointments somebody already filed as contacts");
-} else if (!/\$\{c\.date\}\|/.test(filed) || !/topic/.test(filed)) {
-  fail("the filed appointments are not keyed on the day and the title the filing wrote");
-} else if (!/if \(filedAppointments\.has\(/.test(loop)) {
+  fail("the assembler does not look for appointments somebody already filed as contacts");
+} else if (!/\.map\(\(c\) => day\(c\.date\)\)/.test(filed)) {
+  fail("the filed appointments are not keyed on the day they happened");
+} else if (/topic|title/.test(filed)) {
+  fail("the key reads somebody's own words for the appointment again");
+} else if (!/if \(!on \|\| filedAppointments\.has\(on\)\) continue/.test(loop)) {
   fail("the appointment loop does not skip the ones already filed, so a filed appointment is in the month twice");
 } else if (loop.indexOf("filedAppointments.has(") > loop.indexOf('kind: "appointment"')) {
   fail("the appointment line is written before the check that it is not already there");
+} else if (/\.select\("[^"]*(title|location|note)/.test(loop)) {
+  fail("the calendar read asks for the title, the location or the note");
 } else {
   ok("an appointment somebody filed is in the month once, as the contact they filed");
 }

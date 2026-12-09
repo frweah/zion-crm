@@ -86,7 +86,8 @@ export type ClientPeriod = {
   gaps: { date: string }[];
 };
 
-const day = (stamp: string | null | undefined): string => (stamp ?? "").slice(0, 10);
+const day = (stamp: string | null | undefined): string =>
+  (stamp ?? "").slice(0, 10);
 
 /**
  * The service an authorization family holds, for grouping a line under a real
@@ -166,6 +167,7 @@ export async function assembleClientPeriod(
     placementRows,
     sessions,
     calls,
+    events,
   ] = await Promise.all([
     supabase
       .from("contact_log")
@@ -247,7 +249,9 @@ export async function assembleClientPeriod(
     // employer they never applied to is the reason that mark exists.
     supabase
       .from("client_job_history")
-      .select("match_id, applied_on, interview_on, decided_on, title, employer_name, in_error_at")
+      .select(
+        "match_id, applied_on, interview_on, decided_on, title, employer_name, in_error_at",
+      )
       .eq("client_id", clientId)
       .is("in_error_at", null)
       .limit(400),
@@ -277,7 +281,9 @@ export async function assembleClientPeriod(
       .order("done_at"),
     supabase
       .from("placements")
-      .select("employer, title, start_date, check30, check60, check90, stability_on")
+      .select(
+        "employer, title, start_date, check30, check60, check90, stability_on",
+      )
       .eq("client_id", clientId)
       .limit(50),
     supabase
@@ -297,6 +303,21 @@ export async function assembleClientPeriod(
       .not("confirmed_at", "is", null)
       .gte("confirmed_at", `${fromDay}T00:00:00Z`)
       .lte("confirmed_at", `${toDay}T23:59:59Z`),
+    /*
+     * The calendar, for its days and nothing else.
+     *
+     * `title`, `note` and `location` are not selected on purpose: they are
+     * written by whoever made the invitation, which makes them the same
+     * prose as a note body. `check-weekly-report` holds this select list to
+     * that rule, along with every other read the reporting path makes.
+     */
+    supabase
+      .from("calendar_events")
+      .select("starts_at")
+      .eq("client_id", clientId)
+      .gte("starts_at", `${fromDay}T00:00:00`)
+      .lte("starts_at", `${toDay}T23:59:59`)
+      .order("starts_at"),
   ]);
 
   const raw: PeriodItem[] = [];
@@ -358,6 +379,46 @@ export async function assembleClientPeriod(
       audience: personal ? "internal" : audience,
       offered: needsReading,
       direction: c.direction,
+    });
+  }
+
+  /*
+   * ── the appointments nobody filed ───────────────────────────
+   *
+   * An appointment reaches the record two ways: somebody files it as a
+   * contact-log line, which the loop above has already read, or it sits in
+   * the calendar and nothing else. Phase C found this missing: the weekly
+   * report used to read `calendar_events` itself and the assembler did not,
+   * so an appointment that happened and was never filed left the report
+   * altogether - the one source whose absence a counselor would notice.
+   *
+   * What does not come with it is the title. An Outlook title is written by
+   * whoever made the invitation and reads like "Mom + housing", which is the
+   * prose §2 keeps out; the old report printed it, with the location and the
+   * kind. So the day is read and the words are not, and the sentence is the
+   * same "Appointment on 2 December" a filed one gets.
+   *
+   * Keyed on the day alone, where the old dedupe keyed on the day and the
+   * title. That was only possible while both records held prose; now that
+   * neither does, the day is the whole of what the two have in common. Two
+   * appointments on one day, one filed and one not, collapse into one line -
+   * which is the right way round to be wrong, because the usual reason for
+   * both existing is that they are the same appointment.
+   */
+  const filedAppointments = new Set(
+    (contacts.data ?? [])
+      .filter((c) => c.method === "Appointment" && c.date)
+      .map((c) => day(c.date)),
+  );
+  for (const ev of events.data ?? []) {
+    const on = day(ev.starts_at);
+    if (!on || filedAppointments.has(on)) continue;
+    put({
+      source: "calendar_events",
+      date: on,
+      kind: "appointment",
+      service: null,
+      audience: "client",
     });
   }
 
@@ -437,7 +498,10 @@ export async function assembleClientPeriod(
   for (const n of applicationNoteRows.data ?? []) {
     if (!n.at) continue;
     const typed = day(n.at);
-    const { audience } = audienceForNote({ category: n.category, type: n.type });
+    const { audience } = audienceForNote({
+      category: n.category,
+      type: n.type,
+    });
     const family = FAMILY_OF_CATEGORY[(n.category ?? "").trim()] ?? null;
     const service = serviceFor(family) ?? development;
     const parsed = parseApplicationNote(n.text);
@@ -515,7 +579,11 @@ export async function assembleClientPeriod(
     const alreadyOnTheBoard = (applications.data ?? []).some(
       (m) => m.applied_on && sameApplicationDay(day(m.applied_on), typed),
     );
-    if ((parsed.unread > 0 || parsed.form === null) && inRange(typed) && !alreadyOnTheBoard) {
+    if (
+      (parsed.unread > 0 || parsed.form === null) &&
+      inRange(typed) &&
+      !alreadyOnTheBoard
+    ) {
       put({
         source: "notes",
         date: typed,
@@ -721,7 +789,9 @@ export async function assembleClientPeriod(
     .gte("date", fromDay)
     .lte("date", toDay)
     .order("date");
-  const gaps: { date: string }[] = (gapRows ?? []).map((g) => ({ date: day(g.date) }));
+  const gaps: { date: string }[] = (gapRows ?? []).map((g) => ({
+    date: day(g.date),
+  }));
 
   return {
     client_id: clientId,
@@ -761,4 +831,3 @@ function sayDateSafe(iso: string | null): string {
     year: "numeric",
   });
 }
-
