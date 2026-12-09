@@ -46,7 +46,10 @@ export default async function PendingAuthorizations({
     { data: counselorRows },
     { data: officeRows },
   ] = await Promise.all([
-    supabase.from("inbox_pending").select("*").order("first_seen", { ascending: false }),
+    // Oldest first. This reader asked for newest first, which put the document
+    // that has waited longest - the one the queue exists to surface - at the
+    // bottom of the page, under everything that arrived since.
+    supabase.from("inbox_pending").select("*").order("first_seen", { ascending: true }),
     supabase
       .from("authorizations")
       .select("id, client_id, number, service_type, carried_used, total_hours")

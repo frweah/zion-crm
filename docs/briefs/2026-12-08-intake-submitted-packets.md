@@ -21,33 +21,58 @@ reason: a name in git history cannot be taken back out.
   ours, and paper nobody can act on. Split, with 'Not ours' as its own
   ending. Done in `4d57277`.
 
-- [ ] **3. Submitted packets are recognised and queued** — a packet filed by a
-  Billing seat into the client's OneDrive folder, or appearing in the
-  `billing@` or `service@` Sent Items, is recognised and queued as
-  *mark Submitted?* against its authorization. One click moves the
-  authorization to Submitted with the sent date.
+- [ ] **3. Submitted packets are recognised and queued** — all but the sent
+  date was built in `1dee770` and is live. `packets_to_confirm` recognises a
+  filed invoice or a signed 148, pairs it with the open authorizations of the
+  family rather than a monthly child, and offers both answers; the billing
+  screen reads it; `that_packet_went_out` is the one door and refuses a seat
+  without billing hands. Six pieces of paper are on it today.
 
-  **Nothing is marked without the click.** The recognition proposes; a person
-  decides. `that_packet_went_out` is already the door and already refuses a
-  seat without billing hands, so this adds the proposal, not a second door.
+  There is deliberately **no separate Sent Items path**. A packet emailed from
+  Outlook leaves one trace — the copy filed in the client's folder — and the
+  agent files that within fifteen minutes, so the copy is the question. A
+  packet emailed from the CRM attaches a document that already exists, so it
+  is already recognised.
+
+  **Still to do:** the sent date. The door stamps `now()` and the screen sends
+  only the month, so an authorization records when somebody noticed rather
+  than when the packet went out. The date wanted is the copy's own
+  (`packets_to_confirm.dated`). This is a signature change on two
+  `SECURITY DEFINER` functions, so it is its own push: a defaulted parameter
+  would create a *second* function with its own grants, and a required one
+  would break the live caller until the code shipped.
 
 - [ ] **4. The queue announces itself** — a count on the intake desk's board
   and on Home: *"N documents waiting, oldest X days"*, oldest first. An engine
   item when anything waits past one working day, addressed to the intake desk.
 
   The database half is in and live: 0430 adds the `next_steps` arm, the
-  one-working-day gate and the desk, and arrived in `1dee770`. What is left is
-  the count on the two screens and the oldest-first order — the reader asked
-  for newest first, which put the oldest row at the bottom of the page.
+  one-working-day gate and the desk, and arrived in `1dee770`. Home's
+  "Waiting on you" gathers the clientless engine rows, and the inbox section
+  already counts and names its oldest.
+
+  **Still to do:** two readers still ask for newest first, which puts the
+  oldest row at the bottom of the page — `admin/inbox/inbox-view.tsx`, whose
+  own label says "newest first", and `billing/pending-authorizations.tsx`.
+  `admin/inbox/section.tsx` was already put right.
 
   Also fix the dead link the sweep found: the Billing tab offers
   `/billing/authorizations/<id>` to a Job Search seat, which cannot open it.
 
-- [ ] **5. A verify script with no passing silence** — every
-  authorization-like PDF seen by mail or folder in the last 30 days has a
-  record, a queue item, or a needs-a-person item. **Nothing else is a passing
-  state**, so a document in none of the endings fails the suite rather than
-  sitting unnoticed.
+- [x] **5. A verify script with no passing silence** — done in `1dee770`.
+  0431 asks the negation as a view, `documents_with_no_ending`, and
+  `verify_no_pdf_goes_unanswered.sql` asks it of the practice inside the
+  suite. The five endings are: filed on a record, sorted as not ours, set
+  aside, in the queue, or answered by a person. **Nothing else is a passing
+  state.**
+
+  The rule lives in the view and the script asks the view, because a verify
+  script holding its own copy of a five-part rule agrees with the practice on
+  the day it is written and never again.
+
+  Its live answer today is **one** document — a USOR 94 from 13 September
+  filed as a note, carrying no client and reaching nobody's record. That is a
+  data fault, so report-first applies and it is reported rather than fixed.
 
 ## What this stream does not change
 

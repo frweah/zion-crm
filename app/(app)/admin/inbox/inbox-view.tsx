@@ -653,7 +653,7 @@ export function InboxView({
             </div>
           ))}
           {waiting.length > 40 && (
-            <p className="lock">The oldest 40 of {waiting.length}, newest first.</p>
+            <p className="lock">The oldest 40 of {waiting.length}.</p>
           )}
         </div>
       )}
