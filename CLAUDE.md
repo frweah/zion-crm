@@ -182,6 +182,34 @@ answer "no."** The middleware read an auth error as "revoked"; `getCurrentStaff`
 read a failed query as "no access" and signed the whole practice out. Both now
 tell the two apart.
 
+## The forward plan
+
+**A multi-push brief is written to `docs/briefs/<date>-<name>.md` before its
+first push, and each step marks itself done there.** The forward plan lives in
+the repo, not in a conversation.
+
+This is a rule because the alternative happened on 8 December 2026. The intake
+stream's steps 3 to 5 had been briefed in conversation and nowhere else. Two
+of the five were built and pushed; the conversation was then summarised, the
+wording of the remaining three went with it, and the work stopped until the
+owner retyped them. Nothing in the repository could say what the stream was
+for — `BUILD-LOG.md` says what has been *done*, which is a different question,
+and `docs/` and the screen inventory said nothing at all.
+
+A brief holds **no client data, and names no colleague.** A desk is named by
+the rule that finds it — `org_settings.intake_staff_id` rather than the person
+sitting at it, the way 0430 addresses its engine item. That keeps the brief
+publishable, and keeps a name out of a git history it cannot be taken back out
+of. Where an item really is about particular people, the identities stay in
+the conversation and are supplied when the step runs, and the brief says so.
+
+`scripts/check-briefs.mjs` holds the shape: the file name carries the date, a
+`## Steps` section lists the steps, every step says whether it is done, and a
+step claiming to be done names the commit that did it — resolved, never typed.
+It deliberately does **not** try to detect a name. A check that guessed at a
+name list would pass the week somebody new is referred, and would read as
+enforcement of a rule only a person can keep.
+
 ## Definition of done
 
 **"Deployed" means production reached READY and somebody checked.** The
