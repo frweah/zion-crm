@@ -59,11 +59,11 @@ which is what billing reconciles against, and the forms read it from there.
 
 ## Steps
 
-- [ ] **1. Report first: what each monthly form can be filled from, and what
+- [x] **1. Report first: what each monthly form can be filled from, and what
   it cannot.** Before any code. Every field of USOR 96, 93 and 95, and
   against each one the structured source that answers it or the word nothing.
 
-  **Reported below.** Forty-one fields across the three forms: 8 on USOR
+  **Reported in `c4645dd`.** Forty-one fields across the three forms: 8 on USOR
   96, 23 on USOR 93 and 10 on USOR 95. Sixteen of the forty-one have a
   structured source. The three tables below are the report; what they add up
   to is underneath them.
