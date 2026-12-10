@@ -596,10 +596,30 @@ if (went < 0 || marked < 0) {
 
   if (!/category !== "Personal"/.test(src("lib/report.ts"))) {
     fail("the on-demand report does not drop Personal notes");
-  } else if (!/neq\("category", PERSONAL\)/.test(src("lib/form-autofill.ts"))) {
-    fail("USOR 96 is filled from notes without dropping Personal");
   } else {
-    ok("the on-demand report and USOR 96 drop Personal as well");
+    ok("the on-demand report drops Personal as well");
+  }
+
+  /*
+   * USOR 96 used to be asked the same question in the same words - that
+   * `lib/form-autofill.ts` holds `neq("category", PERSONAL)` - and that
+   * assertion is now the wrong one. Step 2 of the forms brief made the form
+   * read the assembled month instead of querying `notes` itself, so there is
+   * no query left to put the filter on, and the rule the form now keeps is
+   * the one every other reader keeps: `audienceForNote` marks a Personal note
+   * internal and `forAudience` is the gate.
+   *
+   * Asked as "it reads the month and queries nothing", because that is what
+   * makes the Personal rule hold rather than a mention of it. Put the old
+   * query back and this fails; `check-form-autofill` asks the rest of it.
+   */
+  const autofill = bare(src("lib/form-autofill.ts"));
+  if (/\.from\("notes"\)/.test(autofill)) {
+    fail("the form autofill queries notes again, so Personal is its own problem once more");
+  } else if (!/assembleClientPeriod\(/.test(autofill) || !/forAudience\(/.test(autofill)) {
+    fail("USOR 96 does not read the assembled month, where Personal is already out");
+  } else {
+    ok("USOR 96 reads the assembled month, so a Personal note cannot reach it");
   }
 
   // And the category list itself has not quietly lost it.

@@ -2,7 +2,9 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { ORG } from "@/lib/roles";
 import { today } from "@/lib/constants";
-import { PERSONAL } from "@/lib/report-shape";
+import { assembleClientPeriod } from "@/lib/client-period";
+import { forAudience, shiftDay } from "@/lib/period-shape";
+import { ACTIVITY_SAID, templateById } from "@/lib/form-templates";
 
 /**
  * The first day of the month after `month` ("2026-09" -> "2026-10-01").
@@ -128,42 +130,76 @@ export async function autofillForm(
     }
 
     case "usor96": {
-      const activityTypes = ["Job search", "Application submitted", "Interview", "Employer contact"];
-      const { data: notes } = await supabase
-        .from("notes")
-        .select("at, ts, type, text")
-        .eq("client_id", clientId)
-        // Entered in error is out of a form that goes to USOR.
-        .is("in_error_at", null)
-        .gte("at", `${month}-01`)
-        .lt("at", nextMonth(month))
-        .in("type", activityTypes)
-        // This fills a form that goes to USOR, so the Personal category is out
-        // of it. The type filter above is not enough: the types say what shape
-        // a contact was and the category says what it was about, so a personal
-        // note about a job interview satisfies both lists.
-        .neq("category", PERSONAL)
-        .order("at");
+      /**
+       * The month the reports were built from, rather than a second reading of
+       * the record.
+       *
+       * This branch used to query `notes` itself and put `notes.text` in the
+       * Outcome column of a form that goes to USOR - the prose route §2 of the
+       * reporting spec closed everywhere else, left open here because the form
+       * path is older than the rebuild and was not changed with it. It is shut
+       * by construction rather than by a filter: an assembled month holds no
+       * note body, so there is nothing left to paste.
+       *
+       * The two filters that went with the query are gone with it, and they
+       * were not safeguards. The Personal category is `audienceForNote`'s
+       * business and a note entered in error never reaches the assembly at
+       * all, so re-stating either one here would be a second copy of a rule
+       * that is already kept - which is how the three screens that used to
+       * answer "does this client need a reply" came to give three numbers.
+       *
+       * What belongs on this form is what the month holds under this form's
+       * own authorized services, read through `forAudience`: the one gate the
+       * Friday text, the weekly report and the monthly report all go through.
+       * The hours column stays blank. The figure USOR asks for is
+       * `service_entries` against the authorization, which is step 3 of the
+       * brief, and no hour the practice records is recorded against one line
+       * of this table.
+       */
+      const services = templateById("usor96")?.services ?? [];
+      const period = await assembleClientPeriod(
+        supabase,
+        clientId,
+        `${month}-01`,
+        // The month's last day, from the one piece of month arithmetic in this
+        // file: the day before the first of next month is a date in every
+        // month, and a 31st is not.
+        shiftDay(nextMonth(month), -1),
+      );
 
       return {
         month,
         goal: client.target_jobs ?? "",
-        rows: (notes ?? []).map((n) => ({
-          day: n.at,
-          hours: "",
-          activity: n.type,
-          outcome: n.text,
-          next: "",
-        })),
+        rows: forAudience(period.items, "counselor")
+          .filter((i) => i.service !== null && services.includes(i.service))
+          .map((i) => ({
+            day: i.date,
+            hours: "",
+            activity: ACTIVITY_SAID[i.kind],
+            outcome: i.text,
+            next: "",
+          })),
         contactPhone: ORG.phone,
         contactEmail: ORG.email,
       };
     }
 
     case "usor148": {
+      /*
+       * The service codes say what the hour was for, and the entry's own
+       * `notes` column is not read.
+       *
+       * The same prose route as USOR 96's, in a form that also goes to USOR,
+       * and it was not in the brief: the check written for 96 found it. That
+       * column was pasted into the old weekly report too and
+       * `buildPeriodContent` says in as many words that it is not read at all
+       * now; this was the last reader of it on a form. What the Activity
+       * column asks is which service the hour was billed under, which is what
+       * a code is, and the observations column beside it stays a person's.
+       */
       const { data: entries } = await supabase
         .from("service_entries")
-        .select("date, hours, notes")
+        .select("date, hours, primary_code, secondary_code")
         .eq("auth_id", authId ?? "")
         .eq("non_billable", false)
         .order("date");
@@ -174,7 +210,7 @@ export async function autofillForm(
         rows: (entries ?? []).map((e) => ({
           day: e.date,
           hours: Number(e.hours),
-          activity: e.notes,
+          activity: [e.primary_code, e.secondary_code].filter(Boolean).join(" / "),
           obs: "",
         })),
         contactPhone: ORG.phone,

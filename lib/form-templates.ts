@@ -9,6 +9,48 @@
  * lib/form-autofill.ts and runs on the server.
  */
 
+import type { ItemKind } from "./period-shape.ts";
+
+/**
+ * The word an activity table puts in its Activity column for one item of an
+ * assembled month.
+ *
+ * USOR 96 asks what each day's job development activity was, and the
+ * assembled month answers with a `kind` rather than with the word a form
+ * wants. The two vocabularies are different sizes - the month classifies
+ * seventeen kinds and the form's old autofill knew four note types - so the
+ * mapping is written down once, here, where the rest of what a form says
+ * lives.
+ *
+ * Exhaustive over `ItemKind` rather than a lookup with a fallback, for the
+ * reason `LINE_KIND_FOR` is: a kind with no word would reach a form as
+ * whatever the default is, and this form goes to the state.
+ * `check-form-autofill` asks it of every kind in `ITEM_KINDS`.
+ *
+ * It is a type-only import, so this file still has no runtime dependency and
+ * a check can read it without a database, which is the rule the templates
+ * below are kept by.
+ */
+export const ACTIVITY_SAID: Record<ItemKind, string> = {
+  application: "Application submitted",
+  interview: "Interview",
+  job_outcome: "Employer response",
+  employer: "Employer contact",
+  contact: "Client contact",
+  call: "Call",
+  text: "Text",
+  mail: "Email or letter",
+  meeting: "Meeting",
+  coaching: "Coaching session",
+  appointment: "Appointment",
+  assessment: "Assessment",
+  service: "Service visit",
+  placement: "Placement",
+  retention: "Retention check",
+  task: "Task",
+  closure: "Case closed",
+};
+
 export type FieldType =
   | "text"
   | "textarea"
