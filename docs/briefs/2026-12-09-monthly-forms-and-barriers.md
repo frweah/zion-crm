@@ -266,8 +266,8 @@ being hidden.
   `neq("category", PERSONAL)`, and now asks that the form reads the month and
   queries nothing, which is what makes the Personal rule hold.
 
-- [ ] **3. Hours are logged from the client record against the
-  authorization** (ruling 2). The write path that makes `service_entries`
+- [x] **3. Hours are logged from the client record against the
+  authorization** (ruling 2). Reported in `df26556`, built in `93a07a8`. The write path that makes `service_entries`
   real: logged from the client's record, against the authorization that paid
   for it, with the staff clock left alone.
 
@@ -322,6 +322,20 @@ being hidden.
   authorization, with "Not stated" as the default. A WSA visit can be filed
   as "Develop work conditioning and hardening", and a coaching visit can be
   filed as nothing.
+
+  > **Corrected while building it, 9 December.** Two of the recommendations
+  > below were wrong, and the live data says so. The rule is the
+  > authorization's **own `rate_type`**, not its service's default: the two
+  > disagree on 55 of the 190 open authorizations, and the row is the one that
+  > is true. Every WSA Tier 1 and Tier 2 is marked flat fee on the row though
+  > the service rule calls the service hourly, and four Life Skills and one
+  > Job Readiness are marked hourly though their rule calls them flat fee. The
+  > counselor authorizes a tier at a price and a life-skills course by the
+  > hour, and the row is where that was written down. Reading the row also
+  > settles the 148 question below without a ruling: it admits exactly the
+  > five flat-fee-service authorizations that are marked hourly, which are the
+  > ones the 148 needs. 38 authorizations take hours, and that is the list
+  > Billing's own log has offered all along.
 
   **Which services are hourly is already written down, in a third table.**
   `billing_service_rules` holds `billing_type` and `recurrence` per service,
@@ -388,7 +402,58 @@ being hidden.
   Quarter-hour steps, the signed-in person as the author, and the roll-up to
   the coaching month are already how it works and are left alone.
 
+  ### What the build did, and the three faults it found
+
+  The door was corrected rather than created, and every correction was a
+  disagreement between two doors that each worked:
+
+  **The three rules are `lib/hours-door.ts` now**, read by three screens and
+  two actions. They had disagreed about all three questions. Which
+  authorizations may be logged against: Billing offered the 38 marked hourly,
+  the client record offered all 190 that are open. Which codes a visit may
+  carry: Billing offered USOR 95's fifteen for coaching and none for anything
+  else, the record offered the fifteen against everything with "Not stated" as
+  the default. And **what a code is written as**: Billing wrote the number,
+  which is what the form's own cell is a pick-list of; the record wrote the
+  whole sentence, so every hour it logged would have shown USOR 95 a blank
+  where the service goes. None of the three was visible from a screen.
+
+  **The "+" door had no code field at all**, and sends to the same action, so
+  a coaching hour logged there would have been refused the moment the action
+  started asking. It has the two pick-lists now, and its list - which it has
+  to filter in SQL rather than in TypeScript - asks `onlyHoursAuthorizations`
+  rather than spelling the three conditions out a fourth time.
+
+  **The stale date reads the root authorization.** The first version of 0438
+  read `new.auth_id`, and the month trigger runs first and re-points the entry
+  at the month's child - which is created with the parent's start and end
+  dates and **no stale date at all**. So the rule sat in the function and
+  refused nothing: the verify script allowed an entry three weeks past the
+  stale date. Coaching is the only monthly service, which is to say the only
+  service this door logs hours against, so that was the whole of it. Reading
+  the root is also the better answer for the start and end dates, because a
+  child keeps whatever dates it was created with.
+
+  One thing found and not fixed: **a monthly child authorization is created
+  without its parent's stale date.** Nothing else reads a child's dates today.
+
+  `scripts/check-hours-door.mjs` holds the shape, in `prebuild`. It asks the
+  rule rather than counting the doors - every action that writes an entry asks
+  `takesHours` and `needsCode`, every screen that builds a list asks the rule,
+  no door file decides for itself which service carries codes or what a code
+  is written as - and it was narrowed four times by naming things that merely
+  look like this door: a reports page that imports `SendReport` from the same
+  file as `LogVisit`, a layout two hops above the "+" button, the counselors
+  screen's request for *more authorized hours*, and four screens that compare
+  `rate_type` with "Hourly" to ask whether something is *priced* by the hour,
+  which is a different question. Every one of the five faults was put back and
+  watched to fail; two passed the first time it was asked and the holes they
+  came through are written down in the file.
+
   ### Two things for the owner
+
+  The first of these is **settled by the data and needs no ruling** - see the
+  correction above. The second stands.
 
   **The 148 question above** — whether a flat-fee service whose form is an
   hours log may still be logged against. Built as recommended unless
