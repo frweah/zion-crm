@@ -57,6 +57,55 @@ the counselor to read the figure as the account of the service; a form that
 USOR requires an hour count on is a form. The figure stays on the report row,
 which is what billing reconciles against, and the forms read it from there.
 
+## The rulings of that evening, after step 1 reported
+
+Step 1 asked three questions and the owner answered five. Recorded here
+because the answers change what steps 4 and 5 are, and because a question
+answered in a conversation is a question nobody can look up.
+
+**1. A month owes a form when the authorization is open *and* something was
+delivered under that service in the month** — a confirmed week with a line
+under it, or logged hours once step 3 exists. An open authorization with
+nothing delivered owes nothing, and shows on the board as *no service this
+month* rather than as a missing form. Which settles step 1's open question
+the narrow way, and the consequence is worth saying plainly: no week has ever
+been confirmed and `service_entries` holds no rows, so **today the rule says
+December owes no forms at all**. The first month that can owe one is December,
+once the week of 15 December is confirmed. A board that said "70 forms
+missing" on the strength of 190 open authorizations would have been wrong
+about every one of them.
+
+**2. The free text is retired. What a service requires comes from one
+Admin-editable table.** Which turns out to need less building than the ruling
+assumes, and the brief says so rather than building to the assumption: the
+table **already exists**. `form_templates` carries `services` as an array
+against each form, is read by `authenticated` and written by Admin alone, and
+`templatesForService` in `lib/form-templates.ts` is the code half of the same
+mapping. What is missing is the screen for Admin to edit it, and the
+retirement of `authorizations.requires_forms` — which, asked of the live
+database, holds something on **11 of 190** open authorizations in nine
+spellings, and all but two of those say what the table already says. *Form
+94* on a WSA authorization is the WSA form; *148* on a Life Skills one is the
+148. The two that carry anything the table cannot are an hours range and a
+work-schedule attachment, and the second of those is already USOR 95's own
+instruction. So the migration is mostly a deletion, and what does not map is
+two notes rather than a vocabulary.
+
+**3. USOR 95's ratio is asked of the person, never derived from the scheduled
+week.** Settled and already true: nothing computes it today, which is what
+step 1 recommended and is now the rule rather than an absence. Recorded so
+that a later step does not helpfully derive it from `placements.hours_week`,
+which is a week somebody was scheduled for and not a week they worked.
+
+**4. USOR 93 is deferred, and the shape of its capture is ruled.** A tenth —
+now eleventh — note type, `Worksite visit`, carrying the six ratings and the
+two dated observations, and the form fills from those notes where they exist.
+Briefed after the hours door, which is step 3. It is step 6 below.
+
+**5. "Take it back" on the portal stands.** The label the labels push changed
+without being asked to, on a request sent to a client rather than a record
+being hidden.
+
 ## Steps
 
 - [x] **1. Report first: what each monthly form can be filled from, and what
@@ -170,7 +219,7 @@ which is what billing reconciles against, and the forms read it from there.
   no form, is declared in the generated types and **is not in the live
   database**.
 
-- [ ] **2. The forms read the one assembled month.** The autofill for USOR 96
+- [x] **2. The forms read the one assembled month.** Done in `0b3f6f8`. The autofill for USOR 96
   takes the month's `counselor` items from the assembler instead of querying
   `notes` itself: the day, the activity and the outcome built by the
   classifier's own sentence for that item, the way the weekly and monthly
@@ -187,6 +236,35 @@ which is what billing reconciles against, and the forms read it from there.
   category and the `in_error_at` exclusion that the current USOR 96 branch
   applies by hand are already the assembler's behaviour, so this removes two
   hand-written filters rather than two safeguards.
+
+  **What it closed, measured.** The old query matched **74 notes in November,
+  every one of them carrying prose, mean 282 characters**, and put each body
+  in the Outcome column of a form that goes to the state. What the form says
+  now, from a read-only dry run of the same month: 7 of 42 clients with an
+  open Job Development authorization would get a form with anything on it, 99
+  activity rows in all — 82 applications, 16 employer responses, one
+  interview — each a fixed sentence naming the employer, the title and the
+  date. The 16 employer responses never appeared on the old form at all,
+  because it read notes and an outcome is in `job_status_history`.
+
+  **One behaviour difference, deliberate.** The old form took notes by their
+  *type* and never read the category, so nine of November's 74 were
+  job-search-typed notes categorised as coaching or placement and all nine
+  went on the Job Development report. The new filter is the authorized
+  service, which comes from the category, so those nine go where their
+  category says. A note whose category names no service family reaches no
+  form, which is the assembler's refusal to invent a grouping and not a gap
+  this step should paper over.
+
+  **USOR 148 had the same fault, and the check found it rather than the
+  brief.** `service_entries.notes` was the Activity column of another form
+  that goes to USOR — the same column `buildPeriodContent` says in as many
+  words it no longer reads. The service codes say what the hour was billed
+  under, which is what that column asks, and the observations beside it stay
+  a person's. Two checks had to change with the step: `check-reports`
+  asserted the *old* behaviour, that the autofill holds
+  `neq("category", PERSONAL)`, and now asks that the form reads the month and
+  queries nothing, which is what makes the Personal rule hold.
 
 - [ ] **3. Hours are logged from the client record against the
   authorization** (ruling 2). The write path that makes `service_entries`
@@ -235,17 +313,52 @@ which is what billing reconciles against, and the forms read it from there.
   whatever step 1 found about the 15th, so a month that owes a form says so
   before the deadline rather than after it.
 
+  **Ruling 1 is the rule it reads**: open authorization *and* something
+  delivered under that service in the month, which is a confirmed week with a
+  line under it or logged hours. So the screen has two states where it would
+  otherwise have had one, and the quiet one is the point — *no service this
+  month* is not *a form is missing*. The deadline half is the same rule read
+  forward, and the view that was meant to answer it,
+  `authorization_missing_forms`, is in the generated types and not in the
+  database; whether it becomes a view, a tile or a line on the month screen is
+  this step's to pick, and it cannot be a count of open authorizations.
+
+  **Ruling 2 is retired here too.** `form_templates` is already the
+  service-to-forms table, so this step reads it rather than
+  `authorizations.requires_forms`, and the free text's eleven rows are
+  reported before anything is deleted. The two of them that say something the
+  table cannot — an hours range, a work-schedule attachment — are carried
+  across as a note for whoever fills the form, which is what the column has
+  always been. Admin's screen for editing the table is part of this step: the
+  write policy exists and nothing exercises it.
+
   Nothing in this step sends anything. A form is completed and signed by a
   person, and the sending is theirs, the way the monthly report's signature
   already is.
 
+- [ ] **6. The worksite visit is captured, and USOR 93 fills from it**
+  (ruling 4). A `Worksite visit` note type carrying the six ratings and the
+  two dated observations USOR 93 asks for, and the form filled from those
+  notes where they exist. **Briefed after step 3**, as ruled, and it is its
+  own brief rather than a paragraph here: step 1 counted what the form needs —
+  two dated observations, twelve ratings, four written judgments — and a
+  rating is not a thing any table in this database holds today, so it is a
+  screen, a shape for the note, and a column or a JSON field to put twelve
+  numbers in.
+
+  It is in this brief as a step rather than left to the conversation for the
+  reason this file exists: the intake stream's steps 3 to 5 were briefed in
+  conversation, the conversation was summarised, and the work stopped until
+  the owner retyped them.
+
 ## What this phase does not do
 
-**It does not capture a worksite visit.** Twenty of USOR 93's fields are
-ratings taken standing in a workplace, and inventing a screen for them inside
-a phase about reports would be the third thing this brief is trying to be.
-Step 1 says plainly how much of 93 is left unfilled, and that is the brief
-for the work, not a gap to paper over.
+**It does not capture a worksite visit yet.** Twenty — twelve, counted —
+of USOR 93's fields are ratings taken standing in a workplace, and inventing
+a screen for them inside a phase about reports would be the third thing this
+brief is trying to be. Step 1 says plainly how much of 93 is left unfilled,
+and ruling 4 made that the shape of step 6 rather than a gap to paper over:
+a note type, and the form reading it. Step 6 is briefed after step 3.
 
 **It does not retire the form feature.** Ruled on 9 December: the forms stay.
 That question is settled and this phase does not reopen it.
