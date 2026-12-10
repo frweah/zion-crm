@@ -34,7 +34,8 @@ import { WhatsNext, StatusLine } from "./whats-next";
 import { ClientRail } from "./rail";
 import type { NextStep } from "@/lib/next-steps";
 import { ChatMentions, type Mention } from "./chat-mentions";
-import { COACHING_CODES, CAN_LOG_HOURS, isCoachingService } from "@/lib/constants";
+import { CAN_LOG_HOURS, isCoachingService } from "@/lib/constants";
+import { takesHours } from "@/lib/hours-door";
 import type { BillOption, VisitAuth } from "./record-actions";
 import { TextingPanel, type ConsentRow } from "./texting-panel";
 import { TextReply } from "./messages-tab";
@@ -189,7 +190,7 @@ export default async function ClientPage({
     supabase.rpc("next_steps", { p_scope: "client", p_person: me.id, p_client: id }),
     supabase
       .from("authorizations")
-      .select("id, number, service_type, rate, rate_type, total_hours, status")
+      .select("id, number, service_type, rate, rate_type, total_hours, status, parent_id")
       .eq("client_id", id)
       .in("status", [...LIVE_STATUSES])
       .order("end_date", { ascending: true, nullsFirst: false }),
@@ -252,12 +253,21 @@ export default async function ClientPage({
 
   const withAuthPdf = new Set((authFiles ?? []).map((f) => f.auth_id).filter(Boolean) as string[]);
 
-  // A Job Coach logs hours against a coaching authorization and nothing else -
-  // that addition is what the role is for (Intake Automation Brief). The
-  // database says the same, so this is the offer and not the rule.
+  /*
+   * What hours may be logged against.
+   *
+   * Two filters and neither is new. `takesHours` is step 3's rule, which
+   * Billing's own log has applied all along and this door had not: it offered
+   * every open authorization, so a flat-fee Job Placement could be given
+   * hours that nothing would ever bill. And a Job Coach logs against a
+   * coaching authorization and nothing else - that addition is what the role
+   * is for (Intake Automation Brief). The database says the same, so this is
+   * the offer and not the rule.
+   */
   const visitAuths: VisitAuth[] = (openAuths ?? [])
+    .filter((a) => takesHours(a))
     .filter((a) => me.role !== "Job Coach" || isCoachingService(a.service_type))
-    .map((a) => ({ id: a.id, label: authLabel(a) }));
+    .map((a) => ({ id: a.id, label: authLabel(a), service: a.service_type }));
 
   // Which form each authorization bills on, and whether it is still wanted.
   const billingForms = paperworkRows ?? [];
@@ -406,7 +416,6 @@ export default async function ClientPage({
       canLogHours={CAN_LOG_HOURS.includes(me.role) || canBill}
       visitAuths={visitAuths}
       bills={bills}
-      coachingCodes={[...COACHING_CODES]}
       counselorEmail={counselor?.email ?? null}
       counselorName={counselor?.name ?? ""}
       agency={ORG.name}

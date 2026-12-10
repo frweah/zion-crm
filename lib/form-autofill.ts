@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ORG } from "@/lib/roles";
 import { today } from "@/lib/constants";
 import { assembleClientPeriod } from "@/lib/client-period";
+import { codeSaid } from "@/lib/hours-door";
 import { forAudience, shiftDay } from "@/lib/period-shape";
 import { ACTIVITY_SAID, templateById } from "@/lib/form-templates";
 
@@ -193,9 +194,14 @@ export async function autofillForm(
        * and it was not in the brief: the check written for 96 found it. That
        * column was pasted into the old weekly report too and
        * `buildPeriodContent` says in as many words that it is not read at all
-       * now; this was the last reader of it on a form. What the Activity
-       * column asks is which service the hour was billed under, which is what
-       * a code is, and the observations column beside it stays a person's.
+       * now; this was the last reader of it on a form.
+       *
+       * What the Activity column asks is what the hour was for, and step 3's
+       * report found that the answer is not a code: USOR 148 has no code
+       * column, its four services have no codes, and the fifteen that exist
+       * are USOR 95's and Job Coaching's. So this prints the service the hour
+       * was authorized under, and the code only where the service has one.
+       * The observations column beside it stays a person's.
        */
       const { data: entries } = await supabase
         .from("service_entries")
@@ -210,7 +216,7 @@ export async function autofillForm(
         rows: (entries ?? []).map((e) => ({
           day: e.date,
           hours: Number(e.hours),
-          activity: [e.primary_code, e.secondary_code].filter(Boolean).join(" / "),
+          activity: [auth?.service_type ?? "", codeSaid(e.primary_code)].filter(Boolean).join(" — "),
           obs: "",
         })),
         contactPhone: ORG.phone,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { codeValue, codesForService } from "@/lib/hours-door";
 import { CONTACT_METHODS, NEEDS_METHOD, SHOWS_METHOD } from "@/lib/contact-methods";
 import { NOTE_TYPES, JOB_STATUSES } from "@/lib/constants";
 import { QUICK_KINDS, type QuickKind } from "@/lib/quick-add";
@@ -36,6 +37,12 @@ export function QuickAdd({
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<QuickKind>("note");
   const [options, setOptions] = useState<Options | null>(null);
+  /*
+   * Which authorization the hours are going against, because the codes follow
+   * its service. Held here rather than read off the form, so the pick-lists
+   * appear as soon as a coaching authorization is chosen.
+   */
+  const [hoursAuth, setHoursAuth] = useState("");
   const [clientId, setClientId] = useState(presetClientId ?? "");
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [employerId, setEmployerId] = useState("");
@@ -72,6 +79,9 @@ export function QuickAdd({
   }, [open]);
 
   const allowed = QUICK_KINDS.filter((k) => !options || options.kinds.includes(k.key));
+  const hoursCodes = codesForService(
+    options?.auths.find((a) => a.id === hoursAuth)?.service,
+  );
   const current = QUICK_KINDS.find((k) => k.key === kind)!;
   const needsClient = kind !== "session" && kind !== "hours" && kind !== "authorization";
   const today = options?.today ?? "";
@@ -353,7 +363,12 @@ export function QuickAdd({
                     <>
                       <label className="field">
                         Authorization
-                        <select name="auth_id" required defaultValue="">
+                        <select
+                          name="auth_id"
+                          required
+                          value={hoursAuth}
+                          onChange={(e) => setHoursAuth(e.target.value)}
+                        >
                           <option value="" disabled>
                             Choose…
                           </option>
@@ -372,6 +387,35 @@ export function QuickAdd({
                         Hours
                         <input type="number" name="hours" step="0.25" min="0" required />
                       </label>
+                      {/* USOR 95's fifteen, for a coaching authorization and
+                          nothing else - `lib/hours-door.ts`, the same rule the
+                          client record and Billing read. */}
+                      {hoursCodes.length > 0 && (
+                        <>
+                          <label className="field">
+                            Primary service (USOR 95)
+                            <select name="primary_code" required defaultValue="">
+                              <option value="">—</option>
+                              {hoursCodes.map((c) => (
+                                <option key={c} value={codeValue(c)}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            Secondary service
+                            <select name="secondary_code" defaultValue="">
+                              <option value="">—</option>
+                              {hoursCodes.map((c) => (
+                                <option key={c} value={codeValue(c)}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      )}
                       <label className="field">
                         What was done
                         <textarea name="description" rows={3} />

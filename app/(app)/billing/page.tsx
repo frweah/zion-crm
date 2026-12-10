@@ -24,6 +24,7 @@ import { BoardGrid } from "./board-grid";
 import { readBoard } from "@/lib/billing-board";
 import { byClient } from "@/lib/billing-board-shape";
 import { isLive } from "@/lib/billing";
+import { takesHours } from "@/lib/hours-door";
 
 /**
  * Billing: two tabs (Billing Simplification Brief §9).
@@ -410,7 +411,9 @@ export default async function BillingPage({
     const staffResult = await supabase.from("staff").select("id, name");
     const staffName = new Map((staffResult.data ?? []).map((s) => [s.id, s.name]));
     const authById = new Map(auths.map((a) => [a.id, a]));
-    const hourly = auths.filter((a) => a.rate_type === "Hourly" && isLive(a.status) && a.parent_id === null);
+    // `takesHours` is this same expression, moved to `lib/hours-door.ts` so
+    // the client record's door reads it rather than its own looser one.
+    const hourly = auths.filter((a) => takesHours(a));
 
     /**
      * How many hours each authorization has used — from the database, not

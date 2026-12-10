@@ -10,6 +10,7 @@ import {
   type TableColumn,
 } from "@/lib/form-templates";
 import { COACHING_CODES } from "@/lib/constants";
+import { codeValue } from "@/lib/hours-door";
 import type { Recipients } from "@/lib/billing-offices";
 
 const initial: FormState = { error: null, ok: null };
@@ -204,7 +205,7 @@ function FieldInput({
                           >
                             <option value="">—</option>
                             {COACHING_CODES.map((code) => (
-                              <option key={code} value={code.split(".")[0]}>
+                              <option key={code} value={codeValue(code)}>
                                 {code}
                               </option>
                             ))}

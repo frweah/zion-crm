@@ -2,6 +2,7 @@
 
 import { useRef, useState, useActionState } from "react";
 import type { ServiceRate } from "@/lib/rate-schedule";
+import { codeValue, codesForService } from "@/lib/hours-door";
 import {
   addAuthorization,
   logServiceEntry,
@@ -257,7 +258,9 @@ export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
 
   const auth = auths.find((a) => a.id === authId);
   const remaining = auth?.totalHours != null ? auth.totalHours - auth.used : null;
-  const isCoaching = auth?.serviceType === "Job Coaching";
+  // The same rule the client record's door reads (`lib/hours-door.ts`), so
+  // the two cannot drift: they had three different answers before step 3.
+  const codes = codesForService(auth?.serviceType);
 
   return (
     <div className="card" style={{ marginBottom: 14 }}>
@@ -291,14 +294,14 @@ export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
         </div>
 
         <div className="row2" style={{ marginTop: 10 }}>
-          {isCoaching && (
+          {codes.length > 0 && (
             <>
               <label className="field">
                 Primary service (USOR 95)
                 <select name="primary_code" required>
                   <option value="">—</option>
-                  {COACHING_CODES.map((c) => (
-                    <option key={c} value={c.split(".")[0]}>
+                  {codes.map((c) => (
+                    <option key={c} value={codeValue(c)}>
                       {c}
                     </option>
                   ))}
@@ -308,8 +311,8 @@ export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
                 Secondary service
                 <select name="secondary_code" defaultValue="">
                   <option value="">—</option>
-                  {COACHING_CODES.map((c) => (
-                    <option key={c} value={c.split(".")[0]}>
+                  {codes.map((c) => (
+                    <option key={c} value={codeValue(c)}>
                       {c}
                     </option>
                   ))}

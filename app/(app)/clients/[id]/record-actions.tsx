@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addTask, type DetailState } from "./actions";
 import { logVisit, type VisitState } from "./visit-actions";
+import { codesForService, codeValue } from "@/lib/hours-door";
 import { BillFlow, type BillOption } from "../../bill-flow";
 import { today } from "@/lib/constants";
 
@@ -12,7 +13,15 @@ type Option = { id: string; name: string };
 
 export type { BillOption };
 
-export type VisitAuth = { id: string; label: string };
+/**
+ * An authorization hours may be logged against.
+ *
+ * It carries the service because the codes follow it: `lib/hours-door.ts`
+ * says which codes a service asks for, and USOR 95's fifteen are Job
+ * Coaching's alone. Which authorizations are offered at all is the same
+ * file's `takesHours`, applied where the rows are read.
+ */
+export type VisitAuth = { id: string; label: string; service: string | null };
 const initialTask: DetailState = { error: null, ok: null };
 const initialVisit: VisitState = { error: null, ok: null };
 
@@ -29,7 +38,7 @@ const initialVisit: VisitState = { error: null, ok: null };
  * So each section carries its own, at the top of its panel, and nothing else
  * offers them (client record brief, item 4):
  *
- *   Overview       Log a visit · Add note · Add task
+ *   Overview       Log hours · Add note · Add task
  *   Communication  Message · Email counselor
  *   Job search     the panel's own two, at the top of it rather than the end
  *   Reports        Send report
@@ -55,7 +64,6 @@ export function SectionActions({
   canLogHours,
   visitAuths,
   bills,
-  coachingCodes,
   counselorEmail,
   counselorName,
   agency,
@@ -70,7 +78,6 @@ export function SectionActions({
   canLogHours: boolean;
   visitAuths: VisitAuth[];
   bills: BillOption[];
-  coachingCodes: string[];
   counselorEmail: string | null;
   counselorName: string;
   agency: string;
@@ -83,7 +90,7 @@ export function SectionActions({
     return group(
       <>
         {canLogHours && visitAuths.length > 0 && (
-          <LogVisit clientId={clientId} auths={visitAuths} codes={coachingCodes} />
+          <LogVisit clientId={clientId} auths={visitAuths}  />
         )}
         <Link
           className="btn ghost"
@@ -198,10 +205,22 @@ function Dialog({
  * appear on USOR 95 and what makes it billable. Hours with no authorization
  * are somebody's time that nobody will ever be paid for.
  */
-function LogVisit({ clientId, auths, codes }: { clientId: string; auths: VisitAuth[]; codes: string[] }) {
+function LogVisit({ clientId, auths }: { clientId: string; auths: VisitAuth[] }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(logVisit, initialVisit);
   const router = useRouter();
+  /*
+   * Which authorization is chosen, because the codes follow the service.
+   *
+   * USOR 95's fifteen are Job Coaching's, and this dialog offered all fifteen
+   * against every authorization with "Not stated" as the default - so a WSA
+   * visit could be filed as a coaching activity and a coaching visit as
+   * nothing. `lib/hours-door.ts` holds the rule and Billing reads the same
+   * one.
+   */
+  const [authId, setAuthId] = useState(auths[0]?.id ?? "");
+  const chosen = auths.find((a) => a.id === authId) ?? auths[0];
+  const codes = codesForService(chosen?.service);
 
   useEffect(() => {
     if (state.ok) {
@@ -213,15 +232,20 @@ function LogVisit({ clientId, auths, codes }: { clientId: string; auths: VisitAu
   return (
     <>
       <button className="btn ghost" type="button" onClick={() => setOpen(true)}>
-        Log a visit
+        Log hours
       </button>
-      <Dialog label="Log a visit" open={open} onClose={() => setOpen(false)}>
+      <Dialog label="Log hours" open={open} onClose={() => setOpen(false)}>
         {state.error && <div className="alert bad">{state.error}</div>}
         <form action={action} style={{ marginTop: 10 }}>
           <input type="hidden" name="client_id" value={clientId} />
           <label className="field">
             Against
-            <select name="auth_id" required defaultValue={auths[0]?.id}>
+            <select
+              name="auth_id"
+              required
+              value={authId}
+              onChange={(e) => setAuthId(e.target.value)}
+            >
               {auths.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -242,22 +266,22 @@ function LogVisit({ clientId, auths, codes }: { clientId: string; auths: VisitAu
           {codes.length > 0 && (
             <div className="row2">
               <label className="field">
-                What was done
-                <select name="primary_code" defaultValue="">
-                  <option value="">Not stated</option>
+                Primary service (USOR 95)
+                <select name="primary_code" required defaultValue="">
+                  <option value="">—</option>
                   {codes.map((c) => (
-                    <option key={c} value={c}>
+                    <option key={c} value={codeValue(c)}>
                       {c}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                And also (optional)
+                Secondary service
                 <select name="secondary_code" defaultValue="">
-                  <option value="">Nothing else</option>
+                  <option value="">—</option>
                   {codes.map((c) => (
-                    <option key={c} value={c}>
+                    <option key={c} value={codeValue(c)}>
                       {c}
                     </option>
                   ))}
@@ -265,9 +289,13 @@ function LogVisit({ clientId, auths, codes }: { clientId: string; auths: VisitAu
               </label>
             </div>
           )}
+          {/* One line, and it says what it is for. It used to promise that
+              USOR would read it, which was true of the old USOR 96 and 148
+              autofill and is not true of anything now: step 2 took this
+              column off both forms. It is the practice's own note. */}
           <label className="field">
-            Notes
-            <textarea name="notes" rows={3} placeholder="What happened, in the words USOR should read" />
+            Note (optional)
+            <input name="notes" placeholder="For the practice, not for the form" />
           </label>
           <label style={{ fontSize: "var(--text-base)", display: "block", marginBottom: 10 }}>
             <input type="checkbox" name="non_billable" style={{ width: "auto", marginRight: 8 }} />

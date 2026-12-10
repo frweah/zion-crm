@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
 import { CAN_LOG_HOURS, today } from "@/lib/constants";
+import { needsCode, takesHours } from "@/lib/hours-door";
 
 export type BillingState = { error: string | null; ok: string | null };
 
@@ -124,14 +125,40 @@ export async function logServiceEntry(
   if (!hours || Number(hours) <= 0) return { error: "How many hours?", ok: null };
 
   const supabase = await createClient();
+  /*
+   * The same three questions the client record's door asks, from the same
+   * file. This action's own list had been the stricter of the two all along -
+   * it is the one that offered only hourly authorizations - and the rules are
+   * `lib/hours-door.ts` now so that neither door can drift from the other.
+   */
+  const { data: auth } = await supabase
+    .from("authorizations")
+    .select("rate_type, parent_id, status, service_type")
+    .eq("id", authId)
+    .maybeSingle();
+  if (!auth) return { error: "That authorization is not on the record any more.", ok: null };
+  if (!takesHours(auth)) {
+    return {
+      error:
+        auth.parent_id !== null
+          ? "Log the hours against the authorization itself — the month they belong to is worked out from the date."
+          : `${auth.service_type} is not billed by the hour on that authorization, so hours do not go against it.`,
+      ok: null,
+    };
+  }
+  const wantsCode = needsCode(auth.service_type);
+  if (wantsCode && !str("primary_code")) {
+    return { error: "Say which USOR 95 service the hours were.", ok: null };
+  }
+
   const { error } = await supabase.from("service_entries").insert({
     auth_id: authId,
     date: str("date"),
     hours: Number(hours),
     notes: str("notes"),
     non_billable: formData.get("non_billable") === "on",
-    primary_code: str("primary_code"),
-    secondary_code: str("secondary_code"),
+    primary_code: wantsCode ? str("primary_code") : "",
+    secondary_code: wantsCode ? str("secondary_code") : "",
     staff_id: me.id,
   });
 

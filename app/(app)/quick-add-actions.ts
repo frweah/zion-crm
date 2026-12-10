@@ -10,6 +10,7 @@ import { categoryForStage } from "@/lib/report-shape";
 import { addNote, addTask, addPlacement } from "./clients/[id]/actions";
 import { addClientJob, updateClientJob, recordApplicationStatus } from "./clients/[id]/job-actions";
 import { logSession } from "./hours/actions";
+import { onlyHoursAuthorizations } from "@/lib/hours-door";
 import { logServiceEntry } from "./billing/actions";
 
 export type QuickAddState = { error: string | null; ok: string | null };
@@ -50,7 +51,7 @@ export async function quickAddOptions(): Promise<{
    * land on the month they were worked on their own (0171), so asking somebody
    * to pick a month would be asking them to do what the database does.
    */
-  auths: { id: string; label: string }[];
+  auths: { id: string; label: string; service: string }[];
   /**
    * The rate schedule, for the authorization form (§13.13).
    *
@@ -89,13 +90,13 @@ export async function quickAddOptions(): Promise<{
         .eq("active", true)
         .order("sort_order"),
       supabase.rpc("clients_i_can_restrict"),
-      supabase
-        .from("authorizations")
-        .select("id, number, service_type, client_id, rate_type, status, parent_id")
-        .eq("rate_type", "Hourly")
-        .is("parent_id", null)
-        .in("status", [...LIVE_STATUSES])
-        .order("number"),
+      // The rule is `lib/hours-door.ts`, applied to the query rather than
+              // written out again: these three conditions were `takesHours` in SQL.
+              onlyHoursAuthorizations(
+                supabase
+                  .from("authorizations")
+                  .select("id, number, service_type, client_id, rate_type, status, parent_id"),
+              ).order("number"),
       readRateSchedule(supabase),
     ]);
 
@@ -112,6 +113,7 @@ export async function quickAddOptions(): Promise<{
       .map((a) => ({
         id: a.id,
         label: `${authorizationNumberLabel(a)} · ${nameOf.get(a.client_id)} · ${a.service_type}`,
+        service: a.service_type,
       })),
     rates,
     kinds: kindsForRole(me.role),
@@ -302,6 +304,11 @@ export async function quickAdd(
         date: str("worked_on"),
         hours: str("hours"),
         notes: str("description"),
+        // USOR 95 asks which service the hour was, and this door had no field
+        // for it: a coaching hour logged here would be refused by the action
+        // that logs it everywhere else.
+        primary_code: str("primary_code"),
+        secondary_code: str("secondary_code"),
       }),
     );
     return { error: result.error, ok: result.ok };
