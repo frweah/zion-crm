@@ -272,15 +272,137 @@ being hidden.
   for it, with the staff clock left alone.
 
   Everything on 95 and the hour columns of 96 are blank today for one reason
-  and it is this one. The table is right and empty — nothing had ever written
-  to it from the record — and all 128 rows of the staff clock carry no client,
-  so no existing figure can be migrated into it. There is nothing to backfill
-  and nothing to correct: the first entry is the first entry.
+  and it is this one. The table is right and empty, and all 128 rows of the
+  staff clock carry no client, so no existing figure can be migrated into it.
+  There is nothing to backfill and nothing to correct: the first entry is the
+  first entry.
 
   This step writes data, so it reports what it would write before it writes
-  anything, and it is the step most likely to need the owner on the screen:
-  a service entry carries a primary and a secondary service code, and which
-  codes a visit gets is the practice's knowledge rather than the repository's.
+  anything.
+
+  ### The report, asked of the live database on 9 December 2026
+
+  **The door is already built, three times over, and the brief was wrong to
+  say nothing had ever written to the table from the record.** What exists:
+
+  | Where | Action | What it writes |
+  | --- | --- | --- |
+  | Client record → Overview, "Log a visit" | `logVisit` | the seven columns |
+  | Client record → Billing, "Log hours" | `logServiceEntry` | the same seven |
+  | "+" → "Log hours" | the same billing action | the same seven |
+
+  The dashboard's and the calendar tab's "Log hours" are links to the second
+  of those. Both actions check the same role list, both insert
+  `auth_id, date, hours, notes, non_billable, primary_code, secondary_code,
+  staff_id`, and the same four triggers answer both. So step 3 is **a
+  correction of what is offered, not the building of a door** — and the one
+  genuinely new rule is the stale date.
+
+  **The service codes USOR 148 uses: none.** The question the ruling asked
+  has a flat answer and it changes the design. USOR 148's table is
+  `day, hours, activity, obs` — an activity in words, with no code column
+  anywhere on the form. The fifteen codes in `COACHING_CODES` are **USOR 95's**
+  job-coaching service codes, verbatim from that form ("Attend employer
+  training", "Perform onsite follow-up checks with client", and thirteen
+  more), and 95 is Job Coaching's form alone. `SERVICE_CODE` — JC, JD, WSA1 —
+  is a different thing again: a display handle for an authorization's label,
+  not anything a form asks for.
+
+  So there is no per-service code to default from, and the proposed
+  read-only-unless-several does not apply to anything:
+
+  | Service | Codes it has | What the field should be |
+  | --- | --- | --- |
+  | Job Coaching | the fifteen on USOR 95 | a pick-list, primary and an optional secondary, as 95 asks |
+  | WSA Tier 1, WSA Tier 2 | none | not shown |
+  | Life Skills, Job Readiness, CRP Group Training, Supported Employment | none | not shown |
+  | everything else | none | not shown, and not offered at all — see below |
+
+  Today the fifteen coaching codes are offered against **every**
+  authorization, with "Not stated" as the default. A WSA visit can be filed
+  as "Develop work conditioning and hardening", and a coaching visit can be
+  filed as nothing.
+
+  **Which services are hourly is already written down, in a third table.**
+  `billing_service_rules` holds `billing_type` and `recurrence` per service,
+  and it is what `route_entry_to_month` already reads. Hourly: **Job Coaching,
+  WSA Tier 1, WSA Tier 2** — 95 of the 190 open authorizations. Monthly:
+  Job Coaching alone, which is why the roll-up to a coaching month already
+  works. Everything else is Flat Fee.
+
+  Which raises the one thing the ruling's "only open coaching/hourly ones
+  offered" would break: **USOR 148 is the CRP *Billable Hours* Form, and all
+  four of its services are Flat Fee.** Six open authorizations are affected —
+  Life Skills 5, Job Readiness 1 — and the form has a total-hours field and
+  an hours log. Offering only hourly authorizations closes the door on the
+  second of the two forms this step is meant to feed. The recommendation is
+  to read the rule as *the service is hourly, or its form is an hours log* —
+  `billing_type = 'Hourly' or '148' = any(usor_forms)` — which is one
+  expression over the table that already holds both facts. **The owner's to
+  overrule.**
+
+  **The stale date is already enforced, under another column's name.** The
+  guard `check_entry_in_dates` refuses a billable entry outside
+  `start_date`–`end_date`. Of the 190 open authorizations: 119 have both an
+  end date and a stale date and **they are the same date on every one of
+  them**, 3 have an end date alone, 0 have a stale date alone, and **68 have
+  neither**. So naming `stale_date` in the guard changes no row's behaviour
+  today and makes the rule say what the owner said; the real exposure is the
+  68 with no date at all, which no date rule can close.
+
+  **And 43 of the 95 open hourly authorizations are already past their dates**
+  — Job Coaching 15, WSA Tier 2 15, WSA Tier 1 13. Billable hours cannot be
+  logged against any of them now, and that is the thing most likely to be met
+  on 15 December when somebody first uses this door in anger. It is not a bug
+  in the guard; it is 43 authorizations that have run out and either need
+  renewing or need closing.
+
+  **What the four triggers already refuse**, so the build adds to them rather
+  than restating them: a date in the future (`practice_today()`, in Mountain
+  time); a year before 1990; a billable date outside the authorization's
+  dates, with the message naming the authorization and offering non-billable;
+  and an entry that would take the root authorization past its authorized
+  hours, counted under a row lock so two people logging at once cannot both
+  fit through. Row-level security refuses a Job Coach any authorization that
+  is not coaching. Nothing refuses a stale one by that name, and nothing
+  refuses a service that is not billed by the hour.
+
+  ### What the build does, then
+
+  1. **One word for one act.** "Log a visit" and "Log hours" are the same
+     thing in two places; both become **Log hours**.
+  2. **Only authorizations that take hours are offered** — hourly, or a form
+     that is an hours log, read from `billing_service_rules`. A Job Coach's
+     coaching-only filter stays on top of it.
+  3. **The code field follows the service.** Job Coaching gets the fifteen as
+     a required primary and an optional secondary; every other service gets
+     no code field, and no code is written.
+  4. **The note becomes one line**, and its placeholder stops saying "in the
+     words USOR should read" — step 2 took that column off both forms, so the
+     screen must stop promising it.
+  5. **The stale date joins the dates guard** (the migration), with the
+     authorization's own words in the refusal.
+  6. **USOR 148's Activity column stops printing the codes** that its services
+     never have, and prints what the hour was billed under.
+
+  Quarter-hour steps, the signed-in person as the author, and the roll-up to
+  the coaching month are already how it works and are left alone.
+
+  ### Two things for the owner
+
+  **The 148 question above** — whether a flat-fee service whose form is an
+  hours log may still be logged against. Built as recommended unless
+  overruled.
+
+  **Which table is the authority on what a service requires.** Ruling 2 said
+  one table, and there are now three: `billing_service_rules.usor_forms`
+  (form numbers per service, and what the billing gate reads),
+  `form_templates.services` (services per template, and what the screens
+  read), and `authorizations.requires_forms` (the free text, to be retired).
+  The first two agree on every service either of them names. They are the same
+  relation written twice, and step 5 should keep one — the recommendation is
+  `billing_service_rules`, because the gate already reads it and a form
+  number is what a counselor says.
 
 - [ ] **4. The Barrier note** (ruling 4). A tenth note type, `Barrier`,
   carrying what was done about it. `notes.type` has **no check constraint** —
