@@ -199,7 +199,18 @@ console.log("\n── USOR 96 is filled from the assembled month ─────
     is("it does not re-state the Personal category", /PERSONAL|category/.test(usor96), false);
     is("nor the entered-in-error exclusion", /in_error/.test(usor96), false);
     // What goes on the form is the template's own services, not a roster.
-    is("the rows are the form's own services", /templateById\("usor96"\)\?\.services/.test(usor96), true);
+    is(
+      "the rows are the services the table says ask for it",
+      /servicesForTemplate\("usor96", serviceForms\)/.test(usor96),
+      true,
+    );
+    // Admin can untick every service on a form from 10 December, and an
+    // empty monthly form reads as a month with nothing in it.
+    is(
+      "and it refuses rather than filling a form with none",
+      /services\.length === 0[\s\S]{0,120}throw new Error/.test(usor96),
+      true,
+    );
     is("and the activity column is the vocabulary", /ACTIVITY_SAID\[/.test(usor96), true);
     // Hours are step 3 of the brief, and an apportioned hour is nobody's figure.
     is("the hours column is left blank", /hours: ""/.test(usor96), true);
@@ -218,18 +229,23 @@ console.log("\n── every kind the month classifies has a word ─────
   is("none of them is blank", empty, []);
 }
 
-console.log("\n── the forms that fill from a month say which ones ─────");
+console.log("\n── the forms that fill from a month ────────────────────");
 {
   /*
-   * A guard on the filter above rather than a rule of its own: USOR 96's rows
-   * are the items whose authorized service is one of the template's, so a
-   * template declaring no service would fill a monthly form with nothing and
-   * look as though the month were empty.
+   * This block used to assert that every monthly template named at least one
+   * service, reading `t.services` out of the code. The services left the code
+   * on 10 December - they are `form_templates.services`, Admin's to edit - so
+   * the question is now one for the database and is asked twice there:
+   * `check-form-templates`, by hand, and `verify_a_form_knows_who_asks_for_it`
+   * in the nightly suite, which is the half that cannot rot.
+   *
+   * What stays here is the half that is still code: there are monthly forms at
+   * all, and the autofill refuses an empty service list rather than producing
+   * a form that looks filled, which is asserted above.
    */
   const monthly = FORM_TEMPLATES.filter((t) => t.monthly);
   is("there are monthly forms", monthly.length > 0, true);
-  const nameless = monthly.filter((t) => t.services.length === 0).map((t) => t.id);
-  is("each one names the services it belongs to", nameless, []);
+  is("and none of them carries its own service list", monthly.filter((t) => "services" in t), []);
 }
 
 console.log(

@@ -1,7 +1,7 @@
 # The monthly report fills the forms, and a barrier is a note
 
-> Briefed 9 December 2026, from the owner's rulings of that evening. Five
-> steps, a push each. It follows the reporting rebuild
+> Briefed 9 December 2026, from the owner's rulings of that evening. Six
+> steps, a push each, renumbered on 10 December (see step 4). It follows the reporting rebuild
 > (`2026-12-09-reporting-rebuild.md`), whose four phases are live, and it is
 > the phase that ruling (3) deferred the brief for.
 
@@ -469,74 +469,206 @@ being hidden.
   `billing_service_rules`, because the gate already reads it and a form
   number is what a counselor says.
 
-- [ ] **4. The Barrier note** (ruling 4). A tenth note type, `Barrier`,
-  carrying what was done about it. `notes.type` has **no check constraint** —
-  asked of `pg_constraint` on 9 December — so the type itself is a code
-  change: `NOTE_TYPES` in `lib/constants.ts`, and the five readers of that
-  vocabulary, which include the classifier, the notes tab, the "+" and the
-  note-templates screen. `notes.category` is constrained to its eight values
-  and a barrier is not one of them, which is consistent with the ruling: a
-  barrier is what a note *is*, not what it is *about*.
+- [ ] **4. One table says which services ask for which form, and the free
+  text goes** (ruling 2). Reported and built COMMIT_PLACEHOLDER.
 
-  The classifier has to place it, and that is the judgment call in this step.
-  A barrier is the counselor's business and not the client's: USOR 96 asks for
-  "barriers to CIE" in the summary a person signs, and §4's weekly barriers
-  section — the one with no structured source until now — is read by staff.
-  So `counselor`, not `client`, and a sentence that names the barrier and the
-  date rather than the staff member's account of it, because §2 keeps staff
-  prose out of what a counselor reads. **The USOR 96 summary stays a person's
-  to write**, offered the month's barriers and their dates rather than having
-  a note pasted into it. Both of those are the owner's to overrule, and the
-  second one is the half worth arguing about: a form field that asks a human
-  for prose is not the same risk as a report that sends itself.
+  > **The steps were renumbered on 10 December 2026**, on the owner's
+  > instruction, and the numbers below are the ones to use. The Barrier note
+  > was step 4 and is now half of step 6: both of the remaining pieces of
+  > ruling 4 are note types, and one push builds the pair. What was step 5 is
+  > split, because its two halves answer to different rulings and one of them
+  > cannot be built until the other is live.
 
-  No Barrier note exists yet, so this step has no backlog to classify and
-  nothing to re-read.
+  ### The report, asked of the live database on 10 December 2026
 
-- [ ] **5. The month hands the forms over.** From the monthly report screen,
-  the forms that month needs: created, filled from step 2, and named by what
-  the client is authorized for rather than from a list somebody keeps —
-  Job Development asks for the 96, Job Coaching for the 93 and the 95. Plus
-  whatever step 1 found about the 15th, so a month that owes a form says so
-  before the deadline rather than after it.
+  **The mapping was written twice, and the screens split between the copies.**
+  Which is the finding, and it changes what this step is:
 
-  **Ruling 1 is the rule it reads**: open authorization *and* something
+  | Reader | Where it looked |
+  | --- | --- |
+  | Billing → Authorizations → one authorization | the table, `form_templates.services` |
+  | Client record, the forms an authorization owes (two places) | the code, `FORM_TEMPLATES[].services` |
+  | USOR 96's autofill, choosing the month's rows | the code |
+
+  They agreed — on all eight forms, exactly — and the only thing holding them
+  to each other was `check-form-templates`, which needs database credentials
+  and so runs by hand. A check outside `prebuild` is a check that drifts, and
+  this one had no way of being noticed if it had: nothing about the two copies
+  disagreeing would show on a screen. The first sign would have been a USOR
+  form that came out short, weeks later.
+
+  So an Admin screen over the table alone would have been worse than nothing.
+  Admin ticks a service, the authorization screen changes, the client record
+  does not, and there is no way to tell which of the two is lying. The ruling
+  is taken literally instead: the table is the authority, the array is gone,
+  and the three readers that used it read the table.
+
+  **There was a third copy, and it was dead.** `lib/crp-pathway.ts`
+  transcribes USOR's published billing pathway, and each of its five stages
+  carried a `forms` array beside its `services` array — service to form by
+  another route, agreeing with the table on all five while nothing checked
+  that it did. Its only reader, `stageForTemplate`, had no callers at all. It
+  is out, and the file says why: the pathway's answer to that question was
+  never the enforced one, and a dead array that looks authoritative is how a
+  screen comes to read the wrong copy.
+
+  **The service vocabulary is three lists and none of them is equal.**
+
+  | List | Count | What only it has |
+  | --- | --- | --- |
+  | `SERVICE_TYPES`, in code | 15 | HQ Indicator, Temporary Work Experience, Follow-Along |
+  | `billing_service_rules.service` | 13 | Job Search |
+  | `form_templates.services`, across the eight forms | 11 distinct | — |
+
+  Ten service types appear on a real authorization and all ten are in
+  `SERVICE_TYPES`, which is why that is the list the screen offers: it is what
+  an authorization's service is actually chosen from. Job Search has no
+  authorization, no form, and exists only in the billing rules. Other has six
+  authorizations and asks for no form, correctly. Whether the three lists
+  should be reconciled is a separate question and is nobody's today.
+
+  **`authorizations.requires_forms`, every row of it.** 14 of 201
+  authorizations carry anything; 11 are not Closed; 4 are live. Eight
+  spellings, and no correction has ever been recorded against the field:
+
+  | What it says | Rows | Against the table |
+  | --- | --- | --- |
+  | Form 94 · USOR 96 · USOR 92, CIE 60 · Form 93, Form 95 · 148 · WSA *(on a WSA Tier 2)* | 8 | the same thing |
+  | Form 92 *(on a Job Placement)* | 1 | less — the table says 60 **and** 92 |
+  | WSA *(on a Job Coaching, and on a Job Placement)* | 2 | contradicts it; both rows dead |
+  | Work Schedule, Form 93, Form 95 (hours 211–230) | 3 | the forms agree; the work schedule and the hours range are what no table holds. Two Closed children, **one live** |
+
+  Two app files read the column — the Billing new-authorization form's input,
+  and the argument that carries it — plus six database functions, the
+  `client_authorizations` view, and the column. Nothing had put it on a screen
+  for some time.
+
+  ### What the build did
+
+  1. **The table is the authority.** `services` left `lib/form-templates.ts`
+     entirely; `lib/form-services.ts` is the one answer, and the client
+     record, the form detail screen, the USOR 96 autofill and Billing's
+     authorization detail all read it. What a form *looks like* stays in code,
+     because that is the form USOR publishes; which services ask for it is the
+     practice's policy, changes without a deploy, and is a row.
+  2. **Settings → Forms**, for Admin, eight forms with the services that ask
+     for each. The write policy `form_templates_admin_write` has existed since
+     the table did and nothing had ever exercised it. An update RLS refuses
+     raises nothing and returns no rows, so the action reads the row back
+     rather than saying "Saved" to somebody whose change never happened.
+  3. **`check-form-services` in `prebuild`**, twelve assertions, every one of
+     them with the fault put back and watched to fail. Two of the first draft's
+     assertions passed their faults — one asked whether a file *mentioned*
+     `loadServiceForms` when the question was whether it *called* it, and one
+     asked whether the action mentioned `SERVICE_TYPES` within a hundred
+     characters of an `includes(`, which was true of the line that sorts them
+     as well as the line that refuses a stranger. The second of those is why
+     the vocabulary rule moved into `pickServices`, a function the check runs
+     instead of reading.
+  4. **Billing's input stopped claiming to be a list of forms.** "Required
+     forms before payment" was the only free text on that screen and `note`
+     was not offered at all, so the field became **Note** rather than being
+     removed. The live row's work-schedule-and-hours text moves to `note` in
+     `supabase/once_2026-12-10_the_forms_note_becomes_a_note.sql`, which
+     refuses rather than guessing if the rule that finds that row picks a
+     different number of them than this report did.
+  5. **A monthly form with no service ticked now refuses.** Admin can untick
+     the last service on USOR 96 from today, and an empty monthly form reads
+     exactly like a month in which nothing was done. The autofill says so
+     instead of producing the blank, and
+     `verify_a_form_knows_who_asks_for_it` asks the same of the table —
+     together with the two halves nothing had ever asked: that no form wants a
+     service the practice does not bill, and that the write really is Admin's.
+  6. **`CLAUDE.md` stopped stating how big the verify suite is.** It said 91
+     scripts and 172 questions; it was 183 of each on the night of 9 December.
+     `verify-all` prints the number when it runs.
+
+  **Not in this push: the column drop.** Migrations go in by hand *before* the
+  push that needs them, and dropping `requires_forms` means replacing the
+  `client_authorizations` view and six functions while the live code is still
+  calling `add_authorization` with `p_requires_forms`. That is the ordering
+  the definition of done forbids, with no rollback. It goes at the front of
+  step 5.
+
+- [ ] **5. The column goes, the month hands the forms over, and a board says
+  who owes one.** Three things in one step because the first is the tail of
+  step 4 and the other two are one screen.
+
+  **The drop, first.** `authorizations.requires_forms`, once step 4 is live:
+  the `client_authorizations` view and the six functions that name the column
+  — `add_authorization`, `edit_authorization`, `authorization_correction_log`,
+  `open_coaching_months_for`, `route_entry_to_month`,
+  `submit_authorization_on_send` — then the column. `add_authorization` keeps
+  `p_requires_forms` and ignores it, or the live code's call breaks; a
+  defaulted parameter removed is a second function left open to everybody,
+  which is the trap of 0361. The view needs `security_invoker` and its grants
+  put back by hand, because Supabase grants every new view to everybody.
+
+  **Then the month.** From the monthly report screen, the forms that month
+  needs: created, filled from step 2, and named by what the client is
+  authorized for — which from step 4 means read from `form_templates`, with
+  nothing else to consult.
+
+  **Ruling 1 is the rule the board reads**: open authorization *and* something
   delivered under that service in the month, which is a confirmed week with a
-  line under it or logged hours. So the screen has two states where it would
-  otherwise have had one, and the quiet one is the point — *no service this
-  month* is not *a form is missing*. The deadline half is the same rule read
-  forward, and the view that was meant to answer it,
-  `authorization_missing_forms`, is in the generated types and not in the
-  database; whether it becomes a view, a tile or a line on the month screen is
-  this step's to pick, and it cannot be a count of open authorizations.
+  line under it or logged hours. Two states where there would otherwise have
+  been one, and the quiet one is the point — *no service this month* is not *a
+  form is missing*.
 
-  **Ruling 2 is retired here too.** `form_templates` is already the
-  service-to-forms table, so this step reads it rather than
-  `authorizations.requires_forms`, and the free text's eleven rows are
-  reported before anything is deleted. The two of them that say something the
-  table cannot — an hours range, a work-schedule attachment — are carried
-  across as a note for whoever fills the form, which is what the column has
-  always been. Admin's screen for editing the table is part of this step: the
-  write policy exists and nothing exercises it.
+  > **Correction, 10 December 2026, and the board counts the smaller number.**
+  > "190 open authorizations" in the step 1 and step 3 reports means *not
+  > Closed*, which includes the 150 already Paid. Live by status — Authorized,
+  > Due or Submitted — is **40**: Job Coaching 22, Job Placement 6, WSA Tier 2
+  > 4, Job Development 3, Other 3, Life Skills 2, and 14 of the 22 coaching
+  > ones are December monthly children. The board counts the 40. A board built
+  > on 190 would have put a hundred and fifty settled authorizations on
+  > somebody's list of things to chase.
+
+  The deadline half is the same rule read forward, and the view that was meant
+  to answer it, `authorization_missing_forms`, is in the generated types and
+  not in the database; whether it becomes a view, a tile or a line on the
+  month screen is this step's to pick, and it cannot be a count of open
+  authorizations.
 
   Nothing in this step sends anything. A form is completed and signed by a
   person, and the sending is theirs, the way the monthly report's signature
   already is.
 
-- [ ] **6. The worksite visit is captured, and USOR 93 fills from it**
-  (ruling 4). A `Worksite visit` note type carrying the six ratings and the
-  two dated observations USOR 93 asks for, and the form filled from those
-  notes where they exist. **Briefed after step 3**, as ruled, and it is its
-  own brief rather than a paragraph here: step 1 counted what the form needs —
-  two dated observations, twelve ratings, four written judgments — and a
-  rating is not a thing any table in this database holds today, so it is a
-  screen, a shape for the note, and a column or a JSON field to put twelve
-  numbers in.
+- [ ] **6. Two note types: a barrier, and a worksite visit** (ruling 4). One
+  push for the pair, because they are the same kind of change — the eleventh
+  and twelfth entries in one vocabulary, with the five readers of it, and in
+  both cases a form reads the notes where they exist.
 
-  It is in this brief as a step rather than left to the conversation for the
-  reason this file exists: the intake stream's steps 3 to 5 were briefed in
-  conversation, the conversation was summarised, and the work stopped until
-  the owner retyped them.
+  `notes.type` has **no check constraint** — asked of `pg_constraint` on 9
+  December — so the types themselves are a code change: `NOTE_TYPES` in
+  `lib/constants.ts`, and the five readers of that vocabulary, which include
+  the classifier, the notes tab, the "+" and the note-templates screen.
+  `notes.category` is constrained to its eight values and neither of these is
+  one of them, which is consistent with the ruling: this is what a note *is*,
+  not what it is *about*.
+
+  **Barrier**, carrying what was done about it. The classifier has to place
+  it, and that is the judgment call: a barrier is the counselor's business and
+  not the client's — USOR 96 asks for "barriers to CIE" in the summary a
+  person signs, and §4's weekly barriers section, the one with no structured
+  source until now, is read by staff. So `counselor`, not `client`, and a
+  sentence that names the barrier and the date rather than the staff member's
+  account of it, because §2 keeps staff prose out of what a counselor reads.
+  **The USOR 96 summary stays a person's to write**, offered the month's
+  barriers and their dates rather than having a note pasted into it. Both of
+  those are the owner's to overrule, and the second is the half worth arguing
+  about: a form field that asks a human for prose is not the same risk as a
+  report that sends itself.
+
+  **Worksite visit**, carrying the six ratings and the two dated observations
+  USOR 93 asks for, with the form filled from those notes where they exist.
+  Step 1 counted what the form needs — two dated observations, twelve ratings,
+  four written judgments — and a rating is not a thing any table in this
+  database holds today, so it is a screen, a shape for the note, and a column
+  or a JSON field to put twelve numbers in.
+
+  Neither type exists yet, so this step has no backlog to classify and nothing
+  to re-read.
 
 ## What this phase does not do
 

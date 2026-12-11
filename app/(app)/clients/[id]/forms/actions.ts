@@ -29,7 +29,16 @@ export async function createForm(_prev: FormState, formData: FormData): Promise<
   const tpl = templateById(templateId);
   if (!tpl) return { error: "Unknown form.", ok: null };
 
-  const data = await autofillForm(templateId, clientId, authId, month);
+  // The autofill refuses rather than filling a form with nothing: USOR 96's
+  // activity rows are the services form_templates says the form is for, and a
+  // failed read of that table would produce a form that looks filled and is
+  // empty. The database's own sentence is what the person reads.
+  let data: Record<string, unknown>;
+  try {
+    data = await autofillForm(templateId, clientId, authId, month);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The form could not be started.", ok: null };
+  }
 
   const supabase = await createClient();
   const { data: row, error } = await supabase

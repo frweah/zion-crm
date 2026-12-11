@@ -6,7 +6,10 @@
  *   rating (1–10), yesno (with optional explanation), table (rows × columns).
  *
  * Autofill is not here — it needs the database, so it lives in
- * lib/form-autofill.ts and runs on the server.
+ * lib/form-autofill.ts and runs on the server. Which services ask for a form
+ * is not here either, for the same reason and one more: it is Admin's to
+ * change. It is `form_templates.services`, read through
+ * lib/form-services.ts.
  */
 
 import type { ItemKind } from "./period-shape.ts";
@@ -77,11 +80,18 @@ export type Field =
       cols?: TableColumn[];
     };
 
+/**
+ * What a form is, as USOR publishes it.
+ *
+ * No `services`. Which services ask for a form is the practice's own policy,
+ * is edited on Settings -> Forms without a deploy, and lives in
+ * `form_templates.services` — read through `lib/form-services.ts`, which says
+ * at length why it is not written down twice.
+ */
 export type FormTemplate = {
   id: string;
   usor: string;
   name: string;
-  services: string[];
   requiredForBilling: boolean;
   monthly?: boolean;
   incoming?: boolean;
@@ -163,7 +173,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor60",
     usor: "DWS-USOR 60",
     name: "CRP Evaluation of Competitive Integrated Employment (CIE) — Job Placement Report",
-    services: ["Job Placement", "Job Placement (SE)"],
     requiredForBilling: true,
     due: "Submit to VR with billing for job placement.",
     fields: [
@@ -242,7 +251,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor92",
     usor: "DWS-USOR 92",
     name: "Initial Job Placement Assessment",
-    services: ["Job Placement", "Job Placement (SE)"],
     requiredForBilling: true,
     due: "Complete after the client's 5th work day. Submit with the job placement milestone bill along with the employer verification form.",
     fields: [
@@ -272,7 +280,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor93",
     usor: "DWS-USOR 93",
     name: "Ongoing Supports — Monthly Job Coaching Report",
-    services: ["Job Coaching"],
     requiredForBilling: true,
     monthly: true,
     due: "Complete twice per month during worksite visits. Submit with the month's hour tracking log (USOR 95) and billing statement, by the 15th of the following month.",
@@ -299,7 +306,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "wsa",
     usor: "DWS-USOR 94",
     name: "Work Strategy Assessment",
-    services: ["WSA Tier 1", "WSA Tier 2"],
     requiredForBilling: true,
     sensitive: true,
     due: "Completed by the VR Counselor, the CRP, and the client. Due when the team meets to review results, agree to goals, and sign.",
@@ -454,7 +460,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor95",
     usor: "DWS-USOR 95",
     name: "Job Coaching Tracker",
-    services: ["Job Coaching"],
     requiredForBilling: true,
     monthly: true,
     due: "Attach the client's work schedule. Due by end of business on the 15th day of the following month.",
@@ -487,7 +492,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor96",
     usor: "DWS-USOR 96",
     name: "Job Development Monthly Report",
-    services: ["Job Development", "Job Development + HQ Indicator"],
     requiredForBilling: true,
     monthly: true,
     due: "Due by end of business on the 15th day of the following month.",
@@ -522,7 +526,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor98",
     usor: "DWS-USOR 98",
     name: "Referral for CRP Assessment (received from VR Counselor)",
-    services: [],
     requiredForBilling: false,
     incoming: true,
     sensitive: true,
@@ -552,7 +555,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
     id: "usor148",
     usor: "DWS-USOR 148",
     name: "CRP Billable Hours Form (Job Readiness, Financial Literacy, Supported Education, etc.)",
-    services: ["Life Skills", "CRP Group Training", "Job Readiness", "Supported Employment"],
     requiredForBilling: true,
     due: "Due upon completion of the billable service hours for an approved service.",
     fields: [
@@ -580,11 +582,6 @@ export const FORM_TEMPLATES: FormTemplate[] = [
 
 export function templateById(id: string): FormTemplate | undefined {
   return FORM_TEMPLATES.find((t) => t.id === id);
-}
-
-export function templatesForService(serviceType: string | null | undefined): FormTemplate[] {
-  if (!serviceType) return [];
-  return FORM_TEMPLATES.filter((t) => t.services.includes(serviceType));
 }
 
 /**

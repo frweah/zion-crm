@@ -134,9 +134,11 @@ Two checks need database credentials and so are run by hand rather than in
 
 **The suite runs after the evening's last push, not only when a new table
 lands** (owner, 2 December 2026). It had been treated as a thing you run when
-you have changed the schema, and what it actually does is ask 172 questions of
-the practice's live database — most of them about rules nobody touched that
-day. Run on the night of 2 December it found three faults in the hour's work,
+you have changed the schema, and what it actually does is ask every question
+the practice has ever written down of its live database — most of them about
+rules nobody touched that day. How many that is, `verify-all` says when it
+runs; a number typed here was 91 scripts and 172 questions when it was typed
+and was wrong by half within the week. Run on the night of 2 December it found three faults in the hour's work,
 and two that nobody could put a date to: the monthly USOR report had been
 asked for by nobody since 1 November, and `verify_scheduler` had been failing
 on a job scheduled on 30 November and never added to its roster. Neither would
@@ -210,8 +212,8 @@ morning. `check-quiet-window` asks it, by freezing the clock and running every
 entry point at both ends of the day.
 
 **A check that spends over a minute of the database is reported, not just
-run.** Nobody could say what the suite's 91 scripts cost that afternoon,
-because nothing had ever timed them — the suite printed "ok" and moved on. So
+run.** Nobody could say what the suite cost that afternoon, because nothing
+had ever timed them — the suite printed "ok" and moved on. So
 `verify-all` now prints what each script spent, names the three slowest, says
 out loud anything over **60 seconds** of database time, and records the total
 alongside the result. Nothing is refused for being slow: a script that got

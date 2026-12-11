@@ -11,7 +11,14 @@ import { PageHead } from "../../page-head";
  * rather than scrolling past the tax years to find it.
  *
  * What is not here: anything about billing. The brief leaves billing,
- * authorizations, forms and warrants alone, and so does this.
+ * authorizations and warrants alone, and so does this.
+ *
+ * Forms is here from 10 December 2026, on the owner's ruling of the 9th that
+ * what a service requires comes from one Admin-editable table. It is not the
+ * design-language exemption being reopened - the forms themselves, their
+ * fields and their wording, are still left alone. What this page edits is
+ * which of the practice's services ask for each one, which is policy rather
+ * than paperwork.
  */
 const PAGES: { href: string; label: string; note: string }[] = [
   {
@@ -33,6 +40,11 @@ const PAGES: { href: string; label: string; note: string }[] = [
     href: "/admin/settings-hub/notes",
     label: "Note headings",
     note: "What a note starts with, by kind.",
+  },
+  {
+    href: "/admin/settings-hub/forms",
+    label: "Forms",
+    note: "Which services ask for which USOR form.",
   },
   {
     href: "/admin/settings-hub/mailboxes",

@@ -6,6 +6,7 @@ import { assembleClientPeriod } from "@/lib/client-period";
 import { codeSaid } from "@/lib/hours-door";
 import { forAudience, shiftDay } from "@/lib/period-shape";
 import { ACTIVITY_SAID, templateById } from "@/lib/form-templates";
+import { loadServiceForms, servicesForTemplate } from "@/lib/form-services";
 
 /**
  * The first day of the month after `month` ("2026-09" -> "2026-10-01").
@@ -157,7 +158,21 @@ export async function autofillForm(
        * brief, and no hour the practice records is recorded against one line
        * of this table.
        */
-      const services = templateById("usor96")?.services ?? [];
+      const { forms: serviceForms, error: formsError } = await loadServiceForms(supabase);
+      if (formsError) throw new Error(formsError);
+      const services = servicesForTemplate("usor96", serviceForms);
+      /*
+       * A monthly form whose services nobody has ticked fills with nothing,
+       * and an empty USOR 96 looks exactly like a month in which nothing was
+       * done. The mapping became Admin-editable on 10 December, so that is
+       * now one unticked box away rather than impossible, and this refuses
+       * instead of producing the blank.
+       */
+      if (services.length === 0) {
+        throw new Error(
+          "No service asks for USOR 96, so there is nothing to put on it. Tick one on Admin → Settings → Forms.",
+        );
+      }
       const period = await assembleClientPeriod(
         supabase,
         clientId,

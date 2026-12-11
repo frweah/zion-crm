@@ -205,9 +205,17 @@ export function AddAuthorizationForm({
           Received on
           <input name="received_on" type="date" defaultValue={today()} />
         </label>
+        {/*
+         * Was "Required forms before payment", writing free text to
+         * authorizations.requires_forms. Which forms a service asks for is
+         * form_templates now, edited on Settings -> Forms and shown on the
+         * authorization itself, so the field stopped being a list and went
+         * back to being what it always was: a note. Of the fourteen rows that
+         * ever carried anything, eleven said exactly what the table says.
+         */}
         <label className="field" style={{ flex: 2 }}>
-          Required forms before payment
-          <input name="requires_forms" placeholder="e.g. Form 93, Form 95" />
+          Note
+          <input name="note" placeholder="e.g. work schedule attached, hours 211-230" />
         </label>
       </div>
 

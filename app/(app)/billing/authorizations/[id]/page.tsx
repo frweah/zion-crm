@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/session";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { loadServiceForms, templatesForService } from "@/lib/form-services";
+import { templateById } from "@/lib/form-templates";
 import { money, fmtStamp, today , PRACTICE_TZ } from "@/lib/constants";
 import { STATUS_MEANING, type AuthorizationStatus } from "@/lib/billing";
 import { RecordHeader } from "../../../record-header";
@@ -105,30 +107,26 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
   ]);
 
   // §13.10: the forms this service requires, and the ones already produced.
-  const [{ data: templates }, { data: formRows }] = await Promise.all([
-    supabase
-      .from("form_templates")
-      .select("id, usor, name, services, required_for_billing")
-      .eq("required_for_billing", true)
-      .order("sort_order"),
+  const [{ forms: serviceForms }, { data: formRows }] = await Promise.all([
+    loadServiceForms(supabase),
     supabase
       .from("forms")
       .select("id, template_id, status, completed_at")
       .eq("auth_id", id),
   ]);
-  const needed = (templates ?? []).filter((t) =>
-    (t.services ?? []).includes(rec.service_type as string),
+  const needed = templatesForService(rec.service_type as string, serviceForms).filter(
+    (t) => t.requiredForBilling,
   );
   const haveTemplate = new Set((formRows ?? []).map((f) => f.template_id));
   const formsDone = (formRows ?? []).map((f) => ({
     id: f.template_id as string,
-    usor: (templates ?? []).find((t) => t.id === f.template_id)?.usor ?? (f.template_id as string),
+    usor: templateById(f.template_id as string)?.usor ?? (f.template_id as string),
     formId: f.id as string,
     signed: f.completed_at !== null,
   }));
   const formsOutstanding = needed
     .filter((t) => !haveTemplate.has(t.id))
-    .map((t) => ({ id: t.id as string, usor: t.usor as string, name: t.name as string }));
+    .map((t) => ({ id: t.id, usor: t.usor, name: t.name }));
 
   const readingByPath = new Map(
     (readings ?? []).map((d) => {

@@ -75,7 +75,7 @@ export async function addAuthorization(
     p_total_hours: rateType === "Hourly" ? Number(totalHours) : null,
     p_start: str("start_date") || null,
     p_end: str("end_date") || null,
-    p_requires_forms: str("requires_forms"),
+    p_note: str("note") || null,
     p_funding_source: str("funding_source") || "Utah VR",
     p_received_on: str("received_on") || null,
     p_paid_on: paid ? paidOn : null,

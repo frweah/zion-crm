@@ -9,6 +9,14 @@
  * It is reference, not enforcement. The CRM's rules stay where they are: the
  * rate on the authorization decides what may be invoiced (the amount guard in
  * 0002), the forms gate decides what may be sent, and a person decides when.
+ *
+ * Which form a stage bills on was transcribed here too, as a `forms` array,
+ * and taken out on 10 December 2026. Nothing read it - `stageForTemplate`,
+ * its only reader, had no callers - and it was a third copy of a mapping that
+ * is now one Admin-editable table, `form_templates.services`, agreeing with
+ * it on all five stages while nothing checked that it did. The pathway's
+ * answer to that question was never the enforced one, and a dead array that
+ * looks authoritative is how a screen comes to read the wrong copy.
  * What this adds is the stage a piece of work belongs to and the three things
  * the pathway is explicit about and the CRM was not -
  *
@@ -26,8 +34,6 @@ export type CrpStage = {
   label: string;
   /** The service types on an authorization that put it in this stage. */
   services: string[];
-  /** The form template ids this stage bills on. */
-  forms: string[];
   /** What date goes in the invoice's date box. */
   invoiceDate: string;
   /** What must be true before it may be billed. */
@@ -43,7 +49,6 @@ export const CRP_STAGES: CrpStage[] = [
     key: "wsa",
     label: "Work Strategy Assessment",
     services: ["WSA Tier 1", "WSA Tier 2"],
-    forms: ["wsa"],
     invoiceDate: "the first day of WSA activities",
     billsWhen:
       "the WSA activities are done and the team meeting with the client and the VR counselor has happened",
@@ -57,7 +62,6 @@ export const CRP_STAGES: CrpStage[] = [
     key: "development",
     label: "Job Development",
     services: ["Job Development", "Job Development + HQ Indicator"],
-    forms: ["usor96"],
     invoiceDate: "the first meeting with the client to look for work",
     billsWhen: "the first month of development activities is complete",
     dueBy: "the 15th of the following month",
@@ -70,7 +74,6 @@ export const CRP_STAGES: CrpStage[] = [
     key: "placement",
     label: "Job Placement",
     services: ["Job Placement", "Job Placement (SE)"],
-    forms: ["usor60", "usor92"],
     invoiceDate: "the client's first day of work",
     billsWhen: "the client has kept the job for five shifts — a split shift counts as one",
     dueBy: null,
@@ -83,7 +86,6 @@ export const CRP_STAGES: CrpStage[] = [
     key: "coaching",
     label: "Job Coaching",
     services: ["Job Coaching"],
-    forms: ["usor93", "usor95"],
     invoiceDate: "the first coaching day of the month",
     billsWhen: "the month is over — it is billed monthly, starting the first day on the job",
     dueBy: "the 15th of the following month",
@@ -93,7 +95,6 @@ export const CRP_STAGES: CrpStage[] = [
     key: "lifeskills",
     label: "Life Skills and Job Readiness",
     services: ["Life Skills", "Job Readiness", "CRP Group Training", "Supported Employment"],
-    forms: ["usor148"],
     // Neither pathway document gives one. The CRM uses the first service day
     // not yet invoiced and says, wherever it shows the date, that this is its
     // own rule (0113) - not USOR's.
@@ -133,10 +134,6 @@ export const CRP_BILLING_NOTE =
 
 export function stageForService(service: string): CrpStage | null {
   return CRP_STAGES.find((s) => s.services.includes(service)) ?? null;
-}
-
-export function stageForTemplate(templateId: string): CrpStage | null {
-  return CRP_STAGES.find((s) => s.forms.includes(templateId)) ?? null;
 }
 
 /**

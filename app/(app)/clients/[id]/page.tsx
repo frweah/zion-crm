@@ -13,7 +13,7 @@ import { type TaskRow } from "./tasks-tab";
 import { IntakeTab, type IntakeRow } from "./intake-tab";
 import { FormsTab, type FormRow, type AuthChoice } from "./forms-tab";
 import { FilesTab, type AttachmentRow } from "./files-tab";
-import { templatesForService } from "@/lib/form-templates";
+import { loadServiceForms, templatesForService } from "@/lib/form-services";
 import { PlacementsTab, type PlacementRow, type HqiRow } from "./placements-tab";
 import { ReportTab } from "./report-tab";
 import { ComingUp, type EventRow } from "./calendar-tab";
@@ -269,7 +269,17 @@ export default async function ClientPage({
     .filter((a) => me.role !== "Job Coach" || isCoachingService(a.service_type))
     .map((a) => ({ id: a.id, label: authLabel(a), service: a.service_type }));
 
-  // Which form each authorization bills on, and whether it is still wanted.
+  /*
+   * Which form each authorization bills on, and whether it is still wanted.
+   *
+   * The mapping is read once here and passed to both places on this screen
+   * that ask the question - the billing tiles above and the forms a live
+   * authorization still owes, further down. It is `form_templates.services`,
+   * Admin's to edit on Settings -> Forms, and until 10 December this screen
+   * answered from a hard-coded array while Billing's authorization detail
+   * answered from the table.
+   */
+  const { forms: serviceForms } = await loadServiceForms(supabase);
   const billingForms = paperworkRows ?? [];
   const bills: BillOption[] = (openAuths ?? [])
     .map((a) => ({
@@ -280,7 +290,7 @@ export default async function ClientPage({
       price: priceOf(a),
       status: a.status,
       hasPdf: withAuthPdf.has(a.id),
-      templates: templatesForService(a.service_type)
+      templates: templatesForService(a.service_type, serviceForms)
         .filter((t) => t.requiredForBilling)
         .map((t) => ({
           id: t.id,
@@ -1518,7 +1528,7 @@ export default async function ClientPage({
       .filter((a) => isLive(a.status))
       .map((a) => ({
         authLabel: `${a.number || a.service_type}`,
-        usor: templatesForService(a.service_type)
+        usor: templatesForService(a.service_type, serviceForms)
           .filter(
             (t) =>
               t.requiredForBilling &&

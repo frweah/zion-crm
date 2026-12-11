@@ -4,11 +4,18 @@
  *   node --env-file=.env.local scripts/check-form-templates.mjs
  *
  * The templates exist in two places on purpose: the field definitions belong
- * in code, but the database needs to know which service types require which
- * form so it can refuse to let an invoice be sent. That duplication is only
- * safe if something checks it — a template marked required in code and not in
- * the table would show staff a form they must complete while the gate quietly
- * let the invoice through.
+ * in code, but the database needs to know which forms exist and which of them
+ * gate an invoice. That duplication is only safe if something checks it — a
+ * template marked required in code and not in the table would show staff a
+ * form they must complete while the gate quietly let the invoice through.
+ *
+ * `services` is no longer one of the things compared, because it is no longer
+ * in two places. On 10 December 2026 the code's copy was taken out: which
+ * services ask for a form is `form_templates.services` alone, Admin's to edit
+ * on Settings -> Forms, and `check-form-services` holds it to one copy in
+ * `prebuild` rather than here — this script needs database credentials and so
+ * runs by hand, which is why the two copies could have drifted for a month
+ * without anybody finding out.
  */
 import pg from "pg";
 
@@ -42,11 +49,6 @@ for (const t of FORM_TEMPLATES) {
   }
   if (db.usor !== t.usor) failures.push(`${t.id}: usor "${db.usor}" in db vs "${t.usor}" in code`);
   if (db.name !== t.name) failures.push(`${t.id}: name differs between db and code`);
-  if (!same(db.services, t.services)) {
-    failures.push(
-      `${t.id}: services [${db.services}] in db vs [${t.services}] in code — this decides which invoices are gated`,
-    );
-  }
   if (db.required_for_billing !== Boolean(t.requiredForBilling)) {
     failures.push(`${t.id}: required_for_billing ${db.required_for_billing} in db vs ${Boolean(t.requiredForBilling)} in code`);
   }
@@ -61,7 +63,10 @@ for (const t of FORM_TEMPLATES) {
       `${t.id}: sensitive ${db.sensitive} in db vs ${Boolean(t.sensitive)} in code — this decides who can open the form`,
     );
   }
-  console.log(`  ok   ${t.usor.padEnd(14)} ${t.services.length ? t.services.join(", ") : "(incoming)"}`);
+  // The services come from the row, which is now the only place they are.
+  console.log(
+    `  ok   ${t.usor.padEnd(14)} ${(db.services ?? []).length ? db.services.join(", ") : "(no service asks for it)"}`,
+  );
 }
 
 for (const r of rows) {

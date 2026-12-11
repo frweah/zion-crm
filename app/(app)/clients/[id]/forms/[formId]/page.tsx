@@ -3,6 +3,7 @@ import { RecordHeader } from "../../../../record-header";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { templateById } from "@/lib/form-templates";
+import { loadServiceForms, servicesForTemplate } from "@/lib/form-services";
 import { formToText, type FormContext } from "@/lib/form-text";
 import { FormRenderer } from "./form-renderer";
 import { FormReadiness, type Blocker } from "./readiness";
@@ -97,7 +98,13 @@ export default async function FormPage({
         .select("id, number, service_type, status")
         .eq("client_id", id)
         .order("start_date", { ascending: false, nullsFirst: false });
-      const fits = (a: { service_type: string }) => template.services?.includes(a.service_type) ?? false;
+      // Which services this form is for comes from form_templates, which is
+      // Admin's to edit; a failed read must not quietly make every
+      // authorization a mismatch, so it falls back to offering them all.
+      const { forms: serviceForms } = await loadServiceForms(supabase);
+      const forThis = servicesForTemplate(template.id, serviceForms);
+      const fits = (a: { service_type: string }) =>
+        forThis.length === 0 || forThis.includes(a.service_type);
       const list = auths ?? [];
       authChoices = [...list.filter(fits), ...list.filter((a) => !fits(a))].map((a) => ({
         id: a.id,
