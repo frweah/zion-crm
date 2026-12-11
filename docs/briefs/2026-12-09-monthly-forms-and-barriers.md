@@ -469,8 +469,8 @@ being hidden.
   `billing_service_rules`, because the gate already reads it and a form
   number is what a counselor says.
 
-- [ ] **4. One table says which services ask for which form, and the free
-  text goes** (ruling 2). Reported and built COMMIT_PLACEHOLDER.
+- [x] **4. One table says which services ask for which form, and the free
+  text goes** (ruling 2). Reported and built in `538f005`.
 
   > **The steps were renumbered on 10 December 2026**, on the owner's
   > instruction, and the numbers below are the ones to use. The Barrier note
