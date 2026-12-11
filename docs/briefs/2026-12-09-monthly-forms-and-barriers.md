@@ -590,8 +590,8 @@ being hidden.
   the definition of done forbids, with no rollback. It goes at the front of
   step 5.
 
-- [ ] **5. The column goes, the month hands the forms over, and a board says
-  who owes one.** Three things in one step because the first is the tail of
+- [x] **5. The column goes, the month hands the forms over, and a board says
+  who owes one.** Built in `8da9c03`. Three things in one step because the first is the tail of
   step 4 and the other two are one screen.
 
   **The drop, first.** `authorizations.requires_forms`, once step 4 is live:
@@ -634,9 +634,9 @@ being hidden.
   person, and the sending is theirs, the way the monthly report's signature
   already is.
 
-  **Built, and waiting for the 7pm window.** Both migrations are written;
-  0440 is applied and nothing deployed calls it yet, and 0439 is the hand-
-  applied drop that goes in before the push. What the work turned up:
+  Both migrations are applied, 0440 before the push and 0439 by hand ahead
+  of it, on the owner's `ZION_DAYTIME_OK=1` rather than at 7pm. What the
+  work turned up:
 
   **The drop.** Seven objects named the column, not six — the sixth function
   in the list above is right, and the `client_authorizations` view is the
@@ -701,6 +701,16 @@ being hidden.
   The check also caught the panel spelling a state by hand rather than reading
   it from the module, and `check-nav` caught the panel pointing at a client tab
   that moved two consolidations ago. Both were in code written the same hour.
+
+  The verify script was refused three times before it passed, each time by a
+  rule the fixture had got wrong rather than by the board: `rate_type` is
+  'Flat Fee' and not 'Flat', and confirming a week is three facts or none —
+  the status, `confirmed_at` and `confirmed_by`, tied together by two check
+  constraints. The second of those was invisible to a catalog query that
+  filtered constraint definitions for the words it expected, which is the
+  same mistake as a check that asks a question merely near the rule. All
+  fifteen assertions pass now, the last of them through
+  `route_entry_to_month`, which is one of the six functions 0439 replaced.
 
   Three faults in the check itself were found by putting faults back: it read
   the injector's `.bak` copy as a migration and so waved four migration faults
