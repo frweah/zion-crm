@@ -7,6 +7,7 @@ import { codeSaid } from "@/lib/hours-door";
 import { forAudience, shiftDay } from "@/lib/period-shape";
 import { ACTIVITY_SAID, templateById } from "@/lib/form-templates";
 import { loadServiceForms, servicesForTemplate } from "@/lib/form-services";
+import { readVisits, usor93Fields } from "@/lib/worksite-visits";
 
 /**
  * The first day of the month after `month` ("2026-09" -> "2026-10-01").
@@ -82,8 +83,34 @@ export async function autofillForm(
     }
 
     case "usor93": {
-      const p = await latestPlacement();
-      return { month, date: today(), employer: p?.employer ?? "" };
+      /*
+       * The two worksite observations, from the month's visit notes (0441).
+       *
+       * Six ratings are not a thing any table in this database held until
+       * step 6, so these are the first of USOR 93's fields beyond the opening
+       * four to come off the record rather than out of somebody's memory. A
+       * month with one visit fills the first observation and leaves the second
+       * empty, which is the truth about that month; a month with none fills
+       * neither, and the form comes out saying so.
+       *
+       * A failed read is not the answer "no visits". A form that quietly
+       * printed blanks because a query failed is the one thing step 1 said
+       * must not happen, so this throws and the caller's sentence is what the
+       * person reads - the same shape as step 4's refusal.
+       */
+      const [p, visited] = await Promise.all([
+        latestPlacement(),
+        readVisits(supabase, clientId, month),
+      ]);
+      if (visited.error) {
+        throw new Error(`The month's worksite visits could not be read: ${visited.error}`);
+      }
+      return {
+        month,
+        date: today(),
+        employer: p?.employer ?? "",
+        ...usor93Fields(visited.visits),
+      };
     }
 
     case "usor95": {

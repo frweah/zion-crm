@@ -255,6 +255,36 @@ export const COUNSELOR_NOTE_TYPES = [
  */
 export const NEEDS_READING_NOTE_TYPE = "General";
 
+/**
+ * The types that reach a counselor because somebody put them there.
+ *
+ * General, and the two types ruling 4 added. The owner's choice of 11
+ * December 2026 on the barrier was the one the brief said was worth arguing
+ * about: a barrier is the counselor's business either way, and the question
+ * was whether a renderer includes it on its own. It does not. It is treated
+ * the way a General note is treated under the amendment of 7 December - it
+ * reaches a counselor because a person chose to put it there, and never
+ * because a classifier guessed.
+ *
+ * A worksite visit is here for a plainer reason. Its body is six ratings of
+ * somebody's attendance, grooming and work beside a staff member's account of
+ * watching them do it, which is exactly what section 2 keeps out of anything
+ * rendered automatically. USOR 93 reads those ratings as numbers, which is a
+ * different path and a form a person signs.
+ *
+ * This is a list rather than the fallback below doing the same thing by
+ * accident. An unlisted type already lands on counselor and needs-reading, so
+ * both of these would have behaved correctly while nothing said they should -
+ * and the first time somebody moved one into COUNSELOR_NOTE_TYPES thinking it
+ * had been forgotten, a month's barriers would have started rendering
+ * themselves.
+ */
+export const NEEDS_READING_NOTE_TYPES = [
+  NEEDS_READING_NOTE_TYPE,
+  "Barrier",
+  "Worksite visit",
+] as const;
+
 export function audienceForNote(note: {
   category?: string | null;
   type?: string | null;
@@ -264,7 +294,7 @@ export function audienceForNote(note: {
     return { audience: "internal", needsReading: false };
   }
   const type = trim(note.type) || NEEDS_READING_NOTE_TYPE;
-  if (type === NEEDS_READING_NOTE_TYPE) {
+  if ((NEEDS_READING_NOTE_TYPES as readonly string[]).includes(type)) {
     return { audience: "counselor", needsReading: true };
   }
   if ((CLIENT_NOTE_TYPES as readonly string[]).includes(type)) {

@@ -815,6 +815,12 @@
       "insert",
       "select",
       "update"
+    ],
+    "worksite_observations": [
+      "delete",
+      "insert",
+      "select",
+      "update"
     ]
   }
 }

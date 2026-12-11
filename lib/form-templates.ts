@@ -104,7 +104,17 @@ export function isHeading(f: Field): f is { heading: string } {
   return "heading" in f;
 }
 
-const WORKSITE_ROWS: [string, string][] = [
+/*
+ * The six things a worksite visit rates, and the only list of them.
+ *
+ * Exported since 0441 because a `Worksite visit` note carries these six and
+ * nothing else, so the note's screen, the column names on
+ * `worksite_observations` and USOR 93's own `o1_*`/`o2_*` fields all have to
+ * agree. They already served two forms - 93 twice over and the WSA form's
+ * `w_*` - and `check-worksite-visits` now holds the table to them, because
+ * the way this comes apart is a seventh row added here and nowhere else.
+ */
+export const WORKSITE_ROWS: [string, string][] = [
   ["attendance", "Attendance: arrives and leaves on time, maintains proper attendance"],
   ["time", "Time Management: takes meals and breaks appropriately"],
   ["appearance", "Appearance: grooming and hygiene appropriate for the workplace"],

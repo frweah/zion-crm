@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isOnlyTemplate } from "@/lib/note-template";
 import { CONTACT_METHODS, NEEDS_METHOD } from "@/lib/contact-methods";
+import { readRatings, writeVisit, VISIT_NOTE_TYPE } from "@/lib/worksite-visits";
 import { noteCategoryFromForm } from "@/lib/report-shape";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
@@ -252,6 +253,21 @@ export async function addNote(_prev: DetailState, formData: FormData): Promise<D
     return { error: "Say how it happened: in person, phone, video or text.", ok: null };
   }
 
+  /*
+   * A worksite visit's six ratings, read before anything is written.
+   *
+   * Refused here rather than left to the table, for the reason the category
+   * and the method are: the answer should be a sentence about the visit, not
+   * a row-level error. A rating left blank is a row the coach did not see and
+   * is allowed; a visit with no rating at all is a note, and belongs in the
+   * box above under a type that is not this one.
+   */
+  const visit = type === VISIT_NOTE_TYPE ? readRatings(formData) : null;
+  if (visit?.error) return { error: visit.error, ok: null };
+  if (visit && visit.given === 0) {
+    return { error: "Rate at least one of the six, or file this under another type.", ok: null };
+  }
+
   const roles = new Set<string>(["Admin"]);
   for (const r of formData.getAll("visible_roles")) roles.add(String(r));
 
@@ -288,8 +304,23 @@ export async function addNote(_prev: DetailState, formData: FormData): Promise<D
     written.getTime() <= Date.now() + 2 * 60_000 &&
     written.getTime() >= Date.now() - 3 * 86_400_000;
 
+  /*
+   * The id is settled here rather than read back.
+   *
+   * A visit's ratings go in a second row keyed by the note, so the id has to
+   * be known - and `.select()` on the insert would not reliably give it:
+   * `notes_read` asks that the reader's own role be in `visible_roles`, so a
+   * coach filing a note for Admin alone can write it and cannot read it back.
+   * That is the house trap of a RETURNING against a narrower read policy.
+   *
+   * A random id never collides, so the duplicate-key answer below stays what
+   * it was - the phone's own key is the only case where a second arrival means
+   * the note is already on the record.
+   */
+  const noteId = keyed ? key : crypto.randomUUID();
+
   const { error } = await supabase.from("notes").insert({
-    ...(keyed ? { id: key } : {}),
+    id: noteId,
     ...(writtenOk && written
       ? {
           ts: written.toISOString(),
@@ -313,8 +344,25 @@ export async function addNote(_prev: DetailState, formData: FormData): Promise<D
     return { error: error.message, ok: null };
   }
 
+  /*
+   * The ratings, once the note they belong to exists.
+   *
+   * The note is kept if this fails. An unrated visit note is still a record of
+   * a visit, `readVisits` leaves it out rather than printing an observation
+   * date with six blanks under it, and the person can add the numbers by
+   * editing - which is a better outcome than deleting a note somebody wrote
+   * because a second write did not land.
+   */
+  if (visit) {
+    const { error: ratingError } = await writeVisit(supabase, noteId, visit.ratings);
+    if (ratingError) {
+      revalidatePath(`/clients/${clientId}`);
+      return { error: `The note is saved. The ratings are not: ${ratingError}`, ok: null };
+    }
+  }
+
   revalidatePath(`/clients/${clientId}`);
-  return { error: null, ok: "Note added." };
+  return { error: null, ok: visit ? "Visit added." : "Note added." };
 }
 
 /**

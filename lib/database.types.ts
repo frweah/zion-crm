@@ -7593,6 +7593,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      worksite_observations: {
+        Row: {
+          note_id: string;
+          r_attendance: number | null;
+          r_time: number | null;
+          r_appearance: number | null;
+          r_communication: number | null;
+          r_completion: number | null;
+          r_quality: number | null;
+          created_at: string;
+        };
+        Insert: {
+          note_id: string;
+          r_attendance?: number | null;
+          r_time?: number | null;
+          r_appearance?: number | null;
+          r_communication?: number | null;
+          r_completion?: number | null;
+          r_quality?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          note_id?: string;
+          r_attendance?: number | null;
+          r_time?: number | null;
+          r_appearance?: number | null;
+          r_communication?: number | null;
+          r_completion?: number | null;
+          r_quality?: number | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       authorization_economics: {

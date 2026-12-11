@@ -755,6 +755,96 @@ being hidden.
   Neither type exists yet, so this step has no backlog to classify and nothing
   to re-read.
 
+  **Reported and built, on the owner's `ZION_DAYTIME_OK=1` rather than at
+  7pm.** What the report found, and the three decisions it needed:
+
+  **`notes.type` has no check constraint**, as this step said — re-asked of
+  `pg_constraint` on 11 December, not read off a migration. Only `category`,
+  `method` and `dated_from` are constrained. The vocabulary was ten entries,
+  nine of them in use across 1,120 live notes, and the two new ones are the
+  eleventh and twelfth.
+
+  **Both of the triggers that could have refused these notes are already
+  tolerant**, so the two types alone needed no migration at all:
+  `notes_need_a_category` derives the category from the client's stage when
+  none is sent, and `notes_say_how` lets through any type `note_is_contact`
+  does not name.
+
+  **Six readers, not five**, and three of them are vocabularies derived from
+  the first, each needing its own answer: the three screens that offer the
+  list, the template validator, `CONTACT_NOTE_TYPES` (which types must say how
+  it happened), and the classifier's `CLIENT_`/`COUNSELOR_NOTE_TYPES`. Adding a
+  type is four answers, not one, and `check-note-types` now asks for all four
+  of every type — which the ten existing ones already had.
+
+  **The ratings had nowhere to live.** `notes` is nineteen scalar columns with
+  no jsonb and no structured field, so the owner chose a child table over a
+  `data jsonb`: a rating is a number from 1 to 10 and a constraint can say so.
+  `worksite_observations` is keyed by the note and carries **no `client_id` and
+  no observation date**, because the note already says whose visit it was and
+  when, and two copies of either are two things that can disagree.
+
+  **One visit is one observation, not two.** `WORKSITE_ROWS` is six rows and
+  USOR 93 prints two observations of them (`o1_*`, `o2_*`), which is where
+  ruling 4's six and step 1's twelve both come from. That list already served
+  USOR 93 twice and the WSA form's `w_*`, so it is now exported and read in
+  four places rather than copied; `check-worksite-visits` holds the table's
+  columns, the screen's rows and the form's fields to it, because a seventh row
+  added to the form would otherwise be asked of a coach, typed in, and dropped
+  on the way to a table with no column for it, with nothing looking broken.
+
+  **A worksite visit is not a contact** (owner, 11 December). Making it one
+  would have meant a second migration to `note_is_contact` and would have
+  changed the threads board and the client's monthly contact count, which
+  nobody asked for. A visit is service delivery that happens to be in person.
+
+  **A barrier reaches a counselor because somebody put it there** (owner, 11
+  December), which is the half this step said was worth arguing about. So
+  `NEEDS_READING_NOTE_TYPE` became `NEEDS_READING_NOTE_TYPES`, a list, rather
+  than letting the classifier's unknown-type fallback give the right answer by
+  accident: both new types would have behaved correctly while nothing said they
+  should, and the first person to move one into `COUNSELOR_NOTE_TYPES` thinking
+  it had been forgotten would have started a month's barriers rendering
+  themselves. A worksite visit is on the same list for a plainer reason — its
+  body is six ratings of somebody's attendance and grooming, which is exactly
+  what §2 keeps out of anything rendered automatically. USOR 93 reads the
+  numbers, which is a different path and a form a person signs.
+
+  **One correction to this step as written.** It said there is "no backlog to
+  classify and nothing to re-read". Asked of the live notes: **87 mention a
+  worksite, 42 of those filed as Coaching sessions, and 64 mention a barrier,
+  11 of them since 1 November.** The types are new; the work they describe is
+  not, and whether any of it is reclassified is a one-time script and the
+  owner's call, not part of this push.
+
+  **Two faults the checks found in the hour's own work.** The action wrote to
+  `worksite_observations` directly, which `check-worksite-visits` refused — the
+  write belongs beside the read, so the table is named in one file. And the
+  ratings box was marked `data-layout="why"` on its card rather than on the
+  table, which `check-copy` refused: six rows of one question each is not a
+  list of records, and it has to say so where the rule can read it.
+
+  **A records request discloses the ratings with the note.** `notes=notes` is
+  already in the bundle, so six numbers about a client's attendance and
+  grooming that a request could not see would have been a hole this step dug.
+  `records_request_bundle_before_billing` was dumped live and edited rather
+  than retyped, `to_jsonb(n)` kept so a new note column still flows through,
+  and an unrated note reads exactly as it did before.
+
+  **The note's id is settled in the action rather than read back.**
+  `notes_read` asks that the reader's own role be in `visible_roles`, so a
+  coach filing a note for Admin alone can write it and cannot read it back — a
+  `RETURNING` would have failed for exactly the notes most worth writing.
+
+  `verify_a_worksite_visit` passes thirteen assertions, among them that the
+  read rule goes through the note rather than restating `visible_roles`, that
+  the two write rules test the same things as each other, that 0 and 11 are
+  refused at both ends, that one note takes one observation, and that the
+  ratings go when the note goes. `verify_records_request`, `verify_mail`,
+  `verify_portal_rls` and `verify_client_deletion` were run before the push
+  because a new table and a replaced bundle function are what disturbs them;
+  all four pass.
+
 ## What this phase does not do
 
 **It does not capture a worksite visit yet.** Twenty — twelve, counted —

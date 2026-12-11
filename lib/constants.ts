@@ -76,6 +76,23 @@ export const NOTE_TYPES = [
   "Coaching session",
   "Counselor contact",
   "No-show / not responding",
+  /*
+   * The eleventh and twelfth, on ruling 4 of 9 December 2026.
+   *
+   * `notes.type` has no check constraint - asked of pg_constraint, not read
+   * off a migration - so the vocabulary is this list and the three derived
+   * from it: CONTACT_NOTE_TYPES (which have to say how), the classifier's
+   * CLIENT_/COUNSELOR_NOTE_TYPES, and NEEDS_READING_NOTE_TYPES. Adding a type
+   * is four answers, not one, and `check-note-types` asks for all four.
+   *
+   * Neither of these is a contact: a barrier is not something that happened
+   * to somebody on a phone, and a worksite visit is service delivery that
+   * happens to be in person (the owner's choice of 11 December 2026 - making
+   * it a contact would have changed the threads board and the client's
+   * monthly contact count, which nobody asked for).
+   */
+  "Barrier",
+  "Worksite visit",
 ] as const;
 
 // No "HCBS Medicaid": the CRM is the USOR side of a hybrid entity, and waiver

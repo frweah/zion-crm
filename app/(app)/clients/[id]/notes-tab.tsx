@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { addNote, type DetailState } from "./actions";
 import { NOTE_TYPES, fmtStamp } from "@/lib/constants";
+import { VISIT_ROWS, VISIT_NOTE_TYPE, columnFor, LOWEST, HIGHEST } from "@/lib/worksite-visits";
 import { CONTACT_METHODS, NEEDS_METHOD, SHOWS_METHOD } from "@/lib/contact-methods";
 import { NOTE_CATEGORIES, categoryForStage, type NoteCategory } from "@/lib/report-shape";
 import { ROLE_NAMES, ROLE_LABEL, type Role } from "@/lib/roles";
@@ -173,6 +174,45 @@ export function NotesTab({
             )}
             <span className="lock">Stamped with the time and your name — {myName}</span>
           </div>
+
+          {/* The six rows USOR 93 asks about, where the note is a visit.
+              Read from the form's own list, so a seventh row added there
+              appears here without this file being touched. A row left blank
+              is one the coach did not see. */}
+          {type === VISIT_NOTE_TYPE && (
+            <div className="card" style={{ marginBottom: 8 }}>
+              {/* Six rows of one question each, not a list of records - so it
+                  says so, which is what check-copy asks of a table. */}
+              <table className="table" data-layout="why">
+                <thead>
+                  <tr>
+                    <th>What was watched</th>
+                    <th style={{ width: 120 }}>
+                      {LOWEST} never – {HIGHEST} always
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {VISIT_ROWS.map(([key, label]) => (
+                    <tr key={key}>
+                      <td>{label}</td>
+                      <td>
+                        <input
+                          name={columnFor(key)}
+                          type="number"
+                          min={LOWEST}
+                          max={HIGHEST}
+                          step={1}
+                          inputMode="numeric"
+                          style={{ width: 80 }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {category === "Personal" && (
             <div className="alert" style={{ marginBottom: 8 }}>
