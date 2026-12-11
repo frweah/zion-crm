@@ -719,7 +719,7 @@ being hidden.
   and a fault injected as a comment is stripped before the check sees it, so
   the injection proved nothing. All ten faults are caught now.
 
-- [ ] **6. Two note types: a barrier, and a worksite visit** (ruling 4). One
+- [x] **6. Two note types: a barrier, and a worksite visit** (ruling 4). Reported and built in `6d87e7f`. One
   push for the pair, because they are the same kind of change — the eleventh
   and twelfth entries in one vocabulary, with the five readers of it, and in
   both cases a form reads the notes where they exist.
@@ -755,8 +755,8 @@ being hidden.
   Neither type exists yet, so this step has no backlog to classify and nothing
   to re-read.
 
-  **Reported and built, on the owner's `ZION_DAYTIME_OK=1` rather than at
-  7pm.** What the report found, and the three decisions it needed:
+  **Reported and built on 11 December 2026.** What the report found, and the
+  three decisions it needed:
 
   **`notes.type` has no check constraint**, as this step said — re-asked of
   `pg_constraint` on 11 December, not read off a migration. Only `category`,
