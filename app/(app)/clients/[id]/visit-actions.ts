@@ -4,12 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
-import { autofillForm } from "@/lib/form-autofill";
 import { templateById } from "@/lib/form-templates";
+import { createForm } from "./forms/actions";
 import { can } from "@/lib/roles";
 import { today, CAN_LOG_HOURS } from "@/lib/constants";
 import { needsCode, takesHours } from "@/lib/hours-door";
-import type { Json } from "@/lib/database.types";
 
 /**
  * The two things staff do to a client record most often, done on the record.
@@ -130,48 +129,18 @@ export async function startBilling(_prev: VisitState, formData: FormData): Promi
   const tpl = templateById(templateId);
   if (!tpl) return { error: "Unknown form.", ok: null };
 
-  const supabase = await createClient();
-
-  // A form already open for this authorization and month is the one to carry
-  // on with - starting a second would split the month's hours across two.
-  let draft = supabase
-    .from("forms")
-    .select("id")
-    .eq("client_id", clientId)
-    .eq("auth_id", authId)
-    .eq("template_id", templateId)
-    .eq("status", "Draft");
-  // A monthly form is one per month; anything else is one per authorization.
-  draft = tpl.monthly ? draft.eq("month", month) : draft.is("month", null);
-  const { data: open } = await draft.limit(1).maybeSingle();
-
-  if (open) redirect(`/clients/${clientId}/forms/${open.id}`);
-
-  const data = await autofillForm(templateId, clientId, authId, month);
-  const { data: row, error } = await supabase
-    .from("forms")
-    .insert({
-      template_id: templateId,
-      client_id: clientId,
-      auth_id: authId,
-      month: tpl.monthly ? month : null,
-      status: "Draft",
-      data: data as Json,
-      created_by: me.id,
-      created_by_name: me.name,
-    })
-    .select("id")
-    .single();
-
-  if (error) {
-    return {
-      error: tpl.sensitive
-        ? "This form holds restricted content, so it is limited to Admin, Intake & Client Reports, or this client's assigned staff member."
-        : error.message,
-      ok: null,
-    };
-  }
-
-  revalidatePath(`/clients/${clientId}`);
-  redirect(`/clients/${clientId}/forms/${row.id}`);
+  /*
+   * Through the one maker. This held its own copy of the insert until 11
+   * December 2026 - same columns, same restricted-content sentence, same
+   * redirect - and the copies had already come apart: step 4 of the forms
+   * brief made the autofill refuse rather than produce an empty monthly form,
+   * and put the sentence somebody reads around `createForm`'s call, not around
+   * this one. A second maker is a second thing to remember.
+   */
+  const body = new FormData();
+  body.set("client_id", clientId);
+  body.set("template_id", templateId);
+  body.set("auth_id", authId);
+  body.set("month", month);
+  return createForm({ error: null, ok: null }, body);
 }

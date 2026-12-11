@@ -465,7 +465,6 @@ export type Database = {
           start_date: string | null;
           end_date: string | null;
           status: string;
-          requires_forms: string;
           note: string;
           created_at: string;
           updated_at: string;
@@ -519,7 +518,6 @@ export type Database = {
           start_date?: string | null;
           end_date?: string | null;
           status?: string;
-          requires_forms?: string;
           note?: string;
           created_at?: string;
           updated_at?: string;
@@ -573,7 +571,6 @@ export type Database = {
           start_date?: string | null;
           end_date?: string | null;
           status?: string;
-          requires_forms?: string;
           note?: string;
           created_at?: string;
           updated_at?: string;
@@ -7800,7 +7797,6 @@ export type Database = {
           service_start: string | null;
           service_end: string | null;
           recipient: string | null;
-          requires_forms: string | null;
           note: string | null;
           amount: number | null;
           bucket: string | null;
@@ -8635,6 +8631,10 @@ export type Database = {
         Args: { p_auths: string[] | null; p_excluding?: string | null };
         Returns: { auth_id: string | null; used: number | null }[];
       };
+      authorization_missing_form_ids: {
+        Args: { p_auth: string | null };
+        Returns: string[];
+      };
       authorization_missing_forms: {
         Args: { p_auth: string | null };
         Returns: string;
@@ -8958,6 +8958,10 @@ export type Database = {
       form_1099_candidates: {
         Args: { p_year: number | null };
         Returns: { staff_id: string | null; staff_name: string | null; legal_name: string | null; business_name: string | null; address_snapshot: string | null; tin_type: string | null; tin_last4: string | null; total_paid: number | null; w9_received_on: string | null; ready: boolean | null; problem: string | null }[];
+      };
+      forms_owed_board: {
+        Args: { p_month: string | null };
+        Returns: { auth_id: string | null; client_id: string | null; client_name: string | null; service_type: string | null; status: string | null; period: string | null; owed: string | null; owed_ids: string[] | null; hours: number | null; week_lines: number | null; state: string | null }[];
       };
       generate_1099_run: {
         Args: { p_year: number | null };

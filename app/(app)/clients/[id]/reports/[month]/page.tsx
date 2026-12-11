@@ -8,6 +8,9 @@ import { today , PRACTICE_TZ } from "@/lib/constants";
 import type { MonthlyContent } from "@/lib/report-drafts";
 import { draftMonthlySummary, monthlyReportLines } from "@/lib/report-text";
 import { MonthReport } from "./month-report";
+import { FormsForTheMonth } from "./forms-for-the-month";
+import { readFormsOwed, forClient } from "@/lib/forms-owed";
+import { can } from "@/lib/roles";
 
 /**
  * One month, as the person who signs it reads it.
@@ -72,6 +75,15 @@ export default async function ClientMonthPage({
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ]);
   const nameOf = new Map((staffRows ?? []).map((s) => [s.id, s.name] as const));
+
+  /*
+   * What this month owes in USOR forms, through the one rule (0440). Read
+   * here rather than worked out on the screen so that this and Billing's own
+   * list are the same list - and read for the month in the address, not for
+   * today, because somebody reading November must not be handed a December
+   * form.
+   */
+  const owed = await readFormsOwed(supabase, month);
 
   const content = (report.content ?? {}) as unknown as MonthlyContent;
   const drafted = draftMonthlySummary(content);
@@ -143,6 +155,19 @@ export default async function ClientMonthPage({
         weeks={content.weeks ?? []}
         gaps={content.gaps ?? []}
         counselorEmail={counselor?.email ?? ""}
+      />
+
+      <FormsForTheMonth
+        month={month}
+        clientId={id}
+        canProduce={can(me, "billing", "edit")}
+        rows={forClient(owed.rows, id).map((r) => ({
+          authId: r.authId,
+          serviceType: r.serviceType,
+          status: r.status,
+          owedIds: r.owedIds,
+          state: r.state,
+        }))}
       />
     </>
   );

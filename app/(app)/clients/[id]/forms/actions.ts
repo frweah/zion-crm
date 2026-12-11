@@ -41,6 +41,29 @@ export async function createForm(_prev: FormState, formData: FormData): Promise<
   }
 
   const supabase = await createClient();
+
+  /*
+   * A form already open for this authorization and month is the one to carry
+   * on with. Starting a second would split the month's hours across two.
+   *
+   * This was in `startBilling` on the client record and not here, which made
+   * two makers of a form: the same insert, the same message, the same
+   * redirect, and only one of them idempotent. `check-forms-owed` found it on
+   * 11 December 2026 while asking whether anything but this made a form, and
+   * the half that was missing from here is the half worth keeping - pressing
+   * "Produce USOR 93" twice should land on the draft it made the first time.
+   */
+  let open = supabase
+    .from("forms")
+    .select("id")
+    .eq("client_id", clientId)
+    .eq("template_id", templateId)
+    .eq("status", "Draft");
+  open = authId ? open.eq("auth_id", authId) : open.is("auth_id", null);
+  open = tpl.monthly ? open.eq("month", month) : open.is("month", null);
+  const { data: held } = await open.limit(1).maybeSingle();
+  if (held) redirect(`/clients/${clientId}/forms/${held.id}`);
+
   const { data: row, error } = await supabase
     .from("forms")
     .insert({

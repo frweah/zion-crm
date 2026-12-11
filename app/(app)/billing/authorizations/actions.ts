@@ -397,9 +397,22 @@ export async function generateForm(_prev: ActionState, formData: FormData): Prom
     .maybeSingle();
   if (!rec) return { error: "That authorization is not there any more.", ok: null };
 
+  /*
+   * The month the form is for.
+   *
+   * A monthly child answers for its own period and that is the end of it. An
+   * authorization that stands alone has no period, and the caller may say
+   * which month it is producing for - which is what the monthly report screen
+   * does, because somebody standing on November must not be handed a form
+   * dated this month. Nothing else may say it: an `asked_month` that is not a
+   * month is ignored rather than argued with.
+   */
+  const asked = String(formData.get("asked_month") ?? "").trim();
   const month = rec.period
     ? String(rec.period).slice(0, 7)
-    : new Date().toISOString().slice(0, 7);
+    : /^\d{4}-\d{2}$/.test(asked)
+      ? asked
+      : new Date().toISOString().slice(0, 7);
 
   const body = new FormData();
   body.set("client_id", String(rec.client_id));

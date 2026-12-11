@@ -212,6 +212,7 @@ export function AddAuthorizationForm({
          * authorization itself, so the field stopped being a list and went
          * back to being what it always was: a note. Of the fourteen rows that
          * ever carried anything, eleven said exactly what the table says.
+         * The column itself went in 0439.
          */}
         <label className="field" style={{ flex: 2 }}>
           Note

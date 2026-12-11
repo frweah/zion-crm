@@ -203,13 +203,16 @@ try {
       [
         "legacy_id", "client_id", "number", "service_type", "funding_source", "total_hours",
         "carried_used", "rate_type", "rate", "start_date", "end_date", "status",
-        "requires_forms", "note",
+        // requires_forms went with 0439. The original export's free text is
+        // joined on to the note, which is where that field's one live row was
+        // moved by hand on 10 December 2026.
+        "note",
       ],
       DATA.authorizations.map((a) => [
         a.id, clientMap.get(a.clientId), s(a.number), a.serviceType,
         a.fundingSource || "Utah VR", n(a.totalHours), n(a.carriedUsed) ?? 0,
         a.rateType, n(a.rate) ?? 0, d(a.start), d(a.end), a.status || "Open",
-        s(a.requiresForms), s(a.note),
+        [s(a.requiresForms), s(a.note)].filter(Boolean).join(" — ") || null,
       ]),
     ),
   ]);

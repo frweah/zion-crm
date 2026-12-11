@@ -25,6 +25,7 @@ import { readBoard } from "@/lib/billing-board";
 import { byClient } from "@/lib/billing-board-shape";
 import { isLive } from "@/lib/billing";
 import { takesHours } from "@/lib/hours-door";
+import { readFormsOwed, owesAForm, noServiceThisMonth } from "@/lib/forms-owed";
 
 /**
  * Billing: two tabs (Billing Simplification Brief §9).
@@ -201,7 +202,8 @@ export default async function BillingPage({
    * the same whichever list it is in.
    */
   if (tab === "overview") {
-    const [{ data: overviewRows }, { data: openInvoices }, { data: paidRows }] = await Promise.all([
+    const [{ data: overviewRows }, { data: openInvoices }, { data: paidRows }, formsOwed] =
+      await Promise.all([
       supabase.rpc("billing_overview"),
       supabase
         .from("invoices")
@@ -221,6 +223,14 @@ export default async function BillingPage({
           .toISOString()
           .slice(0, 10)}`,
       }),
+      /*
+       * Ruling 1 of the forms brief, through the one function that holds it
+       * (0440). Read here rather than queried, because the plausible-looking
+       * query gives the wrong number: 190 not-closed authorizations, 40 live,
+       * and 34 that can owe a form in a month once the coaching parents are
+       * left to their children.
+       */
+      readFormsOwed(supabase, today()),
     ]);
 
     const over = (Array.isArray(overviewRows) ? overviewRows[0] : overviewRows) as
@@ -298,6 +308,86 @@ export default async function BillingPage({
               empty="Nothing delivered is waiting for an invoice."
             />
           </div>
+        </section>
+
+        {/*
+          Forms owed, under ruling 1 of 9 December 2026: a month owes a form
+          when the authorization is live *and* something was delivered under
+          that service in the month. On Overview rather than in a tab of its
+          own, because §9 of the Billing Simplification Brief cut seven places
+          to look down to two and a Forms tab was one of the five it cut. This
+          is the page that already answers "what needs doing", and under ruling
+          1 most of these rows need nothing.
+
+          The count underneath is the half of the ruling that would otherwise
+          be invisible. Today it reads 34, and the table is empty: nothing has
+          been delivered in December, so nothing owes a form. Without the line,
+          an empty table is indistinguishable from a broken query - and 30 of
+          those 34 do have a required form outstanding, which is the number a
+          board written the obvious way would have shouted.
+        */}
+        <section className="page-section">
+          <h2 className="h2">Forms owed</h2>
+          {formsOwed.error ? (
+            <div className="alert bad">{formsOwed.error}</div>
+          ) : (
+            <>
+              <div className="card" style={{ padding: 0 }}>
+                <DataTable
+                  label="forms owed"
+                  sortBy
+                  columns={[
+                    { key: "client", label: "Client" },
+                    { key: "service", label: "Service" },
+                    { key: "owed", label: "Wanted" },
+                    { key: "delivered", label: "Delivered", align: "right" },
+                  ]}
+                  rows={owesAForm(formsOwed.rows).map((r) => ({
+                    key: r.authId,
+                    text: [r.clientName, r.serviceType, r.owed].join(" "),
+                    sort: {
+                      client: r.clientName,
+                      service: r.serviceType,
+                      owed: r.owed,
+                      delivered: r.hours,
+                    },
+                    cells: {
+                      client: (
+                        <Link
+                          href={`/clients/${r.clientId}?tab=billing`}
+                          style={{ color: "var(--teal)", fontWeight: 600 }}
+                        >
+                          {r.clientName}
+                        </Link>
+                      ),
+                      service: (
+                        <Link
+                          href={`/billing/authorizations/${r.authId}`}
+                          style={{ color: "var(--teal)" }}
+                        >
+                          {r.serviceType}
+                        </Link>
+                      ),
+                      owed: <span className="chip warn">{r.owed}</span>,
+                      delivered:
+                        r.hours > 0 ? (
+                          `${r.hours} hours`
+                        ) : (
+                          <span className="lock">{r.weekLines} in the week</span>
+                        ),
+                    },
+                  }))}
+                  empty="Nothing delivered this month is waiting for a form."
+                />
+              </div>
+              {noServiceThisMonth(formsOwed.rows).length > 0 && (
+                <p className="lock" style={{ margin: "8px 0 0" }}>
+                  {noServiceThisMonth(formsOwed.rows).length} live authorizations had no service
+                  this month.
+                </p>
+              )}
+            </>
+          )}
         </section>
 
         <section className="page-section">

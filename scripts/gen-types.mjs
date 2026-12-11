@@ -77,6 +77,8 @@ const RPC_FUNCTIONS = [
   "authorization_gate_met",
   "authorization_can_submit",
   "authorization_missing_forms",
+  // The same set as the sentence above, as template ids (0440).
+  "authorization_missing_form_ids",
   "authorization_attention",
   "authorization_hours_used",
   "authorization_amount_for",
@@ -392,6 +394,8 @@ const RPC_FUNCTIONS = [
   "billing_worklist",
   // One view of the money this month (0337), read by Billing and by Home.
   "billing_overview",
+  // Ruling 1 of the forms brief: who owes a form this month (0440).
+  "forms_owed_board",
   "clients_board",
   "clients_board_rows",
   // The reports board in one call (0377).

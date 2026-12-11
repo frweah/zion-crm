@@ -634,6 +634,81 @@ being hidden.
   person, and the sending is theirs, the way the monthly report's signature
   already is.
 
+  **Built, and waiting for the 7pm window.** Both migrations are written;
+  0440 is applied and nothing deployed calls it yet, and 0439 is the hand-
+  applied drop that goes in before the push. What the work turned up:
+
+  **The drop.** Seven objects named the column, not six — the sixth function
+  in the list above is right, and the `client_authorizations` view is the
+  seventh. Each of the six functions was dumped live with
+  `pg_get_functiondef` and edited mechanically rather than retyped, because
+  the files that read most like the rule are the oldest ones. The view is
+  dropped and recreated with `security_invoker` and its grants restated, as
+  the step said it would have to be; `create or replace view` cannot take a
+  column away.
+
+  The census that made the drop safe: of 201 authorizations, 14 ever carried
+  anything in the column. Eight said exactly what `form_templates` says, one
+  said less, two contradicted the table and were on dead rows, and three
+  carried a work schedule and an hours range rather than a form at all. One
+  of those three was live, and its text was moved to `note` by hand on 10
+  December before anything was dropped.
+
+  **The board, and the number nobody would have questioned.** Asked of
+  December, `forms_owed_board` is **34 rows** — the 40 live authorizations
+  less the six coaching parents whose monthly children are what get billed —
+  and every one of them says *no service this month*. **30 of the 34 have a
+  required form outstanding, 52 forms between them.** That is the list a board
+  written the obvious way would have handed somebody to chase, and ruling 1
+  says not one of them is owed: nothing has been delivered under those
+  services this month, because `service_entries` is empty and no week has been
+  confirmed. Nothing on a screen would have looked wrong either way, which is
+  why the rule is a database function with a verify script rather than a query
+  on a screen.
+
+  Three things the ruling did not settle, settled in 0440 and written into it:
+  a monthly child answers for its own month and a parent with children answers
+  for none; a standing line says where something stands and is not delivery;
+  and the `hours` column is billable hours while the question of whether
+  anything was delivered counts any logged hour.
+
+  **`authorization_missing_forms` was not missing.** It is a function, live
+  since 0161 and already read by the authorization record, and the step's
+  worry about a view in the generated types that is not in the database was
+  about a name, not a gap. So the board wraps it rather than restating it, and
+  the set behind it moved into `authorization_missing_form_ids` — one function
+  that works out what is wanted, two renderings of it. Returning only the
+  `+`-joined labels would have made the screen parse ids back out of prose.
+
+  **Two places the screens could not go.** A Billing → Forms tab is one of the
+  five §9 cut, so the board is a section on Billing → Overview, under a line
+  saying how many live authorizations had no service this month — without that
+  line an empty table reads as a broken query. And a form-choosing control on
+  the month screen would have contradicted §13.10 and the deliberate removal
+  of "Start a form" from the client record: the panel asks nothing, each row
+  names one form, one authorization and one month, and the button calls the
+  one maker.
+
+  Which turned out to be two makers. `check-forms-owed`, asked whether
+  anything but `createForm` made a form, found `startBilling` on the client
+  record holding its own copy of the insert — same columns, same
+  restricted-content sentence, same redirect — and the copies had already come
+  apart: step 4 put the refusal sentence around `createForm`'s call to the
+  autofill and not around that one, so a monthly form with no service asking
+  for it would have thrown there instead of saying so. One maker now, and the
+  draft-reuse that only `startBilling` had is the half that was kept.
+
+  The check also caught the panel spelling a state by hand rather than reading
+  it from the module, and `check-nav` caught the panel pointing at a client tab
+  that moved two consolidations ago. Both were in code written the same hour.
+
+  Three faults in the check itself were found by putting faults back: it read
+  the injector's `.bak` copy as a migration and so waved four migration faults
+  through; it tested for `rec.period` anywhere in a file that writes
+  `const period = rec.period ?` two hundred lines above the line that matters;
+  and a fault injected as a comment is stripped before the check sees it, so
+  the injection proved nothing. All ten faults are caught now.
+
 - [ ] **6. Two note types: a barrier, and a worksite visit** (ruling 4). One
   push for the pair, because they are the same kind of change — the eleventh
   and twelfth entries in one vocabulary, with the five readers of it, and in
