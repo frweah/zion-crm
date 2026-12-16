@@ -44,18 +44,20 @@ model, and replies. This is the most complex piece and builds last.
   environments (Production, Preview, Development). The key comes from the
   Anthropic Console. No push needed; this step gates every step after it.
 
-- [ ] **2. Install `@anthropic-ai/sdk`.** `npm install @anthropic-ai/sdk`.
+- [x] **2. Install `@anthropic-ai/sdk`.** `npm install @anthropic-ai/sdk`.
   The SDK goes in `package.json` as a production dependency. This is the only
   dependency change Phase A needs.
+  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
 
-- [ ] **3. Create the streaming chat route.** `app/api/assistant/chat/route.ts`
+- [x] **3. Create the streaming chat route.** `app/api/assistant/chat/route.ts`
   — a Next.js Route Handler that accepts `POST` with `{ messages, context }`,
   calls `claude-opus-5-5` with `thinking: { type: "adaptive" }` and
   `stream: true`, and pipes the stream back as a readable response. The route
   reads the signed-in staff member's identity from the session and passes it
   to each tool call so RLS applies. No migration; no Admin contact.
+  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
 
-- [ ] **4. Define the CRM tools.** Five tools for Phase A, each a thin wrapper
+- [x] **4. Define the CRM tools.** Five tools for Phase A, each a thin wrapper
   around a Supabase RPC or query:
   - `search_clients` — full-text search on name and DOB; returns id, name,
     stage, job coach.
@@ -67,14 +69,16 @@ model, and replies. This is the most complex piece and builds last.
     clients whose last contact was inbound and no outbound has happened since.
   Each tool uses the staff member's JWT, not the service role. The tool
   definitions live in `lib/assistant/tools.ts`.
+  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
 
-- [ ] **5. Build the chat panel on the Assistant screen.** A React component
+- [x] **5. Build the chat panel on the Assistant screen.** A React component
   that calls `POST /api/assistant/chat`, streams the response, and renders
   it beside the existing screen content. The chat history lives in component
   state; nothing is persisted. The panel follows the existing design system
   — `--text-*` scale, no new typeface, no emoji, no decoration. The send
   button says "Send" and the input placeholder says something a colleague
   would say, not a sales line.
+  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
 
 - [ ] **6. Phase B: flag unreplied threads.** A route at
   `POST /api/jobs/assistant-review` that the pg_cron scheduler calls nightly.
