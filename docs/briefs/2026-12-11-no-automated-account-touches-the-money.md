@@ -41,7 +41,7 @@ are not wrong; they are what happened.
 
 ## Steps
 
-- [ ] **1. `client_aliases_write` does not decide a read — asked and answered,
+- [x] **1. `client_aliases_write` does not decide a read — asked and answered,
   15 December 2026.** *A write gate must never be what decides a read*
   (owner, 11 December 2026), and on this table it does not. `client_aliases`
   carries **two** permissive policies: `client_aliases_write`, `polcmd` ALL,
@@ -63,7 +63,9 @@ are not wrong; they are what happened.
   `current_staff_is_system()`, and no table has a policy with RLS switched
   off. Settled by the state of the database, so step 2 may go in tonight.
 
-- [ ] **2. `billing_hands()` refuses an automated seat.** Step 1 says where
+  Done in `6e233e1`, which wrote the answer down. Nothing was built, because
+  the answer was that there is nothing to build.
+- [x] **2. `billing_hands()` refuses an automated seat.** Step 1 says where
   the hole actually is. It is **not** the tables, which already refuse a
   system seat on every write. It is that the money functions are
   `SECURITY DEFINER`, so they run as the definer and RLS does not apply to
@@ -78,7 +80,11 @@ are not wrong; they are what happened.
   already calls it, so this is the test the schema already has rather than a
   new one. Thirteen functions change and no policy does.
 
-- [ ] **3. `close_empty_coaching_months` goes through
+  Done in `8c53c31`. Proved against the live database before and after, in a
+  rolled-back transaction: the automated Billing seat went from reaching the
+  row lookup to being refused by all three money functions, and the real
+  Billing seat still reaches the row lookup.
+- [x] **3. `close_empty_coaching_months` goes through
   `set_authorization_status` and records itself as the actor.** This is the
   design decision of the push: the function the job must call is gated on
   `billing_hands()`, and step 1 makes that gate refuse everything without a
@@ -91,12 +97,22 @@ are not wrong; they are what happened.
   the system path, the job can close an empty month, and the event row says
   which job did it.
 
-- [ ] **4. The suite, and the four rows left alone.** `verify_warrants`,
+  Done in `8c53c31`. `writing_as_the_database()` turned out to be the test the
+  schema already had - `current_user = 'postgres'` and no staff seat - so the
+  system path is the one that already existed rather than a new flag. The
+  trigger was left alone: it already writes the event row, so what was missing
+  was only the name, and the job fills that in on the row it has just written.
+  Driven 400 days forward it closed 14 and named all 14.
+- [x] **4. The suite, and the four rows left alone.** `verify_warrants`,
   `verify_records_request` and every script that asks who may touch an
   authorization are run before the push, because a change to
   `billing_hands()` is a change to thirteen functions at once. The four
   existing closed rows are not backfilled and not touched.
 
+  Done in `780ccf3`, which is the verify script, plus the suite: **188 of 188
+  passed** in 107.4s of database time, slowest `verify_view_grants` at 22.0s
+  and nothing over 60s. The four closes carrying no person are counted before
+  and after by the new script and are untouched.
 ## The window and the order
 
 Migration-bearing, so the 7pm window, and the migration is applied by hand
