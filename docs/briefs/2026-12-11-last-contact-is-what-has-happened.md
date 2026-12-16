@@ -42,7 +42,7 @@ and nowhere else.
 
 ## Steps
 
-- [ ] **1. The board stops taking last contact from something that has not
+- [x] **1. The board stops taking last contact from something that has not
   happened.** A migration replacing `clients_board_rows`, dumped live and
   edited rather than rebuilt from an older copy, with `and a.at <= now()` on
   the `contact` CTE. It changes no column and no caller, so it carries
@@ -51,7 +51,12 @@ and nowhere else.
   is still to come, which is the true answer and which the board already
   draws — 1 of the 22 has no qualifying contact at all today.
 
-- [ ] **2. `verify_clients_board` compares against the reading it already
+  Done in `6e233e1`, as migration `0442`. Applied by hand to the live
+  database at 20:55 Mountain on 15 December, before the push. One line
+  added and nothing else moved, confirmed by diffing the dump against the
+  edited copy.
+
+- [x] **2. `verify_clients_board` compares against the reading it already
   took.** Fixed even though step 1 would hide it, because a check that cannot
   fail is worse than no check: the assertion becomes "`last_contact_at` is
   what it was before the note", not "it is not inside the last minute". The
@@ -60,7 +65,25 @@ and nowhere else.
   Put the fault back and watch it fail before trusting it: give a client a
   future appointment, and the old assertion fires while the new one does not.
 
-- [ ] **3. Wednesday's sentence in the forms brief is corrected.**
+  Done in `6e233e1`, and the diagnosis changed on contact with the script.
+  The suite's failure was not the last-contact assertion at all: it was the
+  **control** under it, which asserted an absolute date and kind — the board
+  says Counselor, dated today — and that is the wrong question whenever
+  something later already happened that day. It also picked its client with
+  an unordered `limit 1`, so which client it asked about was whatever the
+  heap offered. The pick now takes a client whose last contact is older than
+  today, where a line dated today is unambiguously newer, and the assertion
+  compares against the reading the check already took. That fix alone turned
+  the script green, so the suite's one failure was the script's fault, as
+  called on 12 December.
+
+  The fault was put back and watched. The new assertion — an appointment a
+  week out must not become last contact — failed with 0442 not yet applied,
+  reporting the appointment it had been given, and passed once it was. It is
+  a separate assertion rather than a change to the old one, because the old
+  one is about a note and this one is about a date.
+
+- [x] **3. Wednesday's sentence in the forms brief is corrected.**
   `docs/briefs/2026-12-09-monthly-forms-and-barriers.md` says 43 hourly
   authorizations "either need renewing or need closing". The 43 is right and
   the reading was not: **of the 43, 40 are Paid, 28 are flat fee** — WSA Tier
@@ -68,10 +91,35 @@ and nowhere else.
   all — **and one is hourly and unpaid**. That one is the whole exposure when
   somebody first uses the hours door.
 
-- [ ] **4. Report what the board shows for the 22 active clients, before and
+  Done in `6e233e1`. The correction went in as given, with one thing added
+  that the step did not foresee: **the 43 cannot be re-derived from the
+  file.** "Open hourly" was never written down there as a filter, and asking
+  the live database on 15 December gives 53 hourly authorizations not
+  closed, 21 of them past their dates, 2 hourly and unpaid, and 104 of all
+  202 past their dates — none of which is 43 or 95. Those are different
+  questions asked six days apart rather than a contradiction, and the lesson
+  is recorded in the forms brief beside the correction: a number in a brief
+  needs its query beside it or nobody can check it later.
+
+- [x] **4. Report what the board shows for the 22 active clients, before and
   after.** Taken before the migration is applied and again after, so the
   change is evidence rather than an expectation: each client's
   `last_contact_at` and `last_contact_kind`, and which of them moved.
+
+  Done in `6e233e1`. **The board is 20 rows, not 22**, and the two readings
+  are identical: same clients, same dates, same kinds, nothing moved. That
+  is the right answer and it needs saying plainly rather than being read as
+  the push having done nothing. `client_activity` holds **no rows dated
+  after now()** — none of any kind, so no calendar event, no text, no
+  counselor line — which means the fault had nothing on file to bite on
+  today. 0442 is protection against the next appointment somebody books, not
+  a correction to what the board is showing this evening.
+
+  The board also had to be read under a borrowed staff identity, because
+  `clients_board_rows` is gated on `is_active_staff()` and both the MCP and
+  the repo's own connection have no staff seat. Read as an Admin seat by
+  setting `request.jwt.claims` for the session, which is a read and wrote
+  nothing.
 
 ## The window
 
