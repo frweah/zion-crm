@@ -1389,7 +1389,22 @@ if (process.env.SMOKE_BILLING_EMAIL && process.env.SMOKE_BILLING_PASSWORD) {
   // being turned back by a parse error on the way.
   const NOWHERE = "00000000-0000-4000-8000-000000000000";
   const GONE = /is not on your list any more/;
-  const UNKNOWN = /That authorization does not exist/;
+  /*
+   * What the money functions say to this seat, since 0443 (15 December 2026).
+   *
+   * These three asked for "That authorization does not exist", which is what
+   * record_payment, set_authorization_status and edit_authorization answer
+   * once they are past their gate. This account is the automated Billing
+   * seat, and no automated account touches the money any more, so it does not
+   * get past the gate and never reaches the row lookup. Asserting the refusal
+   * is the stronger question anyway: it proves on every deploy that the gate
+   * is still shut, which is the rule nothing else checks.
+   *
+   * No apostrophe in the pattern on purpose - the sentence is "Billing's, or
+   * an Admin's", and an apostrophe reaches the page HTML-escaped. The two
+   * patterns above avoid one for the same reason.
+   */
+  const REFUSED = /, or an Admin/;
 
   const board = await open("/billing");
   if (!board.ok) {
@@ -1439,7 +1454,7 @@ if (process.env.SMOKE_BILLING_EMAIL && process.env.SMOKE_BILLING_PASSWORD) {
         ),
       );
 
-      // And the three the database answers for itself.
+      // And the three that go to the database, which refuses this seat.
       all.push(
         await invokeOne(
           record,
@@ -1447,7 +1462,7 @@ if (process.env.SMOKE_BILLING_EMAIL && process.env.SMOKE_BILLING_PASSWORD) {
           "record a payment, on a record that is not there",
           (names, inner) => inner.includes('name="received"') && inner.includes('name="amount"'),
           [["auth_id", NOWHERE], ["received", "2026-01-01"], ["amount", "1.00"]],
-          UNKNOWN,
+          REFUSED,
         ),
       );
       all.push(
@@ -1457,7 +1472,7 @@ if (process.env.SMOKE_BILLING_EMAIL && process.env.SMOKE_BILLING_PASSWORD) {
           "set the status, on a record that is not there",
           (names, inner) => inner.includes('name="status"'),
           [["auth_id", NOWHERE], ["status", "Due"]],
-          UNKNOWN,
+          REFUSED,
         ),
       );
       all.push(
@@ -1467,7 +1482,7 @@ if (process.env.SMOKE_BILLING_EMAIL && process.env.SMOKE_BILLING_PASSWORD) {
           "save the record, on a record that is not there",
           (names, inner) => inner.includes('name="funding_source"'),
           [["auth_id", NOWHERE], ["number", "ZQ-SMOKE"]],
-          UNKNOWN,
+          REFUSED,
         ),
       );
     }
