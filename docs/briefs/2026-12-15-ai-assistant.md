@@ -43,7 +43,7 @@ model, and replies. This is the most complex piece and builds last.
   dashboard — Project → Settings → Environment Variables, all three
   environments (Production, Preview, Development). The key comes from the
   Anthropic Console. No push needed; this step gates every step after it.
-  Done by hand in Vercel; no commit.
+  Done outside the repository: the Vercel dashboard.
 
 - [x] **2. Install `@anthropic-ai/sdk`.** `npm install @anthropic-ai/sdk`.
   The SDK goes in `package.json` as a production dependency. This is the only

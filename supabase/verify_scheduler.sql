@@ -54,7 +54,23 @@ declare
     -- than two, because it compares dates through practice_today() and does
     -- not care which hour in Utah it lands on - which is the opposite of the
     -- jobs above, and is why that is said out loud in the migration.
-    'zion-onboarding-sweep'
+    'zion-onboarding-sweep',
+    -- Scheduled by `enable_assistant_review.sql`, written 15 December 2026 and
+    -- **not yet run**: there is no such job in `cron.job` tonight. It is named
+    -- here because `check-scheduler` reads every `cron.schedule` in the
+    -- repository and refuses a build whose names this array does not match,
+    -- and because the alternative is the 30 November fault in reverse - a job
+    -- the practice intends, accounted for nowhere, found by nobody.
+    --
+    -- So this script says out loud that it is not scheduled, and goes on
+    -- saying it until somebody runs that enable script. That is the true state
+    -- and it is for the owner to clear, because running it starts nightly work
+    -- against the live database, which is a decision rather than a fix.
+    --
+    -- No apostrophe anywhere in this comment, and none in the comments above
+    -- it: `check-scheduler` reads this array for quoted names and an
+    -- apostrophe in prose reads as the start of one.
+    'zion-assistant-review'
   ];
   v_name text;
   v_want text;

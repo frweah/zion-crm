@@ -24,6 +24,31 @@ const DIR = path.join(import.meta.dirname, "..", "docs", "briefs");
 const NAME = /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$/;
 const SHA = /`[0-9a-f]{7,40}`/;
 
+/*
+ * A step done outside the repository (owner, 15 December 2026).
+ *
+ * "A step claiming to be done names the commit that did it" was written for
+ * steps that are pushes, and not every step is one. Step 1 of the assistant
+ * brief was adding a key in the Vercel dashboard. Step 4 of the forms brief
+ * was the owner opening a screen as Admin, which no automated account may do
+ * (0295), so it could never have been anything else. Both were genuinely done
+ * and neither has a sha, and this check called both of them a lie.
+ *
+ * So a done step may stand without a commit when it says plainly where it was
+ * done instead. The form is fixed rather than free prose, because a check that
+ * accepted any sentence mentioning Vercel would accept a step that merely
+ * talked about it, and what is wanted is a declaration. Something has to
+ * follow the colon: "Done outside the repository:" on its own is the empty
+ * claim this rule exists to refuse.
+ *
+ * What it deliberately does not do is ask whether the thing was really done.
+ * Nothing in a repository can know that a key reached a dashboard. The sha was
+ * never proof of the work either - only of a push - and the honest version of
+ * this rule is that a done step is accountable, by a commit where one exists
+ * and by a named place where one cannot.
+ */
+const OUTSIDE = /^\s*Done outside the repository:\s*\S/m;
+
 let names;
 try {
   names = (await readdir(DIR)).filter((n) => n.endsWith(".md")).sort();
@@ -94,9 +119,9 @@ for (const name of names) {
     }
     if (marked[1] === "x") {
       done += 1;
-      if (!SHA.test(item.text)) {
+      if (!SHA.test(item.text) && !OUTSIDE.test(item.text)) {
         failures.push(
-          `${name}:${item.n} is marked done and names no commit — resolve the sha and put it in backticks, never typed from memory`,
+          `${name}:${item.n} is marked done and names no commit — resolve the sha and put it in backticks, never typed from memory, or write "Done outside the repository: <where>" for a step no push could do`,
         );
       }
     }

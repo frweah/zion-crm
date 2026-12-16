@@ -255,6 +255,19 @@ the conversation and are supplied when the step runs, and the brief says so.
 `scripts/check-briefs.mjs` holds the shape: the file name carries the date, a
 `## Steps` section lists the steps, every step says whether it is done, and a
 step claiming to be done names the commit that did it — resolved, never typed.
+
+**A step no push could have done says where it was done instead**, in the fixed
+form `Done outside the repository: <where>` (owner, 15 December 2026). Naming
+the commit was written for steps that are pushes and not every step is one:
+step 1 of the assistant brief was adding a key in the Vercel dashboard, and
+step 4 of the forms brief was the owner opening a screen as Admin, which no
+automated account may do at all (0295). Both were done, neither has a sha, and
+the check called them both a lie. The form is fixed rather than free prose,
+because a check that accepted any sentence mentioning Vercel would pass a step
+that merely talked about it; something has to follow the colon. What the rule
+has never done is prove the work happened — a sha only ever proved a push — so
+what it asks for is that a done step be accountable, by a commit where one
+exists and by a named place where one cannot.
 It deliberately does **not** try to detect a name. A check that guessed at a
 name list would pass the week somebody new is referred, and would read as
 enforcement of a rule only a person can keep.
