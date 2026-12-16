@@ -128,7 +128,7 @@ export default function AssistantView() {
         }}
       >
         {messages.length === 0 ? (
-          <p style={{ color: "var(--muted, #6b7280)", margin: 0 }}>
+          <p style={{ color: "var(--muted)", margin: 0 }}>
             Ask about a client, task or message.
           </p>
         ) : (
@@ -148,15 +148,15 @@ export default function AssistantView() {
                   borderRadius: 6,
                   background:
                     m.role === "user"
-                      ? "var(--accent, #4f46e5)"
-                      : "var(--surface-raised, #f9fafb)",
+                      ? "var(--accent)"
+                      : "var(--card)",
                   color:
                     m.role === "user"
-                      ? "var(--on-accent, #fff)"
+                      ? "var(--accent-ink)"
                       : "inherit",
                   border:
                     m.role === "assistant"
-                      ? "1px solid var(--border, #e5e7eb)"
+                      ? "1px solid var(--line)"
                       : "none",
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
@@ -170,9 +170,9 @@ export default function AssistantView() {
         {status && (
           <p
             style={{
-              color: "var(--muted, #6b7280)",
+              color: "var(--muted)",
               margin: "0 0 8px",
-              fontSize: "0.8em",
+              fontSize: "var(--text-md)",
               fontStyle: "italic",
             }}
           >
@@ -182,7 +182,7 @@ export default function AssistantView() {
         {busy && !status && messages[messages.length - 1]?.role !== "assistant" && (
           <p
             style={{
-              color: "var(--muted, #6b7280)",
+              color: "var(--muted)",
               margin: 0,
               fontStyle: "italic",
             }}
@@ -193,7 +193,7 @@ export default function AssistantView() {
       </div>
       <div
         style={{
-          borderTop: "1px solid var(--border, #e5e7eb)",
+          borderTop: "1px solid var(--line)",
           padding: "12px 16px",
           display: "flex",
           gap: 8,
@@ -211,7 +211,7 @@ export default function AssistantView() {
             flex: 1,
             resize: "vertical",
             fontFamily: "inherit",
-            fontSize: "inherit",
+            fontSize: "var(--text-base)",
           }}
         />
         <button

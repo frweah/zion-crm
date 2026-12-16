@@ -93,8 +93,14 @@ if (orphans.length) {
 // "/messages/weekly-updates" since 9 November 2026: the Friday drafts, read
 // and sent one at a time. The three roles that keep client records have it,
 // because approving a text to a client is a decision; Billing does not.
+// "/assistant" since 15 December 2026: the Assistant panel, and everybody's,
+// because looking a client up and drafting a note are things every seat does.
+// It is the second thing in the sidebar to carry that name — the external
+// Microsoft 365 Copilot Chat link wore it until the same day, and went, so
+// the name belongs to one screen again (owner, 15 December 2026).
 const EXPECTED = {
   Admin: [
+    "/assistant",
     // "/client-reports" since 20 November 2026: the reports board, which is
     // everybody's because every active staff member may open, edit, assemble
     // and mark Reviewed on any monthly report. Signing and sending stay
@@ -136,6 +142,7 @@ const EXPECTED = {
   // from the client's own record, which they still reach. What they no longer
   // have is a screen of blank forms and a second way to bill.
   "Job Search": [
+    "/assistant",
     "/client-reports",
     "/team-files",
     "/calendar", "/clients", "/counselors", "/dashboard",
@@ -143,6 +150,7 @@ const EXPECTED = {
     "/tasks", "/time-clock", "/updates",
   ],
   Reports: [
+    "/assistant",
     "/client-reports",
     "/team-files",
     // "/admin/offers" since 7 December 2026: the only screen under Admin this
@@ -157,6 +165,7 @@ const EXPECTED = {
     "/time-clock", "/updates",
   ],
   Billing: [
+    "/assistant",
     "/client-reports",
     "/team-files",
     "/admin/documents",
@@ -278,7 +287,7 @@ if (!problems.length) ok("Case Manager and Job Coach reach neither Admin nor HR,
 // Calendar joined them on 23 November 2026 (ruling 1): it was a tab inside
 // Communication, between a client's texts and the practice's posts, because
 // everything in that group "arrives". What day it is is not a message.
-const HUBS = ["Home", "Clients", "Reports", "My work", "Communication", "Calendar", "Billing", "HR", "Admin"];
+const HUBS = ["Home", "Clients", "Reports", "My work", "Communication", "Calendar", "Assistant", "Billing", "HR", "Admin"];
 const labels = NAV_GROUPS.map((g) => g.label);
 if (labels.join("|") !== HUBS.join("|")) fail(`the sidebar is ${labels.join(" · ")}, not ${HUBS.join(" · ")}`);
 

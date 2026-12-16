@@ -94,11 +94,15 @@ const PATHS: Record<string, React.ReactNode> = {
       <circle cx="18" cy="18" r="2" />
     </>
   ),
-  // A spark: Microsoft 365 Copilot Chat, outside the CRM.
-  copilot: (
+  // A square with a question mark in it, sibling to tasks, which is a square
+  // with a tick: the Assistant is the thing you ask. It replaces the sparkle
+  // the external Copilot link wore, which the screen standard rules out
+  // ("no sparkles") and which said nothing about what the screen does.
+  assistant: (
     <>
-      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
-      <path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M9.6 9.3a2.5 2.5 0 1 1 2.9 2.4v1.4" />
+      <path d="M12.5 16.2h.01" />
     </>
   ),
   // Three dots: More, on the phone bar.

@@ -47,7 +47,7 @@ model, and replies. This is the most complex piece and builds last.
 - [x] **2. Install `@anthropic-ai/sdk`.** `npm install @anthropic-ai/sdk`.
   The SDK goes in `package.json` as a production dependency. This is the only
   dependency change Phase A needs.
-  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
+  Commit: `71edae6e690bb520cd6d001fccd1f94d03c25e4a`
 
 - [x] **3. Create the streaming chat route.** `app/api/assistant/chat/route.ts`
   — a Next.js Route Handler that accepts `POST` with `{ messages, context }`,
@@ -55,7 +55,7 @@ model, and replies. This is the most complex piece and builds last.
   `stream: true`, and pipes the stream back as a readable response. The route
   reads the signed-in staff member's identity from the session and passes it
   to each tool call so RLS applies. No migration; no Admin contact.
-  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
+  Commit: `71edae6e690bb520cd6d001fccd1f94d03c25e4a`
 
 - [x] **4. Define the CRM tools.** Five tools for Phase A, each a thin wrapper
   around a Supabase RPC or query:
@@ -69,7 +69,7 @@ model, and replies. This is the most complex piece and builds last.
     clients whose last contact was inbound and no outbound has happened since.
   Each tool uses the staff member's JWT, not the service role. The tool
   definitions live in `lib/assistant/tools.ts`.
-  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
+  Commit: `71edae6e690bb520cd6d001fccd1f94d03c25e4a`
 
 - [x] **5. Build the chat panel on the Assistant screen.** A React component
   that calls `POST /api/assistant/chat`, streams the response, and renders
@@ -78,7 +78,7 @@ model, and replies. This is the most complex piece and builds last.
   — `--text-*` scale, no new typeface, no emoji, no decoration. The send
   button says "Send" and the input placeholder says something a colleague
   would say, not a sales line.
-  Commit: 71edae6e690bb520cd6d001fccd1f94d03c25e4a
+  Commit: `71edae6e690bb520cd6d001fccd1f94d03c25e4a`
 
 - [ ] **6. Phase B: flag unreplied threads.** A route at
   `POST /api/jobs/assistant-review` that the pg_cron scheduler calls nightly.

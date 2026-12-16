@@ -163,24 +163,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             still opens the same screen over whatever page somebody is on,
             which is the door that mattered. */}
 
-        {/* Microsoft 365 Copilot Chat: the one AI tool client information may
-            go into (data-handling policy, rule 2). It opens in a new tab,
-            outside the CRM; nothing from here is sent to it. */}
-        <hr className="side-rule" />
-        <a
-          className="navb side-external"
-          href="https://m365.cloud.microsoft/chat"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Microsoft 365 Copilot Chat - opens in a new tab"
-          aria-label="Assistant: Microsoft 365 Copilot Chat, opens in a new tab"
-        >
-          <NavIcon name="copilot" />
-          {/* A plain noun in the sidebar; the tooltip and the label for a
-              screen reader still name what it opens, because somebody
-              should know they are leaving for a Microsoft product. */}
-          <span className="side-label">Assistant</span>
-        </a>
+        {/* The Microsoft 365 Copilot Chat link stood here until 15 December
+            2026, labelled "Assistant" and opening in a new tab. The panel on
+            /assistant takes the name and the link goes (owner, 15 December
+            2026), because two sidebar entries called Assistant is one of
+            them being in the wrong place. The separating rule goes with it:
+            the group list now runs straight into the person's own block.
+
+            Data-handling policy rule 2 still names Copilot as the only AI
+            tool client information may be entered into, and names the
+            sidebar link as the way to it. Both halves of that sentence are
+            now out of date and the policy is the owner's to rewrite, not
+            this file's. */}
 
         <div className="roleblock">
           <div className="who side-label">{staff.name}</div>
