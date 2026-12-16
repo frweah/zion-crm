@@ -367,9 +367,24 @@ being hidden.
   **And 43 of the 95 open hourly authorizations are already past their dates**
   — Job Coaching 15, WSA Tier 2 15, WSA Tier 1 13. Billable hours cannot be
   logged against any of them now, and that is the thing most likely to be met
-  on 15 December when somebody first uses this door in anger. It is not a bug
-  in the guard; it is 43 authorizations that have run out and either need
-  renewing or need closing.
+  on 15 December when somebody first uses this door in anger.
+
+  **Corrected 12 December 2026** (owner). Of those 43, **40 are Paid, 28 are
+  flat fee, and one is hourly and unpaid.** The sentence above was right
+  about the count and wrong about what it meant: these are not 43
+  authorizations that have run out and need renewing or closing, they are
+  overwhelmingly work that is finished and settled, and the hours door would
+  never be pointed at them. **One** is hourly, unpaid and out of date, and
+  that one is the whole of the problem.
+
+  The count also cannot be re-derived from this file, which is the other
+  half of the correction: "open hourly" was never written down here as a
+  filter, so there is nothing to re-run. Asked of the live database on 15
+  December, 53 hourly authorizations are not closed and 21 of those are past
+  their dates, with 2 hourly and unpaid; all 202 authorizations give 104
+  past their dates. Those are different questions asked six days apart
+  rather than a contradiction — and a number in a brief needs the query
+  beside it or nobody can check it later.
 
   **What the four triggers already refuse**, so the build adds to them rather
   than restating them: a date in the future (`practice_today()`, in Mountain

@@ -22,9 +22,12 @@ declare
   v_client uuid;
   v_note   uuid;
   v_task   uuid;
+  v_event  uuid;
   n integer;
   v_text text;
   r record;
+  v_before record;
+  v_after  record;
 begin
   select s.id, s.user_id, s.name into v_staff
     from public.staff s
@@ -175,7 +178,22 @@ begin
   -- there and reported the whole question as unanswerable. It passed for
   -- weeks because the unordered row happened to be on the board, and failed
   -- the day the physical order changed.
-  select b.client_id into v_client from public.clients_board_rows() b limit 1;
+  -- Picked so the control below can decide, which is the fix for 15
+  -- December 2026. A contact_log line carries a date and lands at midnight,
+  -- so against a client who was already texted at six in the evening it is
+  -- not the newest row at all - and asserting that it became "last contact"
+  -- asks a question whose answer is correctly no. The control then reported
+  -- the whole section as unanswerable while nothing was wrong with it.
+  --
+  -- So: a client whose last contact is older than today, where a line dated
+  -- today is unambiguously newer, ordered so it is the same client every
+  -- run rather than whichever row the heap offered.
+  select b.client_id into v_client
+    from public.clients_board_rows() b
+   where b.last_contact_at is null
+      or b.last_contact_at < public.practice_today()::timestamptz
+   order by b.client_id
+   limit 1;
 
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true);
@@ -221,17 +239,74 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims',
     json_build_object('sub', v_staff.user_id, 'role', 'authenticated')::text, true);
-  select count(*) into n from public.clients_board_rows() b
-   where b.client_id = v_client
-     and b.last_contact_at::date = public.practice_today()
-     and b.last_contact_kind = 'Counselor';
+  select b.last_contact_at, b.last_contact_kind into v_after
+    from public.clients_board_rows() b where b.client_id = v_client;
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true);
 
-  if n <> 1 then
-    failures := failures || 'FAILED: a logged counselor contact did not move "last contact" either, so the check above asks the wrong question'::text;
+  -- Compared against the reading this check already took, rather than
+  -- against an absolute date and kind (owner, 12 December 2026). The
+  -- absolute form asked whether the board says Counselor and today, which
+  -- is the wrong question whenever something later already happened today.
+  -- What the control actually has to prove is that the contact moved the
+  -- date the check itself read a moment ago.
+  if v_after.last_contact_kind is distinct from 'Counselor'
+     or v_after.last_contact_at is null
+     or (r.last_contact_at is not null
+         and v_after.last_contact_at <= r.last_contact_at) then
+    failures := failures || format(
+      'FAILED: a logged counselor contact did not move "last contact" past the reading this check already took (was %s, now %s / %s), so the note check above asks the wrong question',
+      coalesce(r.last_contact_at::text, 'nothing'),
+      coalesce(v_after.last_contact_at::text, 'nothing'),
+      coalesce(v_after.last_contact_kind, 'nothing'))::text;
   else
     raise notice 'ok  a counselor contact does move it, which is what makes the line above mean something';
+  end if;
+
+  -- ── 5b. an appointment that has not happened is not contact ─
+  -- The fault 0442 was written for. The contact CTE had no guard on the
+  -- date, so an appointment booked for next week became the client's last
+  -- contact the moment somebody entered it, and the board read as though
+  -- they had been reached. A future appointment is a next step and the
+  -- board already carries one (owner, 11 December 2026).
+  --
+  -- Put the fault back: book one a week out and compare against the reading
+  -- taken a moment before, so this passes only because the guard is there
+  -- and not because today happens to hold no future rows. On 15 December
+  -- 2026 the whole file held none, so an absolute question here would have
+  -- passed with the guard taken straight back out.
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_staff.user_id, 'role', 'authenticated')::text, true);
+  select b.last_contact_at, b.last_contact_kind into v_before
+    from public.clients_board_rows() b where b.client_id = v_client;
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+
+  insert into public.calendar_events (client_id, staff_id, title, starts_at, ends_at)
+  values (v_client, v_staff.id, 'ZZ an appointment next week',
+          now() + interval '7 days', now() + interval '7 days' + interval '1 hour')
+  returning id into v_event;
+
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_staff.user_id, 'role', 'authenticated')::text, true);
+  select b.last_contact_at, b.last_contact_kind into v_after
+    from public.clients_board_rows() b where b.client_id = v_client;
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+  delete from public.calendar_events where id = v_event;
+
+  if v_after.last_contact_at is distinct from v_before.last_contact_at
+     or v_after.last_contact_kind is distinct from v_before.last_contact_kind then
+    failures := failures || format(
+      'FAILED: an appointment a week away became "last contact" (was %s / %s, now %s / %s)',
+      coalesce(v_before.last_contact_at::text, 'nothing'),
+      coalesce(v_before.last_contact_kind, 'nothing'),
+      coalesce(v_after.last_contact_at::text, 'nothing'),
+      coalesce(v_after.last_contact_kind, 'nothing'))::text;
+  else
+    raise notice 'ok  an appointment that has not happened is not last contact';
   end if;
 
   -- ── 6. the next task is the soonest open one ───────────────
