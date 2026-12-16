@@ -420,6 +420,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    key: "assistant",
+    label: "Assistant",
+    items: [
+      { label: "Assistant", href: "/assistant", roles: EVERYONE, note: "Look up clients, check tasks and threads, draft notes." },
+    ],
+  },
+  {
     key: "billing",
     label: "Billing",
     items: [
