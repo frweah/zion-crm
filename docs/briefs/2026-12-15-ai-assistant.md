@@ -39,10 +39,11 @@ model, and replies. This is the most complex piece and builds last.
 
 ## Steps
 
-- [ ] **1. Add `ANTHROPIC_API_KEY` to Vercel.** Done by hand in the Vercel
+- [x] **1. Add `ANTHROPIC_API_KEY` to Vercel.** Done by hand in the Vercel
   dashboard — Project → Settings → Environment Variables, all three
   environments (Production, Preview, Development). The key comes from the
   Anthropic Console. No push needed; this step gates every step after it.
+  Done by hand in Vercel; no commit.
 
 - [x] **2. Install `@anthropic-ai/sdk`.** `npm install @anthropic-ai/sdk`.
   The SDK goes in `package.json` as a production dependency. This is the only
@@ -80,7 +81,7 @@ model, and replies. This is the most complex piece and builds last.
   would say, not a sales line.
   Commit: `71edae6e690bb520cd6d001fccd1f94d03c25e4a`
 
-- [ ] **6. Phase B: flag unreplied threads.** A route at
+- [x] **6. Phase B: flag unreplied threads.** A route at
   `POST /api/jobs/assistant-review` that the pg_cron scheduler calls nightly.
   It reads the threads board (service role, same query as step 4's tool),
   asks the model which clients have waited longest without a reply, and writes
@@ -88,6 +89,7 @@ model, and replies. This is the most complex piece and builds last.
   seven days. The line says what it found and who was asked about it. No Admin
   action; no money; no warrant. A verify script checks that the route exists
   and that the contact-log lines it writes satisfy the existing method check.
+  Commit: `abc78621c9ed0b720b18fee256179349b876e989`
 
 - [ ] **7. Phase C: survey Twilio inbound.** Read the existing Twilio webhook
   handling — `app/api/twilio/` — and the memory entry "No Twilio keys live
