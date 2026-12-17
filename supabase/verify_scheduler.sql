@@ -72,7 +72,43 @@ declare
     -- apostrophe in prose reads as the start of one.
     'zion-assistant-review'
   ];
+  /**
+   * Jobs the practice has decided not to schedule yet, each one a dated
+   * record rather than a comment:
+   *
+   *   'jobname | YYYY-MM-DD | who decided, and why'
+   *
+   * A job that is missing and is not held here fails, as it always did. A job
+   * that is missing and is held passes, and says so every run. The point is
+   * that a suite red on purpose hides the next real failure (owner, 17
+   * December 2026) - twice in one week the only red line was one somebody
+   * meant, and anything arriving behind it would have been read as the same
+   * old news.
+   *
+   * It is deliberately outside `v_expected`: `check-scheduler` reads every
+   * quoted string in that array as a job name and fails a name no file
+   * schedules, so a hold written in there would read as a phantom job.
+   *
+   * A hold with no date, an impossible date or no reason fails, so this
+   * cannot become a line of prose that waves a job through. A hold on a job
+   * that is scheduled fails too - the decision has been overtaken, and the
+   * suite goes red until the record is taken out, which is the smallest
+   * honest cost of keeping it true.
+   */
+  v_held text[] := array[
+    'zion-assistant-review | 2026-12-16 | the owner, until the data-handling policy is settled'
+  -- Cast, so that emptying this list leaves a typed empty array rather than
+  -- one Postgres refuses: taking the last hold out is what somebody does on
+  -- the good day, and it broke this script with a type error until the fault
+  -- was put back and watched.
+  ]::text[];
   v_name text;
+  v_entry text;
+  v_hold text;
+  v_when text;
+  v_why text;
+  v_dt date;
+  v_notes integer := 0;
   v_want text;
   v_n integer;
   v_stuck integer;
@@ -82,14 +118,57 @@ begin
   -- ── every job the practice expects is there, and active ───
   foreach v_name in array v_expected loop
     if not exists (select 1 from cron.job where jobname = v_name) then
-      failures := failures || format(
-        'FAILED: %s is not scheduled. The enable_*.sql for it was written and never run.', v_name);
+      select h into v_hold from unnest(v_held) h
+       where btrim(split_part(h, '|', 1)) = v_name limit 1;
+
+      if v_hold is null then
+        failures := failures || format(
+          'FAILED: %s is not scheduled and nobody has recorded a decision not to. Run its enable script, or record the decision in v_held.', v_name);
+      else
+        v_when := btrim(split_part(v_hold, '|', 2));
+        v_why  := btrim(split_part(v_hold, '|', 3));
+        v_dt   := null;
+        if v_when ~ '^\d{4}-\d{2}-\d{2}$' then
+          -- The shape is not the date. 2026-13-45 passes the pattern and is
+          -- not a day, so it is cast rather than trusted.
+          begin
+            v_dt := v_when::date;
+          exception when others then
+            v_dt := null;
+          end;
+        end if;
+        if v_dt is null or v_why = '' then
+          failures := failures || format(
+            'FAILED: the decision not to schedule %s does not say when and why. The form is "jobname | YYYY-MM-DD | who decided, and why".', v_name);
+        else
+          v_notes := v_notes + 1;
+          raise notice 'note  % is not scheduled, and that was decided on %: %', v_name, v_when, v_why;
+        end if;
+      end if;
     elsif not (select active from cron.job where jobname = v_name) then
       failures := failures || format('FAILED: %s is scheduled and switched off', v_name);
     end if;
   end loop;
+
+  -- A decision overtaken by the job being scheduled after all, and a decision
+  -- about a job this roster does not carry: both are records that have stopped
+  -- being true, and a check that keeps them is a check that lies later.
+  foreach v_entry in array v_held loop
+    v_name := btrim(split_part(v_entry, '|', 1));
+    if exists (select 1 from cron.job where jobname = v_name) then
+      failures := failures || format(
+        'FAILED: %s is recorded as deliberately not scheduled and it is scheduled. Take the record out.', v_name);
+    elsif not (v_name = any (v_expected)) then
+      failures := failures || format(
+        'FAILED: %s is recorded as deliberately not scheduled and the roster does not carry it at all.', v_name);
+    end if;
+  end loop;
+
   if array_length(failures, 1) is null then
-    raise notice 'ok  all % scheduled jobs are there and active', array_length(v_expected, 1);
+    raise notice 'ok  % of the % jobs the practice expects are there and active', array_length(v_expected, 1) - v_notes, array_length(v_expected, 1);
+    if v_notes > 0 then
+      raise notice 'ok  and % is not, by a decision recorded above', v_notes;
+    end if;
   end if;
 
   -- ── and nothing else is ───────────────────────────────────

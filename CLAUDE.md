@@ -144,6 +144,14 @@ asked for by nobody since 1 November, and `verify_scheduler` had been failing
 on a job scheduled on 30 November and never added to its roster. Neither would
 have been found by looking at what had just been written.
 
+**A new script proves the new rule; only the suite proves you did not break an
+old one** (owner, 17 December 2026). 0444 added a column to `payments` and a
+function that writes the correction log, and its own verify script was green
+while two things it had broken were true: the column arrived with no grant, so
+it was closed to every signed-in seat, and `the_ledger_says_who` did not know
+the twelfth function that writes a ledger table. Neither was within a mile of
+what the new script was asked to prove, and both were found by the suite.
+
 **The working day belongs to the practice.** The verify suite and the smoke
 sweeps build fixtures and walk every screen against production, so they do not
 run against it between **7am and 7pm Mountain on a weekday**, and a push in
