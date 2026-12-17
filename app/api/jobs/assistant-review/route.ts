@@ -22,10 +22,19 @@ async function handle(request: NextRequest) {
   }
 
   const admin = createAdminClient();
+  /*
+   * `client_threads_board` is a function, not a view (0379), so it is called
+   * rather than selected from - the same way both screens that read it do.
+   * There is no `needs_reply` column either: which group a thread is in is the
+   * `grp` column, one of "Waiting on approval", "Needs a reply" and "Quiet",
+   * and "needs a reply" is the rule CLAUDE.md records rather than a flag on a
+   * row. Asked of the database rather than guessed: nothing in `pg_class` is
+   * called client_threads_board at all.
+   */
   const { data: threads, error } = await admin
-    .from("client_threads_board")
+    .rpc("client_threads_board", {})
     .select("client_id, client_name, waiting_hours")
-    .eq("needs_reply", true)
+    .eq("grp", "Needs a reply")
     .order("waiting_hours", { ascending: false });
 
   if (error) {

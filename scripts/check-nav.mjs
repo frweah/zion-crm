@@ -154,7 +154,10 @@ const EXPECTED = {
     "/client-reports",
     "/team-files",
     // "/admin/offers" since 7 December 2026: the only screen under Admin this
-    // role reaches, and the queue of offers is Margaret's to work.
+    // role reaches, and the queue of offers is the Billing seat's to work.
+    // Named by the seat rather than the person (owner, 16 December 2026) - the
+    // no-names rule was written for briefs, and a name in a check is a name in
+    // a git history just the same.
     "/admin/offers",
     // "/counselors" since 6 November 2026: Colleagues is a tab of it, and it
     // is the only screen where somebody who is not Admin finds a colleague's
