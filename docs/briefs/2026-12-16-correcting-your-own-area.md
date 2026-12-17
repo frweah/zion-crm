@@ -56,7 +56,7 @@ gets is decided by its own diff, not by this list.
 
 ## Steps
 
-- [ ] **1. A payment is corrected, not removed and put back.** Today only
+- [x] **1. A payment is corrected, not removed and put back.** Today only
   its date can be corrected, and `correct_payment_date` moves
   `authorizations.paid_on` while leaving the payment row's own
   `warrant_date` untouched — so the two disagree afterwards. Amount, warrant
@@ -80,6 +80,36 @@ gets is decided by its own diff, not by this list.
   `current_staff_role() in ('Admin','Billing')` where everything else in the
   area is `billing_hands()`, so the seat holding the `billing`/`edit` grant
   can record a payment and cannot take one back. One word.
+
+  Done in `7ce453c`, with migration 0444 applied to the live database first and
+  `verify_correcting_a_payment.sql` green on it. Three things in this step were
+  not as written here, each settled by asking the database:
+
+  - **There is no `received_on` on `payments`.** `record_payment` writes the day
+    the money arrived into `warrant_date`, the State's date for its own warrant,
+    and into `authorizations.paid_on`, which belongs to the authorization. Ten
+    authorizations carry more than one payment and one carries four, so no single
+    `paid_on` can be a payment's date. The column is its own now (owner, 16
+    December 2026), backfilled from `coalesce(warrant_date, created_at::date)` —
+    **inferred, not evidence**, and the migration says so. A corrected payment's
+    received date wants confirming by hand before anybody reports on it.
+  - **The correction log's vocabulary is a check constraint**, not a convention,
+    and had no word for anything about a payment. It carries six more.
+  - **A warrant number would have leaked into that log.** `was_value` and
+    `new_value` are read by anybody who can open the authorization, so warrant
+    and voucher corrections record whether there is a number, never the number.
+    Admin still gets the values back from the function.
+
+  The field keys are the column names — `warrant_no`, not `warrant` — because an
+  alias is a trap for whoever writes the screen.
+
+  Two faults were put back before this was trusted. The first showed the check
+  naming the wrong reason: `failures || 'text'` resolves as array-to-array and
+  dies as a cast error. The second showed the automated-seat assertion passing
+  with the gate removed — **there are two active system seats with logins, one
+  Billing and one Job Search**, and the script asked whichever sorted first. It
+  asks every one of them now, and with the pre-0444 gate restored it fails with
+  "an automated Billing seat took a payment back".
 
 - [ ] **2. A payment is marked wrong, not deleted.** `remove_payment`
   deletes the row. The correction row survives and says what the amount was,
