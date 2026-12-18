@@ -13,13 +13,21 @@ and the read-only hunt for what ran it — are closed, and their record is
 
 ## The window and the standing authority
 
-Read-only work at any hour. A code-only push at any hour on a green suite. A
-migration between 7pm and 7am, weekends included, because Saturday and Sunday
-are working days at this practice.
+**Superseded 18 December 2026: no migration and no push waits for an hour.**
+Apply when ready, day or night, weekend included. What every migration carries
+instead, without exception: proved before and after in a rolled-back dry run
+*before* it is applied for real; a written rollback — the actual forward
+migration that undoes it, authored beforehand rather than sketched; the full
+suite between migrations and never two before it; one at a time; and the
+screens it could break named in the brief before it is applied.
+
+The script enforcing the old hours outlived the ruling by an afternoon —
+`quiet-window.mjs` was still refusing pushes at half past three on 18 December,
+which is how a retired rule survives. Removed in `e2eb3b3`.
 
 Without asking: push on a green suite, apply a forward migration that
 restores an intended definition, run a read-only survey, and run more than
-one migration in a night, each proved before and after.
+one migration in a sitting, each proved before and after.
 
 Still stop and ask: anything that changes who can see what, any money rule,
 any new capability, anything needing an override.
