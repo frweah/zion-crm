@@ -53,8 +53,15 @@ gap is that the log rotates, which is item 7.
       out loud on their own line rather than passed over: the surname rule
       needs database credentials, and the phone rule needs
       `ZION_CLIENT_PHONE` set where the build can read it.
-- [ ] 2. The repeat claim, proved by failing first. Three payments are
-      waiting on it.
+- [x] 2. The repeat claim, proved by failing first. Three payments are
+      waiting on it. Done in `f5b5a0d`: the status gate was refusing the second
+      payment outright, and underneath it the end-of-function update set
+      `paid_amount` to this payment's amount rather than the sum, which the
+      deferred check would have refused at commit. Both proved by running
+      them, rolled back, before either was changed. The billing letter is
+      not in it — `payments.claim` exists and no function sets one — so a
+      repeat recorded today carries no letter saying which claim it is;
+      that is step 1 of the by-hand brief and belongs to item 3.
 - [ ] 3. Entering and correcting by hand, all seven steps. Two payments that
       cannot be corrected today, and the warrant and voucher fields nothing
       can edit.
