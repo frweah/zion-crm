@@ -52,10 +52,41 @@ export async function whichCarrier(supabase: SupabaseClient<Database>): Promise<
 }
 
 /**
+ * Which carrier carries *this number* (0450).
+ *
+ * The practice-wide switch moves every number at once, which is right for a
+ * cutover and useless for proving one: the proof needs a single handset on
+ * the new carrier while every client on the books carries on as they were.
+ * So a number may have an override, and this is what asks.
+ *
+ * It is the same refusal as above, for the same reason — an answer that
+ * cannot be read is not permission to use the usual carrier — and it goes
+ * through `readSwitch` rather than around it so there is one rule about an
+ * unreadable switch rather than two.
+ *
+ * Routing only. Whether a message may be sent at all was settled before this
+ * is reached, by consent, suppression, the quiet hours and the client's
+ * status, and an override is not permission to text anybody.
+ */
+export async function whichCarrierFor(
+  supabase: SupabaseClient<Database>,
+  phone: string,
+): Promise<Which> {
+  return readSwitch(await supabase.rpc("sms_provider_for", { p_phone: phone }));
+}
+
+/**
  * Whether the live carrier can send at all, in a sentence or not at all.
  *
  * Asked by the sweeps before they walk a list, so a missing key is one line
  * in a cron result rather than one failed message per client.
+ *
+ * Deliberately the practice-wide question, not the per-number one. A sweep is
+ * about to text a list, and there is no single number to ask about. A number
+ * carried by an override to a carrier whose keys are missing still fails, but
+ * it fails one message at a time with the carrier's own sentence, recorded as
+ * Failed and retryable - which is the right size of failure for a case that
+ * only exists while somebody is testing a handset.
  */
 export async function carrierNotReady(supabase: SupabaseClient<Database>): Promise<string | null> {
   const which = await whichCarrier(supabase);
@@ -103,7 +134,7 @@ export async function sendThroughCarrier(
     recipientName: string;
   },
 ): Promise<Carried> {
-  const which = await whichCarrier(supabase);
+  const which = await whichCarrierFor(supabase, params.to);
   if (!which.ok) return { ok: false, error: which.error, carrier: null };
 
   if (which.carrier === "twilio") {

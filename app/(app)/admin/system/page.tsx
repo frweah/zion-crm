@@ -14,6 +14,7 @@ import { SharedMailboxCard, type SharedMailboxRow } from "../../dashboard/shared
 import { WebChatSettingsForm, type WebChatSettings } from "./web-chat";
 import MailboxWatchSection from "./mailbox-watch";
 import { TelephonyForm, type TelephonyChoice } from "./telephony";
+import { NumberOverrides, type Override } from "./number-carrier";
 import { MedicaidForm } from "./medicaid";
 import { ORG } from "@/lib/roles";
 
@@ -35,7 +36,7 @@ export default async function SystemPage({
   const isAdmin = true;
 
   const supabase = await createClient();
-  const [{ data: mileageRates }, { data: mailboxes }, { data: years }, { data: staff }, { data: webChat, error: webChatFailure }, { data: webLive }] = await Promise.all([
+  const [{ data: mileageRates }, { data: mailboxes }, { data: years }, { data: staff }, { data: webChat, error: webChatFailure }, { data: webLive }, { data: overrides }] = await Promise.all([
     isAdmin
       ? supabase.from("mileage_rates").select("effective_from, cents_per_mile, note").order("effective_from", { ascending: false })
       : Promise.resolve({ data: [] }),
@@ -54,6 +55,14 @@ export default async function SystemPage({
     // Live is not a setting: it is whether anybody who takes chats has a
     // window open right now, inside the hours below.
     supabase.rpc("web_chat_live"),
+    // Numbers carried by somebody other than the practice-wide switch
+    // (0450). Admin's to read as well as to write, so a seat that is not
+    // Admin gets no rows rather than an error - and never reaches this
+    // page anyway.
+    supabase
+      .from("sms_number_carrier")
+      .select("phone, provider, note, since, staff_id")
+      .order("since", { ascending: false }),
   ]);
 
   const staffName = new Map(((staff ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
@@ -71,6 +80,20 @@ export default async function SystemPage({
     confirmed_on: y.confirmed_on,
     confirmed_by_name: y.confirmed_by ? (staffName.get(y.confirmed_by) ?? null) : null,
     notes: y.notes,
+  }));
+
+  const overrideRows: Override[] = ((overrides ?? []) as {
+    phone: string;
+    provider: string;
+    note: string;
+    since: string;
+    staff_id: string | null;
+  }[]).map((o) => ({
+    phone: o.phone,
+    provider: o.provider === "twilio" ? "twilio" : "ghl",
+    note: o.note,
+    since: o.since.slice(0, 10),
+    staff_name: o.staff_id ? (staffName.get(o.staff_id) ?? null) : null,
   }));
 
   // A refused read of this table arrives as an empty row rather than as
@@ -164,6 +187,7 @@ export default async function SystemPage({
         <section id="client-line" className="page-section">
           <h2>Client line</h2>
           <TelephonyForm choice={telephony} />
+          <NumberOverrides rows={overrideRows} provider={telephony.provider} />
         </section>
       )}
 

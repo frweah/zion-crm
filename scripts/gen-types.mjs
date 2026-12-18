@@ -531,8 +531,13 @@ const RPC_FUNCTIONS = [
   "clients_i_can_restrict",
   // Moving a payment to the month it actually arrived in (0255).
   "correct_payment_date",
-  // Which carrier the practice texts through (0392).
+  // Which carrier the practice texts through (0392), and which one carries
+  // this particular number (0450).
   "sms_provider",
+  "sms_provider_for",
+  // One rule for what a number looks like, and it is the database's. A second
+  // copy in TypeScript is a second rule, and the two drift.
+  "normalize_phone",
   // Calls in the browser, and what a voicemail is (0394-0395).
   "voice_here",
   "voice_gone",

@@ -558,6 +558,12 @@
       "insert",
       "select"
     ],
+    "sms_number_carrier": [
+      "delete",
+      "insert",
+      "select",
+      "update"
+    ],
     "sms_templates": [
       "delete",
       "insert",

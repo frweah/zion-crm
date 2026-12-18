@@ -4299,6 +4299,7 @@ export type Database = {
           created_at: string;
           claim: string | null;
           invoice_id: string | null;
+          received_on: string | null;
         };
         Insert: {
           id?: string;
@@ -4314,6 +4315,7 @@ export type Database = {
           created_at?: string;
           claim?: string | null;
           invoice_id?: string | null;
+          received_on?: string | null;
         };
         Update: {
           id?: string;
@@ -4329,6 +4331,7 @@ export type Database = {
           created_at?: string;
           claim?: string | null;
           invoice_id?: string | null;
+          received_on?: string | null;
         };
         Relationships: [];
       };
@@ -5472,6 +5475,30 @@ export type Database = {
           media_url?: string | null;
           media_type?: string | null;
           contact_id?: string | null;
+        };
+        Relationships: [];
+      };
+      sms_number_carrier: {
+        Row: {
+          phone: string;
+          provider: string;
+          note: string;
+          since: string;
+          staff_id: string | null;
+        };
+        Insert: {
+          phone: string;
+          provider: string;
+          note: string;
+          since?: string;
+          staff_id?: string | null;
+        };
+        Update: {
+          phone?: string;
+          provider?: string;
+          note?: string;
+          since?: string;
+          staff_id?: string | null;
         };
         Relationships: [];
       };
@@ -9902,6 +9929,10 @@ export type Database = {
       };
       sms_provider: {
         Args: Record<string, never>;
+        Returns: string;
+      };
+      sms_provider_for: {
+        Args: { p_phone: string | null };
         Returns: string;
       };
       sms_segments: {
