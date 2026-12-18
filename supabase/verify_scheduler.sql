@@ -140,6 +140,21 @@ begin
         if v_dt is null or v_why = '' then
           failures := failures || format(
             'FAILED: the decision not to schedule %s does not say when and why. The form is "jobname | YYYY-MM-DD | who decided, and why".', v_name);
+        elsif current_date - v_dt > 30 then
+          /*
+           * A decision that never expires stops being a decision (owner,
+           * 17 December 2026).
+           *
+           * The hold exists so that "not scheduled" can be a recorded choice
+           * rather than a red line nobody reads. Left alone it becomes the
+           * same thing it replaced: a job nothing runs, and a line everybody
+           * has learned to scroll past. Thirty days is long enough to settle
+           * a policy question and short enough that somebody has to look
+           * again. Re-recording it is a decision; letting it sit is not.
+           */
+          failures := failures || format(
+            'FAILED: the decision not to schedule %s was recorded on %s, %s days ago. Re-record it with today''s date, or act on it.',
+            v_name, v_when, current_date - v_dt);
         else
           v_notes := v_notes + 1;
           raise notice 'note  % is not scheduled, and that was decided on %: %', v_name, v_when, v_why;
