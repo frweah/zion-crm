@@ -34,9 +34,6 @@ import {
   DB_TIME_BUDGET_MS,
   NIGHTLY_HOUR,
   PRACTICE_DAY,
-  PUSH_DAY,
-  PUSH_ENDS,
-  PUSH_STARTS,
   SAY_SO,
   WORK_ENDS,
   WORK_STARTS,
@@ -45,10 +42,10 @@ import {
   mountainParts,
   refusal,
   spentLine,
-  windowFor,
-  windowForPush,
 } from "./quiet-window.mjs";
-import { MIGRATIONS, carriesMigration } from "./push-guard.mjs";
+
+/** What a refusal for the hour of the day reads like, wherever it comes from. */
+const CLOCK = /7pm|5pm|the practice is working/;
 
 const problems = [];
 const ok = (m) => console.log(`  ok  ${m}`);
@@ -351,12 +348,10 @@ if (!REFUSED(laptop)) {
 const MAIN = "refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main 0000000000000000000000000000000000000000\n";
 
 const dayPush = run(["scripts/wait-for-deploy.mjs", "--before-push"], { iso: TUE_10_MT, stdin: MAIN });
-if (dayPush.code === 0) {
-  fail("a push to main in the working day is allowed, so it would start a sweep on the practice");
-} else if (!dayPush.out.includes("7pm")) {
-  fail(`a daytime push is refused but not for the hour: ${dayPush.out.trim()}`);
+if (CLOCK.test(dayPush.out)) {
+  fail(`a push to main is still refused for the hour of the day: ${dayPush.out.trim()}`);
 } else {
-  ok("a push to main in the working day waits for the evening");
+  ok("a push to main in the working day is not refused for the hour");
 }
 
 const brokenPush = run(["scripts/wait-for-deploy.mjs", "--before-push"], {
@@ -370,103 +365,30 @@ if (brokenPush.code !== 0) {
   ok("ZION_PUSH_ANYWAY still gets a fix out in the working day");
 }
 
-// ── the narrow window, and what decides which one ────────────
+// ── and a push is not held for the hour at all ──────────
 
 /**
- * A push that carries no migration waits until five rather than seven (owner,
- * 9 December 2026), and one that carries a migration still waits for seven.
+ * A push is not refused for the hour of the day (owner, 18 December 2026).
  *
- * Two windows is a new way to be wrong: the hours can both be right and the
- * *choice* between them wrong, and nothing above this would notice. So after
- * the narrow window's own edges, each window is asked about the one hour that
- * tells them apart - 17:30, which the practice's day refuses and the push's
- * day allows. Collapse the two into one, in either direction, and one of
- * those two assertions fails.
+ * There were two windows here until that ruling - the practice's whole day
+ * for a push carrying a migration, nine to five for a push of code - and
+ * the interesting mistake was never the hours themselves but the choice
+ * between them. The ruling took the choice and the wait together: a
+ * migration is applied when it is ready, and a code push on a green suite
+ * was any-hour already.
+ *
+ * So what is asserted below is the opposite of what was asserted here
+ * before, and it is asserted rather than simply deleted, because a rule
+ * that no longer exists is exactly the kind a later edit restores without
+ * anybody meaning to. 17:30 stays the hour worth asking about: it is the one
+ * hour the two old windows disagreed about, so a half-restored gate shows up
+ * there first.
  */
-const TUE_0859_MT = "2026-12-01T15:59:00Z";
-const TUE_0900_MT = "2026-12-01T16:00:00Z";
-const TUE_1659_MT = "2026-12-01T23:59:00Z";
-const TUE_1700_MT = "2026-12-02T00:00:00Z";
 const TUE_1730_MT = "2026-12-02T00:30:00Z";
 const TUE_0000_MT = "2026-12-01T07:00:00Z";
 const TUE_0100_MT = "2026-12-01T08:00:00Z";
 const TUE_2300_MT = "2026-12-02T06:00:00Z";
 
-{
-  const edges = [];
-  for (const [iso, shouldRefuse, what] of [
-    [TUE_0859_MT, false, "08:59, a minute before the narrow window opens"],
-    [TUE_0900_MT, true, `${PUSH_STARTS}:00, when it opens`],
-    [TUE_1659_MT, true, "16:59, a minute before it closes"],
-    [TUE_1700_MT, false, `${PUSH_ENDS}:00, when it closes`],
-    [SAT_10_MT, false, "10:00 on a Saturday"],
-  ]) {
-    const said = refusal("this push", at(iso), {}, PUSH_DAY);
-    if (Boolean(said) !== shouldRefuse) {
-      edges.push(`${what} should be ${shouldRefuse ? "refused" : "allowed"} and is not`);
-    }
-  }
-  if (edges.length) fail(`for a push carrying no migration: ${edges.join("; ")}`);
-  else ok("the narrow window is open at both edges and closed on a weekend");
-}
-
-if (!refusal("this push", at(TUE_1730_MT), {}, PRACTICE_DAY)) {
-  fail("17:30 is allowed for a push carrying a migration, so the two windows are one window");
-} else if (refusal("this push", at(TUE_1730_MT), {}, PUSH_DAY)) {
-  fail("17:30 is refused for a push carrying no migration, so the narrowing does nothing");
-} else {
-  ok("17:30 waits for the evening with a migration and goes without one");
-}
-
-// Each refusal names the hour it actually lifts at. "After 7pm" from a rule
-// that lifts at five sends somebody away for two hours they did not owe.
-{
-  const withMigration = refusal("this push", at(TUE_1730_MT), {}, PRACTICE_DAY);
-  const without = refusal("this push", at(TUE_10_MT), {}, PUSH_DAY);
-  if (!withMigration?.includes("7pm")) {
-    fail(`a push carrying a migration is not told to come back after 7pm: ${withMigration}`);
-  } else if (!without?.includes("5pm") || without.includes("7pm")) {
-    fail(`a push carrying no migration is not told to come back after 5pm: ${without}`);
-  } else {
-    ok("each window tells somebody to come back at the hour it lifts");
-  }
-}
-
-// Which window, given the three answers the migration test can give.
-if (windowFor() !== PRACTICE_DAY) {
-  fail("the default window is the narrow one, so a caller that says nothing gets the shorter wait");
-} else if (windowForPush(true) !== PRACTICE_DAY) {
-  fail("a push that carries a migration does not get the practice's whole day");
-} else if (windowForPush(null) !== PRACTICE_DAY) {
-  fail(
-    "a push nothing could ask about gets the narrow window — a question that could not be " +
-      "answered is not the answer no",
-  );
-} else if (windowForPush(false) !== PUSH_DAY) {
-  fail("a push known to carry no migration still waits for the practice's whole day");
-} else {
-  ok("only a push known to carry no migration gets the narrow window");
-}
-
-// And what counts as carrying one.
-{
-  const wrong = [];
-  for (const [paths, expected, what] of [
-    [[`${MIGRATIONS}0415_a_thing.sql`, "app/page.tsx"], true, "a push with a migration in it"],
-    [["app/globals.css", "docs/briefs/x.md"], false, "a push of code"],
-    [["supabase\\migrations\\0415_a_thing.sql"], true, "a path written with backslashes"],
-    [["supabase/verify_hours.sql"], false, "a verify script, which is not a migration"],
-    [[`${MIGRATIONS}README.md`], false, "a file in the migrations folder that is not one"],
-    [null, null, "a push nothing could ask git about"],
-    [[], null, "a push whose diff came back empty"],
-    [["", "   "], null, "a diff of nothing but blank lines"],
-  ]) {
-    const said = carriesMigration(paths);
-    if (said !== expected) wrong.push(`${what} reads as ${said} rather than ${expected}`);
-  }
-  if (wrong.length) fail(`the migration test: ${wrong.join("; ")}`);
-  else ok("a migration is recognised by where it lives, and not knowing is its own answer");
-}
 
 // ── the nightly hour is the practice's midnight ──────────────
 
@@ -515,18 +437,23 @@ if (!isNightlyHour(at(TUE_0000_MT))) {
   }
 }
 
-// ── and the push asks git what it carries ────────────────────
+// ── and a push is not held for the hour, whatever it carries ──
 
 /**
- * The window arithmetic above is pure, so the remaining way to get this wrong
- * is for the push itself not to ask. Asked at 17:30, the one hour the two
- * windows disagree about, against three real ranges out of this repository's
- * own history: a commit that touched a migration, a commit that did not, and
- * a pair of shas git cannot resolve at all.
+ * The arithmetic above no longer has a push window to get wrong, so the thing
+ * that could come back is the *question*, and the only place it would come
+ * back is the hook. Three real pushes out of this repository's own history,
+ * each driven at both of the hours the old rule refused: a commit that
+ * touched a migration, a commit that did not, and a pair of shas git cannot
+ * resolve at all.
  *
- * The third is the one that matters most, and it is not hypothetical: the
- * hook is handed the sha the remote holds, and the first push of a branch
- * hands it zeros. Not being able to tell has to mean the longer wait.
+ * The third is the one to watch. Under the old rule it got the longest wait
+ * by design, because a question that could not be answered had not been
+ * answered no - which makes it exactly what a half-finished removal leaves
+ * behind.
+ *
+ * GitHub is pointed at a repository that does not exist, so the only thing
+ * left that could refuse these is the clock.
  */
 {
   const git = (args) => {
@@ -538,12 +465,14 @@ if (!isNightlyHour(at(TUE_0000_MT))) {
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
+  const isMigration = (f) =>
+    f.replace(/\\/g, "/").startsWith("supabase/migrations/") && f.toLowerCase().endsWith(".sql");
 
   const withMigration = git(["log", "-1", "--no-merges", "--format=%H", "--", "supabase/migrations"]);
   let withoutMigration = "";
   for (const sha of git(["log", "-40", "--no-merges", "--format=%H"]).split("\n").filter(Boolean)) {
     const paths = touched(sha);
-    if (paths.length && carriesMigration(paths) === false) {
+    if (paths.length && !paths.some(isMigration)) {
       withoutMigration = sha;
       break;
     }
@@ -553,42 +482,24 @@ if (!isNightlyHour(at(TUE_0000_MT))) {
   const away = { ZION_REPO: "frweah/there-is-no-such-repository" };
 
   if (!withMigration || !withoutMigration) {
-    fail("this repository's history has no commit of each kind, so the push could not be asked what it carries");
+    fail("this repository has no commit of each kind, so the push could not be driven at all");
   } else {
-    const migration = run(["scripts/wait-for-deploy.mjs", "--before-push"], {
-      iso: TUE_1730_MT,
-      stdin: asPush(withMigration, `${withMigration}^`),
-      env: away,
-    });
-    const code = run(["scripts/wait-for-deploy.mjs", "--before-push"], {
-      iso: TUE_1730_MT,
-      stdin: asPush(withoutMigration, `${withoutMigration}^`),
-      env: away,
-    });
-    if (!REFUSED(migration) || !migration.out.includes("7pm")) {
-      fail(
-        "a push carrying a migration is not held at 17:30, so the push is not asking what it carries: " +
-          `${migration.out.trim().split("\n").slice(-1)[0]}`,
-      );
-    } else if (REFUSED(code)) {
-      fail("a push carrying no migration is still held at 17:30, so the narrowing never reaches a real push");
-    } else {
-      ok("at 17:30 a push carrying a migration waits and a push of code goes out");
+    const held = [];
+    for (const [stdin, what] of [
+      [asPush(withMigration, `${withMigration}^`), "carrying a migration"],
+      [asPush(withoutMigration, `${withoutMigration}^`), "of code"],
+      [asPush("1".repeat(40), "0".repeat(40)), "nothing can read"],
+    ]) {
+      for (const [iso, hour] of [
+        [TUE_10_MT, "10:00"],
+        [TUE_1730_MT, "17:30"],
+      ]) {
+        const said = run(["scripts/wait-for-deploy.mjs", "--before-push"], { iso, stdin, env: away });
+        if (CLOCK.test(said.out)) held.push(`a push ${what} is refused at ${hour} for the hour of the day`);
+      }
     }
-  }
-
-  const cannotTell = run(["scripts/wait-for-deploy.mjs", "--before-push"], {
-    iso: TUE_1730_MT,
-    stdin: asPush("1".repeat(40), "0".repeat(40)),
-    env: away,
-  });
-  if (!REFUSED(cannotTell) || !cannotTell.out.includes("7pm")) {
-    fail(
-      "a push whose contents git cannot work out is let through at 17:30 — not being able to tell " +
-        "has become the answer no",
-    );
-  } else {
-    ok("a push nothing can read waits for the practice's whole day");
+    if (held.length) fail(held.join("; "));
+    else ok("a push goes out at 10:00 and at 17:30, carrying a migration or not or unreadable");
   }
 }
 
@@ -658,7 +569,7 @@ for (const name of (await readdir(SCRIPTS)).filter((n) => n.endsWith(".mjs"))) {
   if (name === "quiet-window.mjs" || name === "check-quiet-window.mjs") continue;
   const src = await readFile(new URL(name, SCRIPTS), "utf8");
   if (
-    /\b(7am|19\s*&&|WORK_STARTS\s*=|WORK_ENDS\s*=|PUSH_STARTS\s*=|PUSH_ENDS\s*=|NIGHTLY_HOUR\s*=)/.test(src)
+    /\b(7am|19\s*&&|WORK_STARTS\s*=|WORK_ENDS\s*=|NIGHTLY_HOUR\s*=)/.test(src)
   ) {
     elsewhere.push(name);
   }

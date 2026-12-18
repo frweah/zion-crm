@@ -154,8 +154,9 @@ what the new script was asked to prove, and both were found by the suite.
 
 **The working day belongs to the practice.** The verify suite and the smoke
 sweeps build fixtures and walk every screen against production, so they do not
-run against it between **7am and 7pm Mountain on a weekday**, and a push in
-that window waits for the evening — a push starts a sweep. On 30 November 2026
+run against it between **7am and 7pm Mountain on a weekday**. A push waited
+for the evening too, because a push starts a sweep; the paragraph below says
+why it no longer does. On 30 November 2026
 that traffic arrived on a database already labouring: from 10:01 Mountain,
 PostgREST could not reload its schema cache, the pooler could not run its
 authentication query, six pg_cron jobs reported "job startup timeout", and a
@@ -164,25 +165,31 @@ of `pg_stat_statements` being read under an exclusive lock — but the suite and
 the sweeps were queued behind it and adding to it, while the owner was
 deciding what to believe and the practice was trying to work.
 
-**A push of code waits until 5pm; a push carrying a migration waits for 7pm**
-(owner, 9 December 2026). The reason for the rule has not changed — a push
-starts a check that touches production — but what it starts is smaller than it
-was: the screen timing has moved off the push and on to one nightly run, so
-what a push pays for now is the build and the sweep. A migration keeps the
-whole day, because the expensive half of a migration is not the sweep at all:
-it is applied by hand against the live database before the push that needs it,
-and nothing rolls that back. Which window a push gets is decided by whether
-its own diff touches `supabase/migrations`, and **a push whose contents cannot
-be worked out gets the longer wait** — git could not resolve the shas, or it
-is the first push of a branch, and a question that could not be answered has
-not been answered "no". The hours are `PRACTICE_DAY` and `PUSH_DAY` in
-`quiet-window.mjs`; the migration test is `carriesMigration` in
-`push-guard.mjs`, because what a migration is belongs to the repository and
-what time it is belongs to the practice. `check-quiet-window` asks both
-windows at both of their edges, then asks each of them about 17:30 — the one
-hour that tells them apart — and drives a real push of each kind out of this
-repository's own history, because the way to get two windows wrong is to have
-both sets of hours right and the choice between them wrong.
+**No push waits for an hour** (owner, 18 December 2026). A migration is
+applied when it is ready, day or night and weekend included, and a code push
+on a green suite was any-hour already. What each migration carries instead is
+in **The forward plan** below: a rolled-back dry run before it is applied for
+real, a rollback migration authored first rather than sketched, the full suite
+between migrations and never two before it, one at a time, and the screens it
+could break named in the brief beforehand. Anything that changes who can see
+what still stops and asks first, which was never a rule about the clock.
+
+The push had been refused for the hour since 30 November and, from 9 December,
+for a shorter hour when it carried no migration. What removing that found is
+worth keeping: by 18 December the ruling had been given and `quiet-window.mjs`
+was still refusing pushes at half past three in the afternoon, so **the script
+was the thing enforcing a rule nobody held any more** — which is the quietest
+way for one to survive, and an argument for deleting the hours rather than
+widening them. `PUSH_DAY`, `PUSH_STARTS`, `PUSH_ENDS`, `windowFor` and
+`windowForPush` are gone, `wait-for-deploy --before-push` no longer asks the
+clock at all, and `carriesMigration` went with them, because what a push
+carried was only ever used to pick between two windows and there is one left.
+`check-quiet-window` now asserts the opposite of what it used to: it drives a
+real push of each kind out of this repository's own history — carrying a
+migration, carrying none, and a pair of shas git cannot resolve — at 10:00 and
+at 17:30, the hours the old rule refused, and fails if any of the six is held
+for the clock. The suite and the sweeps keep the practice's day, because what
+made *them* expensive has not changed.
 
 **The screen timing is one nightly run, not something every push pays for.**
 It walked every screen twice over for twenty-five minutes behind an
@@ -206,8 +213,10 @@ migration is something being done on purpose and watched, not a sweep — and
 **nothing in `prebuild` may ask the rule**, because prebuild runs inside the
 deployment and a build refused for the hour of the day would make the working
 day unshippable. The sweep a **deployment** starts is let through for the same
-reason: the push already asked, so refusing it would leave an emergency fix
-live with no check at all. That event is `deployment_status` and not `push` —
+reason: refusing it would leave a commit live with no check at all, which is
+worse than the traffic it saves. Until 18 December the reason given was that
+the push had already asked the rule; the push no longer asks anything about
+the hour, and the reason that survives is the unchecked commit. That event is `deployment_status` and not `push` —
 Vercel reports the deployment and the report starts the workflow, so no push
 ever reaches the sweep. The first version of this rule trusted `push`, which
 would have refused every deploy check in the window, and the check asserted

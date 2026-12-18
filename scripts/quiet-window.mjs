@@ -13,12 +13,21 @@
  * not ours - 88 days of pg_stat_statements under an exclusive lock - but the
  * suite and the sweeps were queued behind it and adding to it, and the owner
  * was deciding what to believe while the practice was trying to work. So they
- * do not run against production between 7am and 7pm on a weekday, and a push
- * in that window waits for the evening, because a push starts a sweep.
+ * do not run against production between 7am and 7pm on a weekday. A push in
+ * that window waited for the evening too, because a push starts a sweep; the
+ * paragraph below says why it no longer does.
  *
- * Narrowed on 9 December 2026 for the push alone: a push carrying no
- * migration waits only until 5pm, and one carrying a migration still waits
- * for 7pm. PUSH_STARTS below says why.
+ * A push no longer waits at all (owner, 18 December 2026). The window was
+ * narrowed for a code push on 9 December and removed outright nine days
+ * later: a migration is applied when it is ready, day or night and weekend
+ * included, and a code push on a green suite was already any-hour before
+ * that. By then this file was the thing still enforcing a rule nobody holds,
+ * so the hours for a push are gone from it rather than widened - a rule that
+ * outlives its reason is held by whatever script nobody re-read.
+ *
+ * The suite and the sweeps keep theirs, because what makes them expensive has
+ * not changed: they build fixtures and walk every screen against the live
+ * database, which is what 30 November was about.
  *
  * The emergency is not the exception this rule needs: ZION_PUSH_ANYWAY
  * already covers production being broken. What this needs is the owner saying
@@ -42,56 +51,16 @@ export const WORK_STARTS = 7;
 export const WORK_ENDS = 19;
 
 /**
- * And the narrower window a push gets when it carries no migration (owner,
- * 9 December 2026): 9am up to 5pm.
+ * The one window left, naming the hour its refusal tells somebody to come
+ * back at. The sentence has to say which evening it means, because a refusal
+ * nobody can act on is the fault this whole file exists to avoid.
  *
- * The reason for the original rule has not changed - a push starts a check
- * that touches production, and the practice is working. What changed is how
- * much that check now is. The screen timing walked every screen twice over
- * for twenty-five minutes on every push, and it has moved to one nightly run
- * at midnight; what a push starts is the build and the sweep. So an
- * afternoon push of code is a smaller thing to put on the practice than it
- * was, and it waits until five rather than seven.
- *
- * A push that carries a migration keeps the whole day, because the thing that
- * makes it expensive is not the sweep at all: a migration is applied by hand
- * against the live database before the push that needs it, and that is the
- * half nothing rolls back.
- */
-export const PUSH_STARTS = 9;
-export const PUSH_ENDS = 17;
-
-/**
- * The two windows, each naming the hour its refusal tells somebody to come
- * back at. The sentence has to say which evening it means: "after 7pm" in a
- * refusal that lifts at five sends somebody away for two hours they did not
- * have to wait, and a refusal nobody can act on is the fault this whole file
- * exists to avoid.
+ * There were two of these until 18 December 2026, and a second window was a
+ * second way to be wrong: the hours could both be right and the choice
+ * between them wrong. Nothing chooses now, because a push is not refused for
+ * the hour of the day whatever it carries.
  */
 export const PRACTICE_DAY = { starts: WORK_STARTS, ends: WORK_ENDS, after: "7pm" };
-export const PUSH_DAY = { starts: PUSH_STARTS, ends: PUSH_ENDS, after: "5pm" };
-
-/**
- * Which of the two a push gets.
- *
- * `carriesMigration` defaults to true, and the default is the rule rather
- * than a convenience: where nothing can say what a push contains, the answer
- * is the practice's whole day. A check that could not get an answer has not
- * got the answer "no" - the middleware read an auth error as "revoked" and
- * `getCurrentStaff` read a failed query as "no access", and both signed
- * somebody out.
- */
-export function windowFor({ carriesMigration = true } = {}) {
-  return carriesMigration ? PRACTICE_DAY : PUSH_DAY;
-}
-
-/**
- * The same question asked of the three answers the migration test can give:
- * yes, no, and nothing could say. Only a flat `false` buys the narrow window.
- */
-export function windowForPush(carries) {
-  return windowFor({ carriesMigration: carries !== false });
-}
 
 /**
  * Midnight, Mountain: the hour the nightly screen timing belongs in.
