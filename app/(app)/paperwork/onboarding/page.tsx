@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { fmtStamp, today } from "@/lib/constants";
@@ -53,7 +54,40 @@ const BLANK: Personal = {
   emergency_phone: "",
 };
 
+/**
+ * Temporary, 18 December 2026: what shape the repeated request is.
+ *
+ * A seat on this screen rendered it about four and a half times a second for
+ * sixty-five minutes on 17 December, and again for twenty seconds under
+ * observation on 18 December. In that second burst the page segment
+ * re-rendered eighty-seven times while every fetch in the layout above it ran
+ * twice - which is the shape a server action leaves and not the shape
+ * router.refresh() leaves, because a refresh pulls the layout down with it.
+ * Nothing on this route dispatches an action outside a submit handler, so
+ * which shape it actually is cannot be settled by reading the code. It is
+ * settled by the request saying so itself.
+ *
+ * `next-action` carries the id of the action being invoked, so a loop names
+ * the culprit rather than only its category. `rsc` marks a payload fetch and
+ * `next-router-prefetch` marks a prefetch of one. A plain document load
+ * carries none of the three, so the three together tell the cases apart.
+ *
+ * Nothing identifying is written: header flags and an action id, no seat, no
+ * name, no path of anybody's. It comes out once the shape is known.
+ */
+async function sayWhatThisRequestIs() {
+  const h = await headers();
+  const parts = [
+    `action=${h.get("next-action") ?? "-"}`,
+    `rsc=${h.get("rsc") ?? "-"}`,
+    `prefetch=${h.get("next-router-prefetch") ?? "-"}`,
+    `purpose=${h.get("purpose") ?? "-"}`,
+  ];
+  console.log(`[onboarding-render] ${parts.join(" ")}`);
+}
+
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ step?: string }> }) {
+  await sayWhatThisRequestIs();
   const me = await requireStaff();
   const { step: rawStep } = await searchParams;
   const supabase = await createClient();
