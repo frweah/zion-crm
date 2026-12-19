@@ -29,9 +29,14 @@ const NONE = "00000000-0000-0000-0000-000000000000";
  * and who recorded it. Newest first.
  *
  * No warrant number, no voucher, no stub page. Warrants moved to Admin on
- * 14 November 2026 and `payments.warrant_no`, `warrant_date` and `voucher` are
- * closed to everybody signed in - including Admin, because a column grant is
- * to the one database role every signed-in person shares. So this reads
+ * 14 November 2026, and `payments.warrant_no` and `payments.voucher` carry no
+ * SELECT grant for `authenticated` - the one database role every signed-in
+ * person shares, which is why closing them to Billing closed them to Admin as
+ * well. That was a side effect rather than a ruling, and 0457 gave Admin its
+ * sight back through `payment_warrants_for_admin`, a definer function gated on
+ * `warrant_hands()`; the columns themselves stay shut, so that function is the
+ * only way in. Nothing on this screen calls it. `warrant_date` was never one
+ * of the two - it is granted, and read below. So this reads
  * `payments_for_billing`, which answers with the outcome and nothing else, and
  * the day comes back as `paid_on` because that is what it is: `warrant_date`
  * carries the day the money arrived for a payment recorded by hand, and the

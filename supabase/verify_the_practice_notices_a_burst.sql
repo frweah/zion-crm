@@ -201,6 +201,52 @@ begin
     raise exception '12: the render-loop shape was not reported as one screen';
   end if;
   raise notice '12: one table read far above its usual is still reported as a screen';
+
+  -- ── 13. the report says what else was running, and decides nothing on it ───
+  --
+  -- Owner, 19 December 2026: "ATTRIBUTE, never suppress. A suppression rule
+  -- would hide the one broad burst that is real." So the two halves are asked
+  -- together: a broad burst beside a verify run is still filed AND names it,
+  -- and a broad burst with no verify run near it is filed with no clause. A
+  -- check that only asked the first would pass a function that had quietly
+  -- started swallowing the second.
+  delete from public.read_rate_samples;
+  delete from public.problem_reports where what like 'Read volume is up across%';
+  delete from public.practice_health where kind = 'verify';
+
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_wide_' || n, 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+    from generate_series(1, 8) as n, generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_wide_' || n, 1044 + 1900, now() from generate_series(1, 8) as n;
+
+  insert into public.practice_health (kind, at, ok, detail, recorded_by)
+  values ('verify', now() - interval '2 minutes', true, 'fixture', 'fixture');
+
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '13: a broad burst beside a verify run filed % reports', v_rows;
+  end if;
+  if not exists (select 1 from public.problem_reports
+                  where what like 'Read volume is up across%'
+                    and what like '%A verify run finished at%') then
+    raise exception '13: the broad report did not name the verify run beside it';
+  end if;
+  raise notice '13: a broad burst beside a verify run is reported, and says so';
+
+  delete from public.problem_reports where what like 'Read volume is up across%';
+  delete from public.practice_health where kind = 'verify';
+
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '13: a broad burst with no verify run filed % reports', v_rows;
+  end if;
+  if exists (select 1 from public.problem_reports
+              where what like 'Read volume is up across%'
+                and what like '%verify run%') then
+    raise exception '13: the report named a verify run that is not on the record';
+  end if;
+  raise notice '13: and with no verify run near it the same burst is reported with no clause';
 end $$;
 
 select 'THE PRACTICE NOTICES A BURST VERIFIED' as verified;
