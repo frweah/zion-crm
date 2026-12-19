@@ -98,7 +98,7 @@ later reads the payments-side trigger as the thing doing the work.
   left open. A reused letter is refused by name, and the five-positional-argument
   shape `bulk_mark_paid` uses still resolves.
 
-- [ ] **2. Refuse a duplicate unless somebody says it is a second claim.** The
+- [x] **2. Refuse a duplicate unless somebody says it is a second claim.** The
   rule as the owner gave it: same authorization, same amount and same warrant —
   or same amount and same date where the warrant is blank — is refused unless
   the caller passes the claim letter that says plainly it is a repeat. Nine
@@ -132,6 +132,18 @@ later reads the payments-side trigger as the thing doing the work.
   refusal first would have been a refusal nobody could answer, which is the
   thing the 23 November rule exists to prevent. The ruling numbered them the
   other way round; the dependency is the reason they went in this order.
+
+  Done in `6e49697` (0456). The refusal went on both doors: `record_payment`,
+  which the rule was written for, and `correct_payment`, which never carried
+  0448's reused-letter check and so could have put one letter on two payments
+  and hand-built the state the other door refuses. The dry run put both faults
+  back and watched them - the same payment recorded twice, and the correction
+  path lettering both rows A - then asked eleven questions of the new pair,
+  including the A/B group the owner named: a lettered second payment is still
+  refused while the first carries none, and once both carry a letter, A, B and
+  C are each accepted. A lower-case letter is refused in a sentence rather than
+  by the column's own constraint, which would have shown somebody the words
+  `payments_claim_is_a_letter`.
 
 - [x] **3. Correct a payment, not just its date.** `correct_payment_date` takes
   an **authorization**, requires its status to be Paid, and moves
