@@ -56,7 +56,33 @@ deployment went live. Nobody reported it. Nobody was meant to know.
       If another is tried, the owner's own Admin seat goes first: a stale
       client against a current deployment would reproduce there too, and only
       if it does not is the other seat's step state implicated.
-- [ ] D. An alarm on request volume, so the next one reports itself. Ahead of
+
+      **What the logging has said since**, read on 19 December: four records
+      in twenty-four hours, all four inside twenty-one seconds, and every one
+      of them `action=- rsc=- prefetch=-`. Not one request to this route in a
+      day carried an RSC header. That matters more than the count, because both
+      standing candidates carry one: a server-action loop names the action in
+      `next-action`, and a `router.refresh()` loop fetches the payload with
+      `rsc`. Whatever repeated on 17 December, the only repetition that has
+      been caught since is the browser asking for the whole document again,
+      which is neither of them. The loop is still not explained and this step
+      stays open; what has changed is that the two shapes most of the reading
+      was aimed at are now evidence against rather than hypotheses.
+
+      One defect in the file is fixed on its own merits rather than as the
+      loop's cause, which the owner asked for separately and which this does
+      not close C with. The page awaited `finishIfDone` in the middle of its
+      render, so every load by a seat that had finished and not been marked ran
+      `refresh_onboarding` and then sent an email to every active Admin, with
+      the response held open on both. It is in `after(...)` now, which Next runs
+      once the response has gone, and the call stays on the page rather than
+      moving into the six step actions - the tax form is signed on Paperwork,
+      and a step finished anywhere still has to finish the walkthrough.
+      `scripts/check-render-writes.mjs` holds the rule for every page and
+      layout, with the fault put back three ways: the write returned to the
+      render, a bare `.insert(` in another page, and an allowance left behind
+      after its file stopped writing.
+- [x] D. An alarm on request volume, so the next one reports itself. Ahead of
       0448 and 0449 in the queue. See **The alarm** below.
       Built as 0451 and applied, with its rollback authored first and a dry run
       generated from the migration. **Not finished**: the suite then failed it
@@ -67,6 +93,22 @@ deployment went live. Nobody reported it. Nobody was meant to know.
       beat ten times itself to be noticed, and the verify script's fixture
       happened to carry enough samples to pass. That is three faults in one
       migration found by three different checks, and none by reading it.
+
+      Done in `df33d3a` (0451 and 0453) and `562bb3c` (0454). 0453 closed both
+      of the suite's findings: three definer functions every signed-in seat
+      could call, and a table the system account could still be made to write
+      through. Proving it turned up a fourth fault nothing had caught -
+      `authenticated` held INSERT, UPDATE and DELETE on the samples table
+      despite the migration granting only SELECT, so the seat was being refused
+      only because no permissive policy happened to exist. Then the fault was
+      put back on the alarm itself, as ordered, and it filed thirty-six problem
+      reports in fifteen minutes - one per table, thirty of them about the
+      verify suite's own run. 0454 split narrow from broad: five tables or
+      fewer is one report naming them, more than five is one report saying read
+      volume is up across N tables. The thirty-six were resolved with a note
+      rather than deleted. The alarm has since been watched firing on
+      production against a seeded burst and watched reporting nothing when the
+      seed was taken away.
 
 ## The alarm
 

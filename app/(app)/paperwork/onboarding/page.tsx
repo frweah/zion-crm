@@ -9,6 +9,7 @@ import { W4Form } from "../w4-form";
 import { W9Form } from "../w9-form";
 import { W8BenForm } from "../w8ben-form";
 import { OpenButton } from "../../admin/staff/documents";
+import { after } from "next/server";
 import { finishIfDone } from "./finish";
 import {
   PersonalForm,
@@ -146,8 +147,28 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const open = STEPS.filter((s) => !done.get(s.key));
   const allDone = open.length === 0;
 
-  // Finished just now - on this load, or with the tax form on Paperwork.
-  if (onboarding && !onboarding.completed_at && allDone) await finishIfDone(me.id, me.name);
+  /*
+   * Finished just now - on this load, or with the tax form on Paperwork.
+   *
+   * In `after`, which runs once the response has been sent, because what this
+   * does is write and send an email and neither belongs in a render. A render
+   * is not promised to happen once: React may run a server component again,
+   * and the response does not wait for what `after` is given. Before this it
+   * was awaited in the middle of the page, so every load of a finished-but-
+   * unmarked seat held the page open on `refresh_onboarding` and then on an
+   * email to every active Admin.
+   *
+   * The call stays on the page rather than moving into the six step actions,
+   * which is what keeps the sentence above true: the tax form is signed on
+   * Paperwork, not here, and a step finished anywhere still finishes the
+   * walkthrough. `refresh_onboarding` says true only the first time, so a
+   * second load sends no second email.
+   */
+  if (onboarding && !onboarding.completed_at && allDone) {
+    after(async () => {
+      await finishIfDone(me.id, me.name);
+    });
+  }
 
   const current: StepKey | null =
     (STEPS.find((s) => s.key === rawStep)?.key as StepKey | undefined) ?? (open[0]?.key as StepKey | undefined) ?? null;
