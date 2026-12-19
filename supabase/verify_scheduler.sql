@@ -41,6 +41,10 @@ declare
     -- Every quarter hour since 14 Nov 2026 (0346): the recordings waiting to
     -- be sent to Azure, and the jobs waiting for an answer.
     'zion-recordings',
+    -- Every five minutes since 18 December 2026 (0451): the per-table read
+    -- counters, so a burst is noticed rather than stumbled on. Two went
+    -- unnoticed in two days before it existed.
+    'zion-read-rate',
     -- Scheduled by 0415 on the night of 30 Nov 2026 and left out of this
     -- roster, so this script failed from its first run the next morning and
     -- went on failing for two days. The second half of this check was doing

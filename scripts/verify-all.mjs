@@ -30,7 +30,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { hostname, userInfo } from "node:os";
 import pg from "pg";
 
-import { refuseIfWorkingDay, spentLine, DB_TIME_BUDGET_MS } from "./quiet-window.mjs";
+import { spentLine, DB_TIME_BUDGET_MS } from "./quiet-window.mjs";
 
 const DIR = new URL("../supabase/", import.meta.url);
 
@@ -50,10 +50,15 @@ if (!config.host || !config.password) {
   process.exit(2);
 }
 
-// The working day belongs to the practice (30 November 2026, and
-// scripts/quiet-window.mjs says why). Asked before the connection, because
-// the point is not to open one.
-refuseIfWorkingDay("the verify suite");
+// The suite has no window (owner, 18 December 2026). There was a
+// `refuseIfWorkingDay("the verify suite")` here, and on 18 December it held
+// the whole queue for four hours waiting on a question the owner had never
+// actually ruled on - his words were "that was mine, not a ruling". The hours
+// for the suite are deleted rather than widened, for the same reason the
+// push's were: a rule that outlives its reason is held by whatever script
+// nobody re-read. The smoke sweeps still keep the practice's day, because
+// what made THEM expensive has not changed - they walk every screen against
+// production, where the suite builds fixtures and rolls them back.
 
 const names = (await readdir(DIR)).filter((n) => /^verify_.*\.sql$/.test(n)).sort();
 const client = new pg.Client(config);

@@ -1,0 +1,151 @@
+-- The practice notices a burst
+--
+--   node --env-file=.env.local scripts/run-sql.mjs supabase/verify_the_practice_notices_a_burst.sql
+--
+-- The standing check for 0451. Two bursts went unnoticed in two days because
+-- nothing was counting; this asks whether the thing that counts them is still
+-- there, still scheduled, and still able to tell the difference between a busy
+-- table and a burst.
+--
+-- The alarm's own arithmetic is the part worth testing, because it is the part
+-- that will be wrong quietly. A floor alone alarms on any quiet table having a
+-- busy minute; a multiple alone alarms on a table that normally answers twice.
+-- Both are asked here, each with the other's case put to it.
+
+begin;
+
+do $$
+declare
+  v_job     int;
+  v_rows    int;
+  v_secdef  boolean;
+begin
+  -- ── 1. it is still scheduled, and still often enough ────
+  select count(*) into v_job from cron.job where jobname = 'zion-read-rate' and active;
+  if v_job <> 1 then
+    raise exception '1: zion-read-rate is not scheduled and active, so nothing is counting';
+  end if;
+  raise notice '1: zion-read-rate is scheduled and active';
+
+  -- ── 2. and the sample cannot be written by a seat ───────
+  --
+  -- A seat that could write here could cover a burst by putting a quiet number
+  -- over a loud one, which would be worse than not counting at all.
+  if not (select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
+           where n.nspname='public' and c.relname='read_rate_samples') then
+    raise exception '2: row level security is off on read_rate_samples';
+  end if;
+  if has_table_privilege('authenticated', 'public.read_rate_samples', 'insert')
+     and exists (select 1 from pg_policy p join pg_class c on c.oid=p.polrelid
+                  where c.relname='read_rate_samples' and p.polcmd='a'
+                    and coalesce(pg_get_expr(p.polwithcheck, p.polrelid),'') not like '%false%') then
+    raise exception '2: a signed-in seat can write a sample, so a burst can be papered over';
+  end if;
+  raise notice '2: samples are read-only to every seat';
+
+  select p.prosecdef into v_secdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname='sample_read_rates';
+  if v_secdef is not true then
+    raise exception '3: sample_read_rates is not SECURITY DEFINER, so the job cannot write its own samples';
+  end if;
+  raise notice '3: the sampler writes as its owner';
+
+  -- ── 4. a sample actually records something ──────────────
+  perform public.sample_read_rates();
+  select count(*) into v_rows from public.read_rate_samples where taken_at > now() - interval '1 minute';
+  if v_rows = 0 then
+    raise exception '4: a sample wrote no rows at all';
+  end if;
+  raise notice '4: one sample recorded % tables', v_rows;
+
+  -- ── 5. a busy table on its own is not a burst ───────────
+  --
+  -- Two samples five minutes apart, both large and both normal for that table.
+  -- The floor is passed and the multiple is not, so nothing alarms. This is the
+  -- case a floor-only alarm gets wrong every afternoon.
+  delete from public.read_rate_samples where relname = 'zz_fixture_busy';
+  insert into public.read_rate_samples (relname, reads, taken_at) values
+    ('zz_fixture_busy',  100000, now() - interval '20 minutes'),
+    ('zz_fixture_busy',  120000, now() - interval '15 minutes'),
+    ('zz_fixture_busy',  140000, now() - interval '10 minutes'),
+    ('zz_fixture_busy',  160000, now() - interval '5 minutes'),
+    ('zz_fixture_busy',  180000, now());
+  if exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_busy') then
+    raise exception '5: a table that is always busy raised an alarm for being busy';
+  end if;
+  raise notice '5: a table that is always busy does not alarm';
+
+  -- ── 6. a quiet table having a quiet minute is not either ─
+  delete from public.read_rate_samples where relname = 'zz_fixture_quiet';
+  insert into public.read_rate_samples (relname, reads, taken_at) values
+    ('zz_fixture_quiet', 10, now() - interval '10 minutes'),
+    ('zz_fixture_quiet', 12, now() - interval '5 minutes'),
+    ('zz_fixture_quiet', 80, now());
+  if exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_quiet') then
+    raise exception '6: a quiet table alarmed on 68 reads, which is noise';
+  end if;
+  raise notice '6: a quiet table having a busier minute does not alarm';
+
+  -- ── 7. and the real shape does ──────────────────────────
+  --
+  -- The numbers are the ones actually seen on 18 December: a table reading a
+  -- handful at a time, then 953 in seven minutes.
+  delete from public.read_rate_samples where relname = 'zz_fixture_burst';
+  insert into public.read_rate_samples (relname, reads, taken_at) values
+    ('zz_fixture_burst',  1000, now() - interval '20 minutes'),
+    ('zz_fixture_burst',  1004, now() - interval '15 minutes'),
+    ('zz_fixture_burst',  1009, now() - interval '10 minutes'),
+    ('zz_fixture_burst',  1013, now() - interval '5 minutes'),
+    ('zz_fixture_burst',  1966, now());
+  if not exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_burst') then
+    raise exception '7: the shape of the 18 December burst raised no alarm';
+  end if;
+  raise notice '7: 953 reads against a usual handful raises the alarm';
+
+  -- ── 8. a counter reset is not a burst ───────────────────
+  --
+  -- `pg_stat_user_tables` can be reset, and the sample after a reset is smaller
+  -- than the one before it. Subtracting gives a large negative, and a check
+  -- that took its absolute value would cry wolf every time somebody reset the
+  -- statistics.
+  delete from public.read_rate_samples where relname = 'zz_fixture_reset';
+  insert into public.read_rate_samples (relname, reads, taken_at) values
+    ('zz_fixture_reset', 5000000, now() - interval '10 minutes'),
+    ('zz_fixture_reset',      12, now() - interval '5 minutes'),
+    ('zz_fixture_reset',      40, now());
+  if exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_reset') then
+    raise exception '8: a statistics reset was reported as a burst';
+  end if;
+  raise notice '8: a statistics reset is not mistaken for a burst';
+
+  -- ── 9. and somebody is told, once ───────────────────────
+  perform public.tell_someone_about_a_burst();
+  select count(*) into v_rows from public.problem_reports
+   where what like 'Unusual read volume on zz_fixture_burst%';
+  if v_rows <> 1 then
+    raise exception '9: the burst was filed % times rather than once', v_rows;
+  end if;
+
+  -- Filed again straight away: still one, because an alarm that files every
+  -- five minutes all afternoon is an alarm somebody turns off.
+  perform public.tell_someone_about_a_burst();
+  select count(*) into v_rows from public.problem_reports
+   where what like 'Unusual read volume on zz_fixture_burst%';
+  if v_rows <> 1 then
+    raise exception '9: the same burst was filed again within the hour (% rows)', v_rows;
+  end if;
+  raise notice '9: the burst is filed once and not again within the hour';
+
+  -- ── 10. filed by the machine, never under a colleague ───
+  if exists (
+    select 1 from public.problem_reports r join public.staff s on s.id = r.staff_id
+     where r.what like 'Unusual read volume on zz_fixture_burst%' and not s.is_system
+  ) then
+    raise exception '10: a machine finding was filed under a real person''s name';
+  end if;
+  raise notice '10: the finding is filed under the system account';
+end $$;
+
+select 'THE PRACTICE NOTICES A BURST VERIFIED' as verified;
+
+rollback;

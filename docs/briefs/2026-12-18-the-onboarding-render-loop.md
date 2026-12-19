@@ -58,6 +58,15 @@ deployment went live. Nobody reported it. Nobody was meant to know.
       if it does not is the other seat's step state implicated.
 - [ ] D. An alarm on request volume, so the next one reports itself. Ahead of
       0448 and 0449 in the queue. See **The alarm** below.
+      Built as 0451 and applied, with its rollback authored first and a dry run
+      generated from the migration. **Not finished**: the suite then failed it
+      twice and both findings are real, so 0453 is written and waiting to be
+      applied. The dry run had already caught a third fault before it went
+      anywhere near production — the alarm took its baseline from a window that
+      included the burst being judged, so with a short history a burst had to
+      beat ten times itself to be noticed, and the verify script's fixture
+      happened to carry enough samples to pass. That is three faults in one
+      migration found by three different checks, and none by reading it.
 
 ## The alarm
 

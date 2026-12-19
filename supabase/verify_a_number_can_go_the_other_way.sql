@@ -72,6 +72,24 @@ begin
   end if;
   raise notice '2: row level security is on and only Admin reads the overrides';
 
+  -- -- 2b. and the function tells a stranger nothing (0452) --------
+  --
+  -- This script connects as the migration runner, which is not a seat and
+  -- carries no JWT. Before 0452 it got a routing answer anyway, which is the
+  -- hole `verify_portal_rls` found: an elevated function over an Admin-only
+  -- table, answering anybody who asked. It is asserted here rather than left
+  -- to the other script, because this is the script somebody will read when
+  -- they change this function.
+  if public.sms_provider_for('+13605550111') is not null then
+    raise exception '2b: a caller who is neither staff nor the service role was given a carrier';
+  end if;
+  raise notice '2b: a caller who is neither staff nor the service role is told nothing';
+
+  -- Everything below asks as the sweeps ask. They send without anybody
+  -- watching, they connect as the service role, and they are the callers whose
+  -- routing must never stop working - so they are the caller this script uses.
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
   -- ── 3. an empty override table changes nothing ─────────────
   select public.sms_provider() into v_switch;
   v_other := case when v_switch = 'twilio' then 'ghl' else 'twilio' end;
@@ -160,6 +178,8 @@ begin
   end if;
 
   raise notice '7: all % override row(s) on file are matchable, name a known carrier and say why', v_rows - 1;
+
+  perform set_config('request.jwt.claims', '', true);
 end $$;
 
 select 'A NUMBER CAN GO THE OTHER WAY VERIFIED' as verified;

@@ -53,12 +53,23 @@ over for good.
       sends none, and the keyword lists become two lists.
       Done outside the repository: Twilio's published documentation on
       Advanced Opt-Out and on TwiML.
-- [ ] 5. The per-number override, so one handset can be carried by Twilio
+- [x] 5. The per-number override, so one handset can be carried by Twilio
       while every client on the books stays on GoHighLevel. Migration `0450`,
       its rollback authored first, proved in a rolled-back dry run before
       being applied. Then the code that passes a number to it, and an
       Admin-only list on Admin → System → Client line. See **What 0450 could
       break** below.
+      Migration applied and proven from the database, committed in `cec2f00`;
+      the code that passes a number to it, and the Admin-only list, in
+      `da7802c`. **Then the suite failed it**, which is the part worth keeping:
+      `verify_portal_rls` found that `sms_provider_for` was an elevated
+      function any signed-in seat could call with no check of who was calling,
+      so the care taken to make `sms_number_carrier` Admin-only was undone one
+      statement later by a definer function over it. 0450's own verify script
+      was green throughout. Fixed forward by 0452, whose first gate would have
+      broken every unwatched send — the sweeps connect as `service_role` and
+      carry no `auth.uid()`, so a bare `is_active_staff()` check refuses them —
+      and whose dry run is what caught that before it was applied.
 - [ ] 6. The proof on a real handset: a text out, a reply in, STOP recorded
       and consent withdrawn, an outbound refused while withdrawn, START
       recorded and consent restored. Attempted twice on 18 December and

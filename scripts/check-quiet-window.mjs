@@ -232,9 +232,13 @@ function run(args, { iso, env = {}, stdin = "" }) {
  */
 const REFUSED = (r) => r.out.includes("does not run against production in the working day");
 
+// What still keeps the practice's day, and what no longer does.
+//
+// The suite's hours went on 18 December 2026 with the push's. These three did
+// not, and the difference is what they cost: the sweeps walk every screen
+// against production, and the two behaviour checks need two live connections
+// or a real transaction. The suite builds fixtures and rolls them back.
 for (const [label, args, extra] of [
-  ["the verify suite", ["scripts/verify-all.mjs"], {}],
-  ["the verify suite through run-sql", ["scripts/run-sql.mjs", "supabase/verify_hours.sql"], {}],
   ["the hours race check", ["scripts/check-hours-race.mjs"], {}],
   ["the end-of-day check", ["scripts/check-end-of-day.mjs"], {}],
   ["the smoke sweep", ["scripts/smoke.mjs"], {}],
@@ -255,12 +259,33 @@ for (const [label, args, extra] of [
   ok(`${label} refuses at 10:00 and goes ahead at 19:30`);
 }
 
-// The owner saying so reaches the entry point, not just the module.
-const toldTo = run(["scripts/verify-all.mjs"], { iso: TUE_10_MT, env: { ZION_DAYTIME_OK: "1" } });
+// And the suite is not held for the hour, at either end of the day.
+//
+// Asserted the opposite way round from the three above, and driven through the
+// real entry points rather than the module, because the module answering
+// correctly is not what the four-hour hold on 18 December was: the hold came
+// from a script still asking.
+for (const [label, args] of [
+  ["the verify suite", ["scripts/verify-all.mjs"]],
+  ["the verify suite through run-sql", ["scripts/run-sql.mjs", "supabase/verify_hours.sql"]],
+]) {
+  const held = [TUE_10_MT, TUE_1930_MT].filter((iso) => REFUSED(run(args, { iso, env: {} })));
+  if (held.length > 0) {
+    fail(`${label} is still refused for the hour at ${held.join(" and ")}`);
+  } else {
+    ok(`${label} is not refused for the hour, morning or evening`);
+  }
+}
+
+// The owner saying so reaches an entry point that still asks, not just the
+// module. It used to be asserted against the verify suite, which no longer has
+// an hour to be let past, so it is asked of the sweep instead - the override
+// has to reach something real or it is not an override.
+const toldTo = run(["scripts/smoke.mjs"], { iso: TUE_10_MT, env: { ZION_DAYTIME_OK: "1" } });
 if (REFUSED(toldTo)) {
-  fail(`${SAY_SO} does not reach the verify suite, so the owner cannot say so`);
+  fail(`${SAY_SO} does not reach the smoke sweep, so the owner cannot say so`);
 } else {
-  ok(`${SAY_SO} reaches the verify suite`);
+  ok(`${SAY_SO} reaches the smoke sweep`);
 }
 
 // A migration is deliberately not a sweep.

@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import pg from "pg";
 
-import { refuseIfWorkingDay, spentLine } from "./quiet-window.mjs";
+import { spentLine } from "./quiet-window.mjs";
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
@@ -19,16 +19,14 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-/**
- * The verify suite does not run against production in the working day (30
- * November 2026). Asked of the files rather than of the caller, because the
- * suite is run through this script as often as through verify-all.mjs - and
- * a migration is deliberately not refused: a migration is a thing the owner
- * is doing on purpose and watching, not a sweep.
+/*
+ * There was a window here too, asked of the file names rather than of the
+ * caller, because the suite is run through this script as often as through
+ * verify-all.mjs. It went with the suite's window on 18 December 2026. A
+ * migration was already never refused - a migration is a thing the owner is
+ * doing on purpose and watching - so with the suite's hours gone this script
+ * asks the clock nothing at all.
  */
-if (files.some((f) => /^verify_.*\.sql$/.test(basename(f)))) {
-  refuseIfWorkingDay("the verify suite");
-}
 
 const config = {
   host: process.env.SUPABASE_DB_HOST,

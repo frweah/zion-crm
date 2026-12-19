@@ -152,11 +152,22 @@ it was closed to every signed-in seat, and `the_ledger_says_who` did not know
 the twelfth function that writes a ledger table. Neither was within a mile of
 what the new script was asked to prove, and both were found by the suite.
 
-**The working day belongs to the practice.** The verify suite and the smoke
-sweeps build fixtures and walk every screen against production, so they do not
-run against it between **7am and 7pm Mountain on a weekday**. A push waited
-for the evening too, because a push starts a sweep; the paragraph below says
-why it no longer does. On 30 November 2026
+**The working day belongs to the practice.** The smoke sweeps walk every
+screen against production, and `check-hours-race` and `check-end-of-day` need
+two live connections or a real transaction, so those three do not run against
+it between **7am and 7pm Mountain on a weekday**. A push waited for the
+evening too, because a push starts a sweep; the paragraph below says why it no
+longer does. **The verify suite does not wait either** (owner, 18 December
+2026) — it builds fixtures and rolls them back, which is not what made the
+sweeps expensive, and on 18 December its window held the whole queue for four
+hours over a question the owner had never ruled on: *"that question sat
+unanswered for four hours and that was mine, not a ruling."* The hours are
+deleted from `verify-all.mjs` and `run-sql.mjs` rather than widened, and
+`check-quiet-window` now asserts the opposite of what it did — it drives both
+suite entry points at 10:00 and at 19:30 and fails if either is held for the
+clock, while still proving the three above refuse at 10:00 and go ahead at
+19:30. `ZION_DAYTIME_OK=1` is asserted against the sweep now, because the
+suite no longer has an hour to be let past. On 30 November 2026
 that traffic arrived on a database already labouring: from 10:01 Mountain,
 PostgREST could not reload its schema cache, the pooler could not run its
 authentication query, six pg_cron jobs reported "job startup timeout", and a
@@ -188,8 +199,44 @@ carried was only ever used to pick between two windows and there is one left.
 real push of each kind out of this repository's own history — carrying a
 migration, carrying none, and a pair of shas git cannot resolve — at 10:00 and
 at 17:30, the hours the old rule refused, and fails if any of the six is held
-for the clock. The suite and the sweeps keep the practice's day, because what
-made *them* expensive has not changed.
+for the clock. The sweeps keep the practice's day, because what made *them*
+expensive has not changed; the suite's own hours went the same evening, for
+the reason the paragraph above gives.
+
+**A new function in `public` is callable by every seat until you say
+otherwise, and `revoke … from public` does not say it** (owner, 18 December
+2026). Supabase sets default privileges granting EXECUTE on new functions in
+`public` to `anon` and `authenticated`, and revoking from PUBLIC does not
+touch a grant made to a named role. So every new function gets an explicit
+`revoke execute … from anon, authenticated`, and **the resulting grant is read
+back from the catalog** — `has_function_privilege`, not the migration's own
+text — because the migration says what was asked for and the catalog says what
+happened. The same is true of a new table: 0451 granted SELECT and
+`authenticated` came out holding INSERT, UPDATE and DELETE as well.
+
+Twice in two migrations. 0450 handed every seat a definer function over an
+Admin-only table and `verify_portal_rls` caught it; 0451 did the same to three
+more and the same check caught those. Both times the migration read as though
+it had closed them, both times the live grant said otherwise, and both times
+the migration's own verify script was green — which is the whole argument for
+asking the catalog rather than re-reading the file. A read-only view has the
+same fault and the same remedy: it arrives writable, and wants
+`security_invoker` set and the write grants revoked.
+
+**Never read the practice's clock by hand. Run `node scripts/now.mjs`.** The
+rule about which zone the hours are in was written down in this file and in a
+memory note that says in bold not to read it with `TZ=America/Denver`, and it
+was read that way twice in two days anyway — 17 December, reported to the
+owner as "the quiet window is open" at 15:10 on his working afternoon, and 18
+December, reported as "past seven, the suite can run" at 16:35. The zone name
+does not resolve in this Git Bash: it falls back to UTC and prints `GMT`,
+which looks like an answer, and because UTC is ahead of Mountain the failure
+always runs the same way — the working day reads as the evening and the thing
+that should have waited goes ahead. Remembering was tried and did not hold, so
+the clock is a command: it reads the zone through `Intl`, which resolves it,
+and asks `quiet-window.mjs` for the window rather than keeping a second copy
+of the hours. No sentence about the practice's clock is written without
+running it first.
 
 **The screen timing is one nightly run, not something every push pays for.**
 It walked every screen twice over for twenty-five minutes behind an
