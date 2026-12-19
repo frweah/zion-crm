@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { setSmsConsent } from "./actions";
 import { retryText, assignTextThread } from "./text-actions";
-import { fmtStamp } from "@/lib/constants";
+import { fmtDay, fmtStamp } from "@/lib/constants";
 
 export type ConsentRow = {
   state: string | null;
@@ -96,7 +96,7 @@ export function TextingPanel({
             ) : consent?.state === "Withdrawn" ? (
               <>
                 <b style={{ color: "var(--bad)" }}>Consent withdrawn</b>
-                {consent.since && ` on ${consent.since.slice(0, 10)}`}. Nothing is sent to{" "}
+                {consent.since && ` on ${fmtDay(consent.since)}`}. Nothing is sent to{" "}
                 {first}.
               </>
             ) : !consent?.client_phone ? (

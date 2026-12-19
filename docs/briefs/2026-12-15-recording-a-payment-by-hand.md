@@ -133,7 +133,7 @@ later reads the payments-side trigger as the thing doing the work.
   thing the 23 November rule exists to prevent. The ruling numbered them the
   other way round; the dependency is the reason they went in this order.
 
-- [ ] **3. Correct a payment, not just its date.** `correct_payment_date` takes
+- [x] **3. Correct a payment, not just its date.** `correct_payment_date` takes
   an **authorization**, requires its status to be Paid, and moves
   `authorizations.paid_on` — it never touches the payment row, so a payment
   dated wrong keeps its wrong `warrant_date`. The live example is the two
@@ -186,6 +186,18 @@ later reads the payments-side trigger as the thing doing the work.
   The warrant number and the voucher are **not** in 0455. They are Admin's by
   the ruling of 14 November and stay so; restoring Admin's own sight of them is
   a separate migration with its own gate.
+
+  Done in `686cae5` (0455). The dry run read six columns before and eight
+  after, and watched a Billing seat get the letter and the day while a
+  non-Billing seat kept its own three payments with null in both - the gate
+  proved by impersonating each candidate seat and asking `billing_hands()`
+  itself, rather than by picking a seat by its role, which would have passed a
+  seat holding the billing area at edit level without anybody noticing. The
+  suite was green at 195 of 195 afterwards. The correction screen gained the
+  letter and a second date, and the existing date field was relabelled
+  **Warrant date**, because it had been labelled "Date received" while writing
+  `warrant_date` - two different days under one name on the one screen that
+  exists to correct them.
 - [ ] **4. Removing a payment keeps the fact that it was recorded.**
   `remove_payment` requires a reason, writes an `authorization_corrections`
   row naming the amount, the day and the person who recorded it, and sets any

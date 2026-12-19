@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Dial } from "../../dial";
 import Link from "next/link";
-import { PRACTICE_TZ, today } from "@/lib/constants";
+import { PRACTICE_TZ, fmtDay, today } from "@/lib/constants";
 import {
   CAN_LOG_CALLS,
   CAN_SEND_TEXTS,
@@ -184,7 +184,7 @@ export function ThreadPanel({
               <span>
                 Text {to?.whose === "Contact" ? `${to.whose_name} (${to.relationship})` : "them"} at{" "}
                 {to?.phone} <Dial phone={to?.phone} label={to?.whose_name ?? undefined} />
-                {to?.since ? ` — agreed ${to.since.slice(0, 10)}` : ""}
+                {to?.since ? ` — agreed ${fmtDay(to.since)}` : ""}
               </span>
               <textarea name="body" rows={3} maxLength={600} required />
             </label>

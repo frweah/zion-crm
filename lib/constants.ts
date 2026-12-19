@@ -472,6 +472,36 @@ export function formatPayRate(rate: number, unit: string): string {
  * old it stops being reassuring and becomes a thing to look into, so it says
  * the day instead and lets the reader decide.
  */
+/**
+ * A day, in Utah, from an instant.
+ *
+ * `iso.slice(0, 10)` is the same answer for most of the day and the wrong one
+ * for the last six or seven hours of it, because the string is UTC and the
+ * practice is not. Nobody noticed while every consent event had been written
+ * during somebody's working afternoon. The two STOP refusals brought onto the
+ * record on 19 December 2026 were honoured by the carrier at 23:00 and 23:07
+ * Mountain, which is the 20th in UTC, so the screen said a client withdrew
+ * consent on a day after the one they did.
+ *
+ * It is the same bug `fmtStamp` and `today()` were each fixed for, in the
+ * same two places those were wrong: a server component renders in the server's
+ * zone, and on Vercel that is UTC.
+ *
+ * For a `date` column there is nothing to convert and slicing is right -
+ * `client_pipeline.stage_since` is one, and is deliberately left alone.
+ */
+export function fmtDay(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: PRACTICE_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 export function fmtAgo(iso: string | null): string {
   if (!iso) return "never";
   const then = new Date(iso).getTime();

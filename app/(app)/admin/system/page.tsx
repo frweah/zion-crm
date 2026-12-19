@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import { today } from "@/lib/constants";
+import { fmtDay, today } from "@/lib/constants";
 import { PageHead } from "../../page-head";
 import SettingsSection from "../settings/section";
 import NoteTemplatesSection from "../note-templates/section";
@@ -92,7 +92,7 @@ export default async function SystemPage({
     phone: o.phone,
     provider: o.provider === "twilio" ? "twilio" : "ghl",
     note: o.note,
-    since: o.since.slice(0, 10),
+    since: fmtDay(o.since),
     staff_name: o.staff_id ? (staffName.get(o.staff_id) ?? null) : null,
   }));
 
