@@ -203,25 +203,31 @@ for the clock. The sweeps keep the practice's day, because what made *them*
 expensive has not changed; the suite's own hours went the same evening, for
 the reason the paragraph above gives.
 
-**A new function in `public` is callable by every seat until you say
-otherwise, and `revoke … from public` does not say it** (owner, 18 December
-2026). Supabase sets default privileges granting EXECUTE on new functions in
+**A new object in `public` — table or function — is open to every seat until
+you say otherwise, and `revoke … from public` does not say it** (owner, 18
+December 2026). Supabase sets default privileges granting new objects in
 `public` to `anon` and `authenticated`, and revoking from PUBLIC does not
-touch a grant made to a named role. So every new function gets an explicit
-`revoke execute … from anon, authenticated`, and **the resulting grant is read
-back from the catalog** — `has_function_privilege`, not the migration's own
-text — because the migration says what was asked for and the catalog says what
-happened. The same is true of a new table: 0451 granted SELECT and
-`authenticated` came out holding INSERT, UPDATE and DELETE as well.
+touch a grant made to a named role. So every new object gets an explicit
+`revoke … from anon, authenticated` naming the privileges it must not have —
+EXECUTE on a function, INSERT, UPDATE and DELETE on a read-only table — and
+**the resulting privileges are read back from the catalog**,
+`has_function_privilege` and `has_table_privilege`, never inferred from the
+migration's own text, because the migration says what was asked for and the
+catalog says what happened.
 
-Twice in two migrations. 0450 handed every seat a definer function over an
-Admin-only table and `verify_portal_rls` caught it; 0451 did the same to three
-more and the same check caught those. Both times the migration read as though
-it had closed them, both times the live grant said otherwise, and both times
-the migration's own verify script was green — which is the whole argument for
-asking the catalog rather than re-reading the file. A read-only view has the
-same fault and the same remedy: it arrives writable, and wants
-`security_invoker` set and the write grants revoked.
+Three times in one evening, which is a rule and not a coincidence. 0450 handed
+every seat a definer function over an Admin-only table and `verify_portal_rls`
+caught it; 0451 did the same to three more and the same check caught those;
+and 0451's table granted SELECT and came out with `authenticated` holding
+INSERT, UPDATE and DELETE as well, which nothing caught — it was found while
+proving the migration that closed the functions, and until then the table was
+refusing writes only because no permissive policy happened to exist. Every
+time the migration read as though it had closed them, every time the live
+grant said otherwise, and every time the migration's own verify script was
+green — which is the whole argument for asking the catalog rather than
+re-reading the file. A read-only view has the same fault and the same remedy:
+it arrives writable, and wants `security_invoker` set and the write grants
+revoked.
 
 **Never read the practice's clock by hand. Run `node scripts/now.mjs`.** The
 rule about which zone the hours are in was written down in this file and in a

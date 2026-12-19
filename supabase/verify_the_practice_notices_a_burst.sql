@@ -144,6 +144,53 @@ begin
     raise exception '10: a machine finding was filed under a real person''s name';
   end if;
   raise notice '10: the finding is filed under the system account';
+
+  -- ── 11. thirty tables at once is the suite, and files ONE ───
+  --
+  -- 0451 filed one report per table and put 36 on the screen in its first
+  -- fifteen minutes, 30 of them about the verify suite reading every table at
+  -- once. 0454 tells the shapes apart: a burst on one table is a screen, a
+  -- burst on thirty is the practice's own tooling. Asserted here rather than
+  -- only in 0454's dry run, because the dry run proves the new rule once and
+  -- the suite is what proves nobody quietly undoes it.
+  delete from public.read_rate_samples;
+  delete from public.problem_reports where what like '%read volume%' or what like 'Read volume%';
+
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_' || t, 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+    from generate_series(1, 31) as t, generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_' || t, 1044 + 90000, now() from generate_series(1, 31) as t;
+
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '11: a burst on 31 tables filed % reports', v_rows;
+  end if;
+  if not exists (select 1 from public.problem_reports where what like 'Read volume is up across 31 tables%') then
+    raise exception '11: a burst on 31 tables was not named as a broad one';
+  end if;
+  raise notice '11: a burst on thirty-one tables files one report, named as the practice''s own';
+
+  -- ── 12. and one table still gets through as a screen ───
+  delete from public.read_rate_samples;
+  delete from public.problem_reports where what like 'Read volume is up across%';
+
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_loop', 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+    from generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  values ('zz_fixture_loop', 1044 + 1900, now());
+
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '12: one table bursting filed % reports', v_rows;
+  end if;
+  if not exists (select 1 from public.problem_reports
+                  where what like 'Unusual read volume on zz_fixture_loop%'
+                    and what like '%likely one screen%') then
+    raise exception '12: the render-loop shape was not reported as one screen';
+  end if;
+  raise notice '12: one table read far above its usual is still reported as a screen';
 end $$;
 
 select 'THE PRACTICE NOTICES A BURST VERIFIED' as verified;
