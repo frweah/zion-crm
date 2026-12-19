@@ -530,6 +530,7 @@ const RPC_FUNCTIONS = [
   // Who may put a restricted document on a client (0203).
   "clients_i_can_restrict",
   // Moving a payment to the month it actually arrived in (0255).
+  "correct_payment",
   "correct_payment_date",
   // Which carrier the practice texts through (0392), and which one carries
   // this particular number (0450).

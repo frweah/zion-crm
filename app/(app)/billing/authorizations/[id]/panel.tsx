@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { SERVICE_TYPES, FUNDING_SOURCES , PRACTICE_TZ } from "@/lib/constants";
 import {
   generateForm,
@@ -13,6 +13,7 @@ import {
   markServiceDelivered,
   resolveZeroHours,
   recordPayment,
+  correctPayment,
   correctPaymentDate,
   editAuthorization,
   setStatus,
@@ -349,11 +350,21 @@ export function RecordPayment({
   amount,
   priced,
   today,
+  invoices = [],
 }: {
   authId: string;
   amount: number;
   priced: boolean;
   today: string;
+  /**
+   * This authorization's invoices, so a payment can say which one it settles.
+   *
+   * Optional, because the client record renders this same form from a list of
+   * authorizations and does not read each one's invoices. A screen that does
+   * not know them offers no invoice field rather than an empty one, and the
+   * billing letter is offered either way.
+   */
+  invoices?: { id: string; number: number | null; amount: number | null }[];
 }) {
   const [state, action, pending] = useActionState(recordPayment, EMPTY);
   return (
@@ -380,9 +391,117 @@ export function RecordPayment({
             required={!priced}
           />
         </label>
+        {/* The billing letter, which USOR writes on the remittance when one
+            authorization is settled in more than one claim. Optional, because
+            most payments settle the whole thing and there is no letter to
+            read. It is what tells a second claim apart from the same payment
+            recorded twice, which is the question the nightly duplicate check
+            asks. */}
+        <label className="field">
+          <span>Billing letter</span>
+          <input name="claim" maxLength={1} placeholder="A" style={{ textTransform: "uppercase" }} />
+        </label>
+        {invoices.length > 0 ? (
+          <label className="field">
+            <span>Against invoice</span>
+            <select name="invoice" defaultValue="">
+              <option value="">Not against one invoice</option>
+              {invoices.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.number ? `Invoice ${i.number}` : "Invoice, unnumbered"}
+                  {i.amount == null ? "" : ` — ${i.amount.toFixed(2)}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
       <button className="btn gold" disabled={pending}>
         {pending ? "Recording…" : "Record the payment"}
+      </button>
+      <Said state={state} />
+    </form>
+  );
+}
+
+/**
+ * Correct a payment that is already on the record.
+ *
+ * The one beside it, `CorrectPaymentDate`, moves the authorization's paid
+ * date and leaves the payment row alone, which is why three payments on file
+ * tonight carry a December date against work delivered months earlier: the
+ * date somebody would correct is not the date that screen corrects.
+ *
+ * Two fields. The warrant number, the voucher, the claim letter and the
+ * received date are correctable in the database and are deliberately not here:
+ * none of them is readable by anybody signed in, because the column grants on
+ * `payments` were taken away when warrants moved to Admin and a column grant
+ * goes to the one role every signed-in person shares. Offering a box over a
+ * value nobody can see is asking somebody to type over something blind.
+ *
+ * The day is `warrant_date`, which on a payment recorded by hand is the day
+ * the money arrived - the same day this screen shows beside the amount.
+ */
+export function CorrectPayment({
+  authId,
+  payments,
+}: {
+  authId: string;
+  payments: { id: string; amount: number; paid_on: string | null }[];
+}) {
+  const [state, action, pending] = useActionState(correctPayment, EMPTY);
+  const [chosen, setChosen] = useState(payments[0]?.id ?? "");
+  const pay = payments.find((p) => p.id === chosen) ?? payments[0];
+  if (!pay) return null;
+
+  return (
+    <form action={action} className="card">
+      <input type="hidden" name="auth_id" value={authId} />
+      {/* What it was, beside what it is being changed to. The action sends a
+          field only where the two differ, so an untouched box writes nothing
+          and puts no row in the correction log. */}
+      <input type="hidden" name="was_amount" value={pay.amount.toFixed(2)} />
+      <input type="hidden" name="was_warrant_date" value={pay.paid_on ?? ""} />
+      <h3 className="h2">Correct a payment</h3>
+      <div className="grid">
+        {payments.length > 1 ? (
+          <label className="field">
+            <span>Which payment</span>
+            <select
+              name="payment_id"
+              value={chosen}
+              onChange={(e) => setChosen(e.target.value)}
+            >
+              {payments.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.amount.toFixed(2)} — {p.paid_on ?? "no date"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <input type="hidden" name="payment_id" value={pay.id} />
+        )}
+        <label className="field">
+          <span>Amount</span>
+          <input
+            key={`a-${pay.id}`}
+            name="amount"
+            inputMode="decimal"
+            defaultValue={pay.amount.toFixed(2)}
+          />
+        </label>
+        <label className="field">
+          <span>Date received</span>
+          <input key={`d-${pay.id}`} type="date" name="warrant_date" defaultValue={pay.paid_on ?? ""} />
+        </label>
+      </div>
+      <label className="field">
+        <span>Why</span>
+        <input name="reason" required placeholder="Dated December, delivered in September" />
+      </label>
+      <button className="btn" disabled={pending}>
+        {pending ? "Correcting…" : "Correct the payment"}
       </button>
       <Said state={state} />
     </form>

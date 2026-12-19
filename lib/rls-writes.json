@@ -511,6 +511,9 @@
       "select",
       "update"
     ],
+    "read_rate_samples": [
+      "select"
+    ],
     "read_receipts": [
       "select"
     ],
@@ -560,6 +563,11 @@
     ],
     "sms_number_carrier": [
       "delete",
+      "insert",
+      "select",
+      "update"
+    ],
+    "sms_number_suppressions": [
       "insert",
       "select",
       "update"

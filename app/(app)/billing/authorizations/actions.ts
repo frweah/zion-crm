@@ -456,17 +456,42 @@ export async function recordPayment(_prev: ActionState, formData: FormData): Pro
     return { error: "That amount does not look like money.", ok: null };
   }
 
+  /*
+   * The billing letter and the invoice, which 0448 made possible to send.
+   *
+   * Until that migration a payment recorded here could carry neither: 31 of
+   * 166 payments have a letter and every one of them arrived through the
+   * workbook import, so the person holding the remittance had no way to say
+   * which claim it was. Both are optional, and both are left out of the call
+   * rather than sent as null when they are blank - `record_payment` refuses a
+   * letter that is not a single letter, and a blank one is not an answer to
+   * that question, it is no question asked.
+   */
+  const claim = String(formData.get("claim") ?? "").trim().toUpperCase();
+  const invoice = String(formData.get("invoice") ?? "").trim();
+
+  if (claim && !/^[A-Z]$/.test(claim)) {
+    return { error: "A billing letter is one letter, A to Z.", ok: null };
+  }
+
   const { error } = await supabase.rpc("record_payment", {
     p_auth: id,
     p_received: received || null,
     p_amount: amount ? Number(amount) : null,
     p_warrant: null,
     p_voucher: null,
+    p_claim: claim || null,
+    p_invoice: invoice || null,
   });
   if (error) return refusal(error.message);
 
   done(id);
-  return { error: null, ok: "Recorded, and this authorization is Paid. Nothing else moved." };
+  return {
+    error: null,
+    ok: claim
+      ? `Recorded as claim ${claim}, and this authorization is Paid. Nothing else moved.`
+      : "Recorded, and this authorization is Paid. Nothing else moved.",
+  };
 }
 
 /**
@@ -675,6 +700,79 @@ export async function correctPaymentDate(
     year: "numeric",
   });
   return { error: null, ok: `Moved to ${moved}, with the reason on the record.` };
+}
+
+/**
+ * Correct one payment: the amount, or the day the money arrived.
+ *
+ * `correctPaymentDate` above moves `authorizations.paid_on` and never touches
+ * the payment row, so a payment dated wrong keeps its wrong date - which is
+ * the live case this is for: payments recorded with a December date against
+ * work delivered months earlier. This one is keyed on the **payment**, which
+ * is the row that is wrong.
+ *
+ * Two fields and no more, and the reason is the boundary rather than a
+ * decision about what is worth correcting. `correct_payment` takes six fields;
+ * the other four - the warrant number, the voucher, the claim letter and the
+ * received date - are not readable by anybody signed in, because the column
+ * grants on `payments` were taken away when warrants moved to Admin and a
+ * column grant is to the one role every signed-in person shares. A form
+ * cannot offer to correct a value it cannot show: the person would be typing
+ * over something they cannot see. Those four wait for a reader that answers
+ * with them, which is a decision about who sees what and so is the owner's.
+ *
+ * The day comes back from `payments_for_billing` as `paid_on` and is
+ * `warrant_date` underneath, which is the column the correction names.
+ */
+export async function correctPayment(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase } = await billingHands();
+  const id = String(formData.get("auth_id") ?? "");
+  const payment = String(formData.get("payment_id") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+
+  if (!payment) return { error: "Choose which payment is wrong.", ok: null };
+  if (!reason) return { error: "Say why it is being corrected. Somebody will ask.", ok: null };
+
+  /*
+   * Only what moved. Each field arrives beside the value it had, and a field
+   * that matches is left out of the call entirely - the database touches only
+   * the keys it is given, so an untouched field writes nothing and logs
+   * nothing. Sending all of them would put a row in the correction log saying
+   * a value changed from itself.
+   */
+  const fields: Record<string, string> = {};
+  for (const key of ["amount", "warrant_date"] as const) {
+    if (!formData.has(key)) continue;
+    const now = String(formData.get(key) ?? "").trim();
+    const was = String(formData.get(`was_${key}`) ?? "").trim();
+    if (now !== was) fields[key] = now;
+  }
+
+  if (fields.amount !== undefined && !/^\d+(\.\d{1,2})?$/.test(fields.amount)) {
+    return { error: "That amount does not look like money.", ok: null };
+  }
+  if (fields.warrant_date !== undefined && fields.warrant_date !== "" &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(fields.warrant_date)) {
+    return { error: "That date does not look right.", ok: null };
+  }
+  if (Object.keys(fields).length === 0) return { error: "Nothing had changed.", ok: null };
+
+  const { data, error } = await supabase.rpc("correct_payment", {
+    p_payment: payment,
+    p_fields: fields,
+    p_reason: reason,
+  });
+  if (error) return refusal(error.message);
+
+  done(id);
+  const moved = ((data ?? []) as { field: string | null }[])
+    .map((c) => c.field)
+    .filter(Boolean);
+  if (moved.length === 0) return { error: null, ok: "Nothing had changed." };
+  return { error: null, ok: `Corrected: ${moved.join(", ")}, with the reason on the record.` };
 }
 
 /**

@@ -38,7 +38,7 @@ over for good.
       active client, and if they re-enrol intake captures consent fresh.
       Done outside the repository: a consent event written against the live
       database on 18 December 2026.
-- [ ] 3. Suppression, so that granting consent again cannot reopen a number
+- [x] 3. Suppression, so that granting consent again cannot reopen a number
       the carrier is holding shut. A withdrawal cannot do this job: `can_text`
       reads the latest event, so a later `Granted` steps over it and the
       number opens. Written as `0450`'s predecessor in the sequence with its
@@ -60,8 +60,11 @@ over for good.
       rail, and the weekly updates page; the new columns are added at the END
       of both views, so a screen selecting by name sees exactly what it saw.
 
-      Applied 18 December 2026 after a rolled-back dry run generated from the
-      migration, with the suite green at 193 of 193 before it.
+      Done in `69f24eb` (0449), after a rolled-back dry run generated from the
+      migration, with the suite green at 193 of 193 before it and 194 of 194
+      after. The seven numbers are loaded: 2 who sent STOP, recorded as the
+      refusal they gave, and 5 the carrier cannot deliver to at all, recorded
+      as the carrier's state with no refusal asserted.
 - [x] 4. Advanced Opt-Out, settled from the documentation before anybody threw
       a one-way switch. It does **not** intercept STOP, START or HELP before
       the inbound webhook — it adds an `OptOutType` parameter to the request

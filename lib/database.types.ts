@@ -5040,6 +5040,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      read_rate_samples: {
+        Row: {
+          relname: string;
+          reads: number;
+          taken_at: string;
+        };
+        Insert: {
+          relname: string;
+          reads: number;
+          taken_at?: string;
+        };
+        Update: {
+          relname?: string;
+          reads?: number;
+          taken_at?: string;
+        };
+        Relationships: [];
+      };
       read_receipts: {
         Row: {
           conversation_id: string;
@@ -5499,6 +5517,39 @@ export type Database = {
           note?: string;
           since?: string;
           staff_id?: string | null;
+        };
+        Relationships: [];
+      };
+      sms_number_suppressions: {
+        Row: {
+          phone: string;
+          reason: string;
+          source: string;
+          since: string;
+          staff_id: string | null;
+          lifted_at: string | null;
+          lifted_by: string | null;
+          lifted_reason: string | null;
+        };
+        Insert: {
+          phone: string;
+          reason: string;
+          source: string;
+          since?: string;
+          staff_id?: string | null;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          lifted_reason?: string | null;
+        };
+        Update: {
+          phone?: string;
+          reason?: string;
+          source?: string;
+          since?: string;
+          staff_id?: string | null;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          lifted_reason?: string | null;
         };
         Relationships: [];
       };
@@ -8078,6 +8129,7 @@ export type Database = {
           since: string | null;
           staff_id: string | null;
           can_text: boolean | null;
+          suppressed: boolean | null;
         };
         Relationships: [];
       };
@@ -8374,6 +8426,10 @@ export type Database = {
           method: string | null;
           note: string | null;
           can_text: boolean | null;
+          suppressed: boolean | null;
+          suppression_reason: string | null;
+          suppression_source: string | null;
+          suppressed_since: string | null;
         };
         Relationships: [];
       };
@@ -8889,6 +8945,10 @@ export type Database = {
       };
       correct_authorization: {
         Args: { p_auth: string | null; p_reason: string | null; p_service_type?: string | null; p_client?: string | null };
+        Returns: { field: string | null; was_value: string | null; new_value: string | null }[];
+      };
+      correct_payment: {
+        Args: { p_payment: string | null; p_fields: Json | null; p_reason: string | null };
         Returns: { field: string | null; was_value: string | null; new_value: string | null }[];
       };
       correct_payment_date: {
@@ -9672,7 +9732,7 @@ export type Database = {
         Returns: string;
       };
       record_payment: {
-        Args: { p_auth: string | null; p_received?: string | null; p_amount?: number | null; p_warrant?: string | null; p_voucher?: string | null };
+        Args: { p_auth: string | null; p_received?: string | null; p_amount?: number | null; p_warrant?: string | null; p_voucher?: string | null; p_claim?: string | null; p_invoice?: string | null };
         Returns: string;
       };
       record_referral_nudge: {

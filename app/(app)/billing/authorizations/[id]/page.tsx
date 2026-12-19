@@ -23,6 +23,7 @@ import {
   ZeroHours,
   Forms,
   RecordPayment,
+  CorrectPayment,
   CorrectPaidDate,
   EditEverything,
   SetStatus,
@@ -105,6 +106,17 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
       .eq("auth_id", id)
       .order("number"),
   ]);
+
+  /*
+   * This authorization's own invoices, so a payment recorded by hand can say
+   * which one it settles (0448). Separate from `invoices` above, which is a
+   * count out of `authorization_invoicing` rather than the rows themselves.
+   */
+  const { data: invoiceRows } = await supabase
+    .from("invoices")
+    .select("id, number, amount")
+    .eq("auth_id", id)
+    .order("number", { ascending: true, nullsFirst: false });
 
   // §13.10: the forms this service requires, and the ones already produced.
   const [{ forms: serviceForms }, { data: formRows }] = await Promise.all([
@@ -448,7 +460,13 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
                 amount={Number(rec.amount ?? 0)}
                 priced={Number(rec.amount ?? 0) > 0}
                 today={today()}
+                invoices={invoiceRows ?? []}
               />
+            ) : null}
+            {/* And correcting one that is already on the record, which is a
+                different question from the authorization's paid date below. */}
+            {payments.length > 0 ? (
+              <CorrectPayment authId={rec.id as string} payments={payments} />
             ) : null}
             {rec.status === "Authorized" ? <MarkDue authId={rec.id as string} /> : null}
             <SetStatus authId={rec.id as string} status={rec.status as string} />

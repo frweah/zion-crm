@@ -67,7 +67,7 @@ later reads the payments-side trigger as the thing doing the work.
 
 ## Steps
 
-- [ ] **1. Prove the second claim is refused, then make it possible.** Put the
+- [x] **1. Prove the second claim is refused, then make it possible.** Put the
   fault back first: record two payments against one authorization inside a
   rolled-back transaction and watch the commit raise, so the refusal is
   observed rather than inferred. Then `record_payment` stops writing
@@ -88,6 +88,15 @@ later reads the payments-side trigger as the thing doing the work.
   the old signature is dropped rather than left beside the new one, and the
   reason the dry run calls the five-argument shape and proves it still
   resolves. Nothing else in the repository calls `record_payment`.
+
+  Done in `69f24eb` (0448). The dry run watched the old trigger pass the fault it
+  was supposed to catch - an authorization saying 999999.00 was paid against
+  payments of 100.00, and `payments_agree_with_the_total` silent, because it
+  read the payment's own id as an authorization id and returned having checked
+  nothing - and then watched the repointed trigger refuse the same fault. The
+  no-op trigger was fixed rather than dropped, which was the choice the step
+  left open. A reused letter is refused by name, and the five-positional-argument
+  shape `bulk_mark_paid` uses still resolves.
 
 - [ ] **2. Refuse a duplicate unless somebody says it is a second claim.** The
   rule as the owner gave it: same authorization, same amount and same warrant —
@@ -110,6 +119,22 @@ later reads the payments-side trigger as the thing doing the work.
   warrant and voucher halves stay behind `warrant_hands()` unless the owner
   moves that line.
 
+
+  The function was built by 0444 and no screen has ever called it. A screen
+  now does: Billing → Authorizations → the authorization record carries
+  **Correct a payment**, keyed on the payment rather than the authorization,
+  offering the amount and the day the money arrived, with the reason required.
+  Two of the six fields, deliberately. The warrant number, the voucher, the
+  claim letter and the received date are correctable in the database and are
+  **not** offered, because no signed-in seat can read them - the column grants
+  on `payments` were taken away when warrants moved to Admin, and a column
+  grant goes to the one role every signed-in person shares. A box over a value
+  nobody can see asks somebody to type blind. Offering those four needs a
+  reader that answers with them, which is a decision about who sees what, so
+  it waits for the owner rather than being taken here.
+
+  The two December payments the step names are fixable with what is there: the
+  day is the field that is wrong on them.
 - [ ] **4. Removing a payment keeps the fact that it was recorded.**
   `remove_payment` requires a reason, writes an `authorization_corrections`
   row naming the amount, the day and the person who recorded it, and sets any

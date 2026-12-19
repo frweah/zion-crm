@@ -48,6 +48,36 @@ const COLUMNS = ["warrant_no", "warrant_date", "warrant_line_id", "voucher"];
  * a person browses except the first: anything else added to this list would be
  * the beginning of the second warrant screen the ruling exists to prevent.
  */
+/**
+ * One column, in one file, with the reason - rather than exempting the file.
+ *
+ * `warrant_date` is two facts in one column, which is why it is the only entry
+ * here. On a payment read off a stub it is the day the warrant was issued, and
+ * that is Admin's. On a payment recorded by hand it is the day the money
+ * arrived, and that is Billing's own figure: `payments_for_billing` has
+ * returned it as `paid_on` to every Billing seat since warrants moved, and
+ * `correct_payment` lets a Billing seat change it while gating `warrant_no`
+ * and `voucher` behind `warrant_hands()`. So a correction screen keyed on the
+ * payment has to name the column the correction names, and nothing is being
+ * read that the same screen was not already showing.
+ *
+ * It is deliberately per column and per file. Adding these two files to
+ * MAY_READ would have exempted them from `warrant_no` and `voucher` as well,
+ * which is the whole of what the ruling closed.
+ */
+const MAY_NAME = [
+  {
+    file: "app/(app)/billing/authorizations/actions.ts",
+    column: "warrant_date",
+    why: "correctPayment sends it as the key correct_payment takes",
+  },
+  {
+    file: "app/(app)/billing/authorizations/[id]/panel.tsx",
+    column: "warrant_date",
+    why: "the field the correction form offers, over the day it already shows",
+  },
+];
+
 const MAY_READ = [
   // The screen itself: the import, the list, the lines waiting, the payments
   // with no stub, and the warrants that do not add up.
@@ -117,6 +147,10 @@ for (const file of files) {
     const named = new RegExp(`(^|[^\\w.$])${column}\\s*(:|,|\\}|\\)|\\?)|\\.${column}\\b|["'][^"']*\\b${column}\\b[^"']*["']`);
     if (!named.test(code)) continue;
     if (new RegExp(`p_${column}|p_warrant\\b`).test(code) && !named.test(code.replace(/p_\w+/g, ""))) continue;
+    if (MAY_NAME.some((m) => m.file === where && m.column === column)) {
+      asked += 1;
+      continue;
+    }
     failures.push(
       `${where} names the ${column} column. A warrant is read on Admin → Warrants; ` +
         "if it genuinely belongs here, say why in scripts/check-warrants-stay.mjs.",
@@ -143,6 +177,24 @@ for (const entry of MAY_READ) {
   }
 }
 
+// Nor can the per-column exceptions. A file that was moved or a column that
+// stopped being named leaves an allowance behind that quietly covers whatever
+// is written there next.
+for (const m of MAY_NAME) {
+  let code;
+  try {
+    code = codeOf(readFileSync(path.join(root, m.file), "utf8"));
+  } catch {
+    failures.push(`${m.file} is allowed to name ${m.column} and does not exist.`);
+    continue;
+  }
+  if (!new RegExp(`\\b${m.column}\\b`).test(code)) {
+    failures.push(
+      `${m.file} is allowed to name ${m.column} - ${m.why} - and no longer names it. Take the allowance out.`,
+    );
+  }
+}
+
 if (asked === 0) {
   failures.push(
     "Nothing under app/(app)/admin/warrants/ was read, which cannot be right - that is the warrants screen.",
@@ -155,5 +207,8 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log(`  ok  a warrant column is named in ${asked} file(s), all of them Admin → Warrants`);
+console.log(
+  `  ok  a warrant column is named in ${asked} file(s): ${asked - MAY_NAME.length} on Admin → Warrants ` +
+    `and its reader, and ${MAY_NAME.length} naming one column with the reason recorded here`,
+);
 console.log("\n--- WARRANTS STAY IN ADMIN ---");
