@@ -19,6 +19,9 @@ declare
   v_job     int;
   v_rows    int;
   v_secdef  boolean;
+  v_author  uuid;
+  v_zone_top record;
+  v_zone_what text;
 begin
   -- ── 1. it is still scheduled, and still often enough ────
   select count(*) into v_job from cron.job where jobname = 'zion-read-rate' and active;
@@ -247,6 +250,93 @@ begin
     raise exception '13: the report named a verify run that is not on the record';
   end if;
   raise notice '13: and with no verify run near it the same burst is reported with no clause';
+
+  -- ── 14. and every time in it is the practice's own clock ───
+  --
+  -- A report filed at 13:55 Mountain said "since 20:50", which is UTC: five
+  -- minutes before the report in real time and nearly seven hours after it on
+  -- the face of it. `to_char` on a timestamptz renders in the server's zone and
+  -- the server is UTC - the same fault `fmtStamp`, `today()` and `fmtDay` were
+  -- each fixed for. 0458 made it visible by adding a clause that reads Mountain
+  -- correctly, so one sentence carried two zones.
+  --
+  -- The expected string is taken from whatever table the alarm puts at the top,
+  -- never from the fixture: the live database can be in a genuine burst bigger
+  -- than anything planted here, and the first draft of 0459's dry run failed
+  -- against a report that was perfectly correct for that reason.
+  --
+  -- Both branches are asked, because they are two `format()` calls and a
+  -- replace-all that matched once would leave the other printing UTC.
+  select id into v_author from public.staff
+   where is_system and name = 'Automated check' limit 1;
+  if v_author is null then
+    raise exception '14: no system account to file under';
+  end if;
+
+  delete from public.read_rate_samples;
+  delete from public.problem_reports where staff_id = v_author;
+  delete from public.practice_health where kind = 'verify';
+
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_zone_' || n, 1000 + (g * 4),
+         date_trunc('minute', now()) - make_interval(mins => (12 - g) * 5)
+    from generate_series(1, 8) as n, generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_zone_' || n, 1044 + 2900, date_trunc('minute', now())
+    from generate_series(1, 8) as n;
+
+  select * into v_zone_top from public.read_rate_alarm() order by reads_this_interval desc limit 1;
+  if v_zone_top is null then
+    raise exception '14: the alarm sees no burst, so no time is printed to check';
+  end if;
+  if to_char(v_zone_top.since, 'HH24:MI')
+     = to_char(v_zone_top.since at time zone 'America/Denver', 'HH24:MI') then
+    raise exception '14: the two zones render the same string, so this proves nothing';
+  end if;
+
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '14: the broad burst filed % reports', v_rows;
+  end if;
+  select what into v_zone_what from public.problem_reports
+   where staff_id = v_author order by created_at desc limit 1;
+  if v_zone_what not like '%since '
+       || to_char(v_zone_top.since at time zone 'America/Denver', 'HH24:MI') || '%' then
+    raise exception '14: the broad report does not read the practice''s zone';
+  end if;
+  if v_zone_what like '%since ' || to_char(v_zone_top.since, 'HH24:MI') || '%' then
+    raise exception '14: the broad report still carries the server''s zone';
+  end if;
+  raise notice '14: the broad report prints the practice''s clock, not the server''s';
+
+  delete from public.read_rate_samples;
+  delete from public.problem_reports where staff_id = v_author;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_zone_one', 1000 + (g * 4),
+         date_trunc('minute', now()) - make_interval(mins => (12 - g) * 5)
+    from generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  values ('zz_fixture_zone_one', 1044 + 2900, date_trunc('minute', now()));
+
+  select * into v_zone_top from public.read_rate_alarm() order by reads_this_interval desc limit 1;
+  if v_zone_top is null then
+    raise exception '14: the single-table fixture is not seen as a burst';
+  end if;
+  v_rows := public.tell_someone_about_a_burst();
+  if v_rows <> 1 then
+    raise exception '14: the narrow burst filed % reports', v_rows;
+  end if;
+  select what into v_zone_what from public.problem_reports
+   where staff_id = v_author order by created_at desc limit 1;
+  if v_zone_what not like 'Unusual read volume on%' then
+    raise exception '14: the narrow branch did not fire, so its time was not asked';
+  end if;
+  if v_zone_what not like '%since '
+       || to_char(v_zone_top.since at time zone 'America/Denver', 'HH24:MI') || '%'
+     or v_zone_what like '%since ' || to_char(v_zone_top.since, 'HH24:MI') || '%' then
+    raise exception '14: the narrow report does not read the practice''s zone';
+  end if;
+  raise notice '14: and so does the narrow one - both format() calls, not just the first';
 end $$;
 
 select 'THE PRACTICE NOTICES A BURST VERIFIED' as verified;
