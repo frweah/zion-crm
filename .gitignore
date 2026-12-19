@@ -81,3 +81,7 @@ scripts/.tmp-*
 
 # Scratch files from a working session, never part of the build.
 .tmp-*
+
+# Out-of-band orders written into the working directory over the desktop
+# bridge. Not product code, and it names colleagues, so it never goes in.
+ORDERS.md

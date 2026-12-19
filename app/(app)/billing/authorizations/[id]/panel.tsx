@@ -432,22 +432,39 @@ export function RecordPayment({
  * tonight carry a December date against work delivered months earlier: the
  * date somebody would correct is not the date that screen corrects.
  *
- * Two fields. The warrant number, the voucher, the claim letter and the
- * received date are correctable in the database and are deliberately not here:
- * none of them is readable by anybody signed in, because the column grants on
- * `payments` were taken away when warrants moved to Admin and a column grant
- * goes to the one role every signed-in person shares. Offering a box over a
- * value nobody can see is asking somebody to type over something blind.
+ * Four fields since 0455. The amount, the warrant date, the day the money
+ * arrived and the billing letter - the last two returned to Billing by the
+ * ruling of 19 December, which split the four that were missing rather than
+ * widening the reader for all of them.
  *
- * The day is `warrant_date`, which on a payment recorded by hand is the day
- * the money arrived - the same day this screen shows beside the amount.
+ * The warrant number and the voucher are still not here and are not an
+ * oversight: they are Admin's by the ruling of 14 November, and a Billing seat
+ * correcting one is the thing that ruling forbids.
+ *
+ * Two dates, which needs saying because they are the same day on a payment
+ * until somebody corrects one. `warrant_date` - labelled Warrant date, shown
+ * as `paid_on` in the list - is the one the authorization's paid date follows
+ * and the one that settles the invoice. `received_on` is when the money came
+ * and nothing else reads it. The three payments carrying a December date
+ * against work delivered months earlier are the first, not the second.
+ *
+ * The labels are the practice's own words for these columns, taken from the
+ * correction log: Payment warrant date, Payment received, Payment claim
+ * letter. A form that calls a column one thing and the log another makes
+ * somebody reconcile two vocabularies to read their own history.
  */
 export function CorrectPayment({
   authId,
   payments,
 }: {
   authId: string;
-  payments: { id: string; amount: number; paid_on: string | null }[];
+  payments: {
+    id: string;
+    amount: number;
+    paid_on: string | null;
+    claim: string | null;
+    received_on: string | null;
+  }[];
 }) {
   const [state, action, pending] = useActionState(correctPayment, EMPTY);
   const [chosen, setChosen] = useState(payments[0]?.id ?? "");
@@ -462,6 +479,8 @@ export function CorrectPayment({
           and puts no row in the correction log. */}
       <input type="hidden" name="was_amount" value={pay.amount.toFixed(2)} />
       <input type="hidden" name="was_warrant_date" value={pay.paid_on ?? ""} />
+      <input type="hidden" name="was_claim" value={pay.claim ?? ""} />
+      <input type="hidden" name="was_received_on" value={pay.received_on ?? ""} />
       <h3 className="h2">Correct a payment</h3>
       <div className="grid">
         {payments.length > 1 ? (
@@ -475,6 +494,7 @@ export function CorrectPayment({
               {payments.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.amount.toFixed(2)} — {p.paid_on ?? "no date"}
+                  {p.claim ? ` — claim ${p.claim}` : ""}
                 </option>
               ))}
             </select>
@@ -492,10 +512,30 @@ export function CorrectPayment({
           />
         </label>
         <label className="field">
-          <span>Date received</span>
+          <span>Warrant date</span>
           <input key={`d-${pay.id}`} type="date" name="warrant_date" defaultValue={pay.paid_on ?? ""} />
         </label>
+        <label className="field">
+          <span>Date received</span>
+          <input
+            key={`r-${pay.id}`}
+            type="date"
+            name="received_on"
+            defaultValue={pay.received_on ?? ""}
+          />
+        </label>
+        <label className="field">
+          <span>Billing letter</span>
+          <input
+            key={`c-${pay.id}`}
+            name="claim"
+            maxLength={1}
+            style={{ textTransform: "uppercase" }}
+            defaultValue={pay.claim ?? ""}
+          />
+        </label>
       </div>
+      <p className="lock">The authorization&rsquo;s paid date follows the warrant date.</p>
       <label className="field">
         <span>Why</span>
         <input name="reason" required placeholder="Dated December, delivered in September" />

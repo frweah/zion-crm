@@ -11,6 +11,15 @@ export type PaymentRow = {
   paid_on: string | null;
   source: string;
   recorded_by_name: string;
+  /**
+   * Billing's own two, returned since 0455 and null for every seat that is
+   * not Billing - the reader gates them on `billing_hands()` inside itself,
+   * because it is open to every active seat and a plain column would have
+   * handed them to the whole practice.
+   */
+  claim: string | null;
+  /** When the money came, which `paid_on` stops being once one is corrected. */
+  received_on: string | null;
 };
 
 const NONE = "00000000-0000-0000-0000-000000000000";
@@ -47,6 +56,8 @@ export async function readPayments(supabase: Supabase, authIds: string[]): Promi
     paid_on: string | null;
     source: string;
     recorded_by_name: string | null;
+    claim: string | null;
+    received_on: string | null;
   }[];
 
   return rows.map((p) => ({
@@ -56,6 +67,8 @@ export async function readPayments(supabase: Supabase, authIds: string[]): Promi
     paid_on: p.paid_on,
     source: p.source,
     recorded_by_name: p.recorded_by_name ?? "",
+    claim: p.claim,
+    received_on: p.received_on,
   }));
 }
 

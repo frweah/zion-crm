@@ -711,18 +711,20 @@ export async function correctPaymentDate(
  * work delivered months earlier. This one is keyed on the **payment**, which
  * is the row that is wrong.
  *
- * Two fields and no more, and the reason is the boundary rather than a
- * decision about what is worth correcting. `correct_payment` takes six fields;
- * the other four - the warrant number, the voucher, the claim letter and the
- * received date - are not readable by anybody signed in, because the column
- * grants on `payments` were taken away when warrants moved to Admin and a
- * column grant is to the one role every signed-in person shares. A form
- * cannot offer to correct a value it cannot show: the person would be typing
- * over something they cannot see. Those four wait for a reader that answers
- * with them, which is a decision about who sees what and so is the owner's.
+ * Four of the six fields since 0455, which returned the claim letter and the
+ * received date to Billing - gated on `billing_hands()` inside the reader, so
+ * no other seat gained sight of them. A form cannot offer to correct a value
+ * it cannot show, which is why these two waited for that reader rather than
+ * for a decision about the form.
+ *
+ * The warrant number and the voucher are the remaining two and stay out.
+ * They are Admin's by the ruling of 14 November, and Admin's own sight of them
+ * is its own migration with its own gate.
  *
  * The day comes back from `payments_for_billing` as `paid_on` and is
- * `warrant_date` underneath, which is the column the correction names.
+ * `warrant_date` underneath, which is the column the correction names;
+ * `received_on` is the separate column saying when the money came, and the
+ * two only differ once somebody corrects one of them.
  */
 export async function correctPayment(
   _prev: ActionState,
@@ -744,11 +746,23 @@ export async function correctPayment(
    * a value changed from itself.
    */
   const fields: Record<string, string> = {};
-  for (const key of ["amount", "warrant_date"] as const) {
+  for (const key of ["amount", "warrant_date", "received_on"] as const) {
     if (!formData.has(key)) continue;
     const now = String(formData.get(key) ?? "").trim();
     const was = String(formData.get(`was_${key}`) ?? "").trim();
     if (now !== was) fields[key] = now;
+  }
+
+  /*
+   * The letter is compared in capitals. The box takes a lower-case one because
+   * people type in lower case, the column's own check says a single capital,
+   * and "b" sent against a stored "B" is not a change anybody made - it would
+   * put a row in the correction log saying a value changed from itself.
+   */
+  if (formData.has("claim")) {
+    const now = String(formData.get("claim") ?? "").trim().toUpperCase();
+    const was = String(formData.get("was_claim") ?? "").trim().toUpperCase();
+    if (now !== was) fields.claim = now;
   }
 
   if (fields.amount !== undefined && !/^\d+(\.\d{1,2})?$/.test(fields.amount)) {
@@ -757,6 +771,26 @@ export async function correctPayment(
   if (fields.warrant_date !== undefined && fields.warrant_date !== "" &&
       !/^\d{4}-\d{2}-\d{2}$/.test(fields.warrant_date)) {
     return { error: "That date does not look right.", ok: null };
+  }
+  if (fields.received_on !== undefined && fields.received_on !== "" &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(fields.received_on)) {
+    return { error: "That date does not look right.", ok: null };
+  }
+  /*
+   * A letter is changed, not cleared. `correct_payment` writes a blank text
+   * field as an empty string, and `payments_claim_is_a_letter` admits null or
+   * a single capital and not that - so clearing the box comes back as the
+   * constraint's own words, which say nothing anybody can act on. Refused here
+   * in a sentence instead. Nobody has asked to take a letter off a payment;
+   * if they do, the database is where that belongs, not this box.
+   */
+  if (fields.claim !== undefined) {
+    if (fields.claim === "") {
+      return { error: "A billing letter is changed rather than cleared, so put the right one in.", ok: null };
+    }
+    if (!/^[A-Z]$/.test(fields.claim)) {
+      return { error: "A billing letter is one letter, A to Z.", ok: null };
+    }
   }
   /*
    * The day can be moved and not cleared.

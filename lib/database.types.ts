@@ -9437,7 +9437,7 @@ export type Database = {
       };
       payments_for_billing: {
         Args: { p_auths: string[] | null };
-        Returns: { id: string | null; auth_id: string | null; amount: number | null; paid_on: string | null; source: string | null; recorded_by_name: string | null }[];
+        Returns: { id: string | null; auth_id: string | null; amount: number | null; paid_on: string | null; source: string | null; recorded_by_name: string | null; claim: string | null; received_on: string | null }[];
       };
       payments_paid_between: {
         Args: { p_from: string | null; p_to: string | null };

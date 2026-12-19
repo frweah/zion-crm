@@ -108,6 +108,31 @@ later reads the payments-side trigger as the thing doing the work.
   genuine second claim from a slip, and because an index violation is not a
   sentence anybody can act on. A verify script asks it with the fault put back.
 
+  Approved by the owner on 19 December 2026: "ship it. The screen offers the
+  letter now, so the refusal can be answered, which was the only thing holding
+  it." The detection half landed first and runs nightly as
+  `verify_no_payment_is_recorded_twice`; 0456 is the same rule asked at the
+  moment of recording. The two share one wording on purpose, so they cannot
+  drift apart into a screen that refuses what the suite calls fine.
+
+  **The screens this could break**, named before it was applied: Billing →
+  Authorizations → the authorization record, whose Record payment action calls
+  `record_payment` from `app/(app)/billing/authorizations/actions.ts`;
+  Billing → Board, whose "Paid on" column calls it from
+  `app/(app)/billing/board-actions.ts`; and `bulk_mark_paid`, which passes
+  five positional arguments and is unaffected because the signature does not
+  change. The workbook import inserts into `payments` directly and never
+  comes through this function, so a historical load is not refused.
+
+  **It runs after step 3's Billing half, not before it.** The refusal's answer
+  is "give each payment its billing letter", and 135 of the 166 payments on
+  file carry none. Where the payment already recorded has no letter, a second
+  genuine claim is refused and the only way out is to letter the first one —
+  which needs the claim letter to be correctable from a screen. Shipping the
+  refusal first would have been a refusal nobody could answer, which is the
+  thing the 23 November rule exists to prevent. The ruling numbered them the
+  other way round; the dependency is the reason they went in this order.
+
 - [ ] **3. Correct a payment, not just its date.** `correct_payment_date` takes
   an **authorization**, requires its status to be Paid, and moves
   `authorizations.paid_on` — it never touches the payment row, so a payment
@@ -135,6 +160,32 @@ later reads the payments-side trigger as the thing doing the work.
 
   The two December payments the step names are fixable with what is there: the
   day is the field that is wrong on them.
+
+  **The Billing half of the four, 0455** (owner, 19 December 2026: "split them,
+  do not widen"). The claim letter and the received date come back to Billing
+  through `payments_for_billing`, so the correction screen can show the value
+  it is about to change. One correction to the ruling's premise, and the reason
+  0455 is shaped as it is: that reader is not a view scoped to Billing but a
+  SECURITY DEFINER function gated on `is_active_staff()` — every active seat.
+  Adding the two columns plainly would have returned them to the whole practice
+  rather than to Billing. They are gated on `billing_hands()` inside the
+  function instead, so a Billing seat or an Admin sees them and every other
+  seat sees null, which is what it sees today. Narrower than the ruling, which
+  is the only direction this may go without asking.
+
+  **The screens this could break**, named before it was applied: Billing →
+  Authorizations → the authorization record and its payments list
+  (`app/(app)/billing/authorizations/[id]/page.tsx`); and Clients → one
+  client → the Billing tab, which renders the same list from
+  `app/(app)/clients/[id]/client-authorizations.tsx`. Both select named
+  fields and neither asks for the new two, so both tolerate the change. The
+  function is dropped and recreated rather than replaced, because a changed
+  return type needs a drop — and the drop takes the grants with it, so they are
+  written again and read back from the catalog.
+
+  The warrant number and the voucher are **not** in 0455. They are Admin's by
+  the ruling of 14 November and stay so; restoring Admin's own sight of them is
+  a separate migration with its own gate.
 - [ ] **4. Removing a payment keeps the fact that it was recorded.**
   `remove_payment` requires a reason, writes an `authorization_corrections`
   row naming the amount, the day and the person who recorded it, and sets any
