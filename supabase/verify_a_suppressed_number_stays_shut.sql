@@ -228,14 +228,3 @@ end $$;
 select 'A SUPPRESSED NUMBER STAYS SHUT VERIFIED' as verified;
 
 rollback;
-
--- Named `pending_` rather than `verify_` on 18 December 2026, deliberately.
---
--- The suite globs `supabase/verify_*.sql` and asks every one of them of the
--- live database. This script asks about 0449, which is written and NOT
--- applied, so it cannot pass - and a suite that is permanently red for a rule
--- nobody has enforced yet is a suite whose red stops meaning anything. That is
--- the expensive failure: the next real fault arrives in a run that was already
--- failing and nobody looks twice.
---
--- Rename it back to `verify_` in the same commit that applies 0449.

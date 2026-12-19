@@ -43,7 +43,25 @@ over for good.
       reads the latest event, so a later `Granted` steps over it and the
       number opens. Written as `0450`'s predecessor in the sequence with its
       own verify script, proved by granting consent on a suppressed number in
-      a rolled-back test and watching the gate still refuse. **Not applied.**
+      a rolled-back test and watching the gate still refuse.
+
+      **The screens this could break**, named before it was applied. The gate
+      it changes is the trigger on `sms_messages`, so every screen that sends
+      a text passes through it: the client record's Messages tab and its text
+      action (`app/(app)/clients/[id]/text-actions.ts`), the threads board
+      (`app/(app)/communication/threads/actions.ts`), the weekly updates
+      (`app/(app)/messages/weekly-updates/actions.ts`), the portal's delivery
+      (`lib/portal/deliver.ts`), the reminder path through `lib/sms.ts`, and
+      the scheduled sends the cron makes. None of them has to change: the new
+      refusal arrives as a sentence in `error.message`, which every one of
+      those already passes through unchanged, and the table starts empty so
+      nothing is refused that was not refused before the rows go in. The two
+      views it replaces are read by Admin → Consent, the client record and its
+      rail, and the weekly updates page; the new columns are added at the END
+      of both views, so a screen selecting by name sees exactly what it saw.
+
+      Applied 18 December 2026 after a rolled-back dry run generated from the
+      migration, with the suite green at 193 of 193 before it.
 - [x] 4. Advanced Opt-Out, settled from the documentation before anybody threw
       a one-way switch. It does **not** intercept STOP, START or HELP before
       the inbound webhook — it adds an `OptOutType` parameter to the request

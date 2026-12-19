@@ -269,7 +269,18 @@ end;
 $function$
 ;
 
+-- The grants, named rather than inherited (owner, 18 December 2026).
+--
+-- `revoke … from public` does not touch a grant made to a named role, and
+-- Supabase's default privileges hand EXECUTE on every new function in
+-- `public` to `anon` and `authenticated`. Dropping and recreating this one
+-- makes it a new function, so it arrives with those defaults however the old
+-- one was granted - and the old one was correctly closed to `anon`, which is
+-- exactly the kind of thing that is quietly lost in a rename or a re-create.
+-- `authenticated` is wanted here: recording a payment is a seat's job, gated
+-- inside the function by `billing_hands()`.
 revoke all on function public.record_payment(uuid, date, numeric, text, text, text, uuid) from public;
+revoke execute on function public.record_payment(uuid, date, numeric, text, text, text, uuid) from anon;
 grant execute on function public.record_payment(uuid, date, numeric, text, text, text, uuid)
   to authenticated, service_role;
 
@@ -307,11 +318,37 @@ end
 $function$;
 
 revoke all on function public.payments_agree_with_the_total() from public;
+revoke execute on function public.payments_agree_with_the_total() from anon, authenticated;
 
 drop trigger if exists payments_agree_with_the_total on public.payments;
 create constraint trigger payments_agree_with_the_total
   after insert or update or delete on public.payments
   deferrable initially deferred
   for each row execute function public.payments_agree_with_the_total();
+
+-- And the catalog is asked what actually happened, rather than this file
+-- being re-read as though it were the answer.
+do $$
+begin
+  if has_function_privilege('anon',
+       'public.record_payment(uuid, date, numeric, text, text, text, uuid)', 'execute') then
+    raise exception 'anon can call record_payment';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.record_payment(uuid, date, numeric, text, text, text, uuid)', 'execute') then
+    raise exception 'no seat can call record_payment, so Billing cannot record one';
+  end if;
+  if has_function_privilege('anon', 'public.payments_agree_with_the_total()', 'execute')
+     or has_function_privilege('authenticated', 'public.payments_agree_with_the_total()', 'execute') then
+    raise exception 'a seat can call the trigger function directly';
+  end if;
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'record_payment'
+                and pg_get_function_identity_arguments(p.oid) =
+                    'p_auth uuid, p_received date, p_amount numeric, p_warrant text, p_voucher text') then
+    raise exception 'the five-argument record_payment is still here, so a five-argument call is ambiguous';
+  end if;
+  raise notice 'the catalog says: seats yes, anon no, one record_payment only';
+end $$;
 
 commit;

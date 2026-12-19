@@ -63,6 +63,16 @@ begin
   -- Two samples five minutes apart, both large and both normal for that table.
   -- The floor is passed and the multiple is not, so nothing alarms. This is the
   -- case a floor-only alarm gets wrong every afternoon.
+  -- Every sample first, not just this fixture's.
+  --
+  -- The live table is the practice's own: the sampling job writes 182 rows
+  -- every five minutes, and when THIS SUITE runs it reads every table in the
+  -- practice at once, so several real tables are genuinely bursting while
+  -- these assertions run. Since 0454 that many at once is the broad branch,
+  -- and a fixture expecting its own named report gets nothing. A fixture
+  -- cannot outvote the practice, so the practice is cleared out of the way
+  -- inside a transaction that is rolled back.
+  delete from public.read_rate_samples;
   delete from public.read_rate_samples where relname = 'zz_fixture_busy';
   insert into public.read_rate_samples (relname, reads, taken_at) values
     ('zz_fixture_busy',  100000, now() - interval '20 minutes'),

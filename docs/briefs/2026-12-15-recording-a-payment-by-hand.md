@@ -78,6 +78,17 @@ later reads the payments-side trigger as the thing doing the work.
   authorization is refused by name. Drop the no-op `payments_agree_with_the_total`
   trigger in the same migration, or fix its argument; not both.
 
+  **The screens this could break**, named before it was applied: Billing →
+  Authorizations → the authorization record, whose Record payment action calls
+  the function at `app/(app)/billing/authorizations/actions.ts:459`; and
+  Billing → Board, whose "Paid on" column calls it at
+  `app/(app)/billing/board-actions.ts:95`. Both send named arguments and
+  neither sends the two new ones, so both resolve unchanged. The third caller
+  is `bulk_mark_paid`, which passes five **positional** arguments — the reason
+  the old signature is dropped rather than left beside the new one, and the
+  reason the dry run calls the five-argument shape and proves it still
+  resolves. Nothing else in the repository calls `record_payment`.
+
 - [ ] **2. Refuse a duplicate unless somebody says it is a second claim.** The
   rule as the owner gave it: same authorization, same amount and same warrant —
   or same amount and same date where the warrant is blank — is refused unless

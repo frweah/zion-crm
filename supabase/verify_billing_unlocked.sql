@@ -572,7 +572,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
   perform set_config('role', 'postgres', true);
 
-  if has_function_privilege('anon', 'public.record_payment(uuid, date, numeric, text, text)', 'execute')
+  if has_function_privilege('anon', 'public.record_payment(uuid, date, numeric, text, text, text, uuid)', 'execute')
      or has_function_privilege('anon', 'public.edit_authorization(uuid, jsonb, text)', 'execute')
      or has_function_privilege('anon', 'public.set_authorization_status(uuid, text, text, date)', 'execute')
      or has_function_privilege('anon', 'public.bulk_mark_paid(uuid[], date)', 'execute')

@@ -130,7 +130,19 @@ create policy system_read_only_delete on public.sms_number_suppressions
 
 -- Grants, said out loud. A table that arrives with no grant is closed to every
 -- signed-in seat however its policies read, and that has happened here before.
+-- The grants, named rather than inherited (owner, 18 December 2026).
+--
+-- `revoke … from public` leaves a grant made to a named role untouched, and
+-- Supabase's default privileges hand new objects in `public` to `anon` and
+-- `authenticated`. 0451 proved that the hard way the same evening: it granted
+-- SELECT on a new table and `authenticated` came out holding INSERT, UPDATE
+-- and DELETE as well. So `anon` is named here, and DELETE is taken away from
+-- `authenticated` rather than merely not granted - a suppression is lifted by
+-- setting `lifted_at`, never by deleting the row, which is the whole point of
+-- keeping the history.
 revoke all on public.sms_number_suppressions from public;
+revoke all on public.sms_number_suppressions from anon;
+revoke delete on public.sms_number_suppressions from authenticated;
 grant select, insert, update on public.sms_number_suppressions to authenticated;
 grant select, insert, update, delete on public.sms_number_suppressions to service_role;
 
@@ -160,12 +172,21 @@ with (security_invoker = on) as
     e.at   as since,
     e.method,
     e.note,
+    coalesce(e.state, '') = 'Granted'
+      and s.phone is null                    as can_text,
+    -- The new columns go on the END, every one of them.
+    --
+    -- `create or replace view` will add columns to a view and will not move
+    -- the ones already there: putting `suppressed` where `can_text` used to
+    -- sit is read as renaming that column, and Postgres refuses with "cannot
+    -- change name of view column can_text to suppressed". The alternative is
+    -- dropping and recreating the view, which would take the gate function
+    -- and every other dependent with it. So the order of the existing columns
+    -- is not ours to tidy.
     (s.phone is not null)                    as suppressed,
     s.reason                                 as suppression_reason,
     s.source                                 as suppression_source,
-    s.since                                  as suppressed_since,
-    coalesce(e.state, '') = 'Granted'
-      and s.phone is null                    as can_text
+    s.since                                  as suppressed_since
   from public.client_numbers n
   left join lateral (
     select x.state, x.at, x.method, x.note
@@ -187,11 +208,12 @@ with (security_invoker = on) as
     e.method,
     e.at                        as since,
     e.staff_id,
-    (s.phone is not null)       as suppressed,
     e.state = 'Granted'
       and e.phone = public.normalize_phone(c.phone)
       and public.normalize_phone(c.phone) is not null
-      and s.phone is null       as can_text
+      and s.phone is null       as can_text,
+    -- On the end here too, and for the same reason.
+    (s.phone is not null)       as suppressed
   from public.clients c
   left join lateral (
     select x.id, x.seq, x.client_id, x.state, x.phone, x.method, x.note, x.at, x.staff_id
@@ -203,9 +225,16 @@ with (security_invoker = on) as
   left join public.sms_number_suppressions s
     on s.phone = public.normalize_phone(c.phone) and s.lifted_at is null;
 
--- A view replaced is a view whose grants are worth saying again.
+-- A view replaced is a view whose grants are worth saying again - and whose
+-- write grants are worth taking away by name. A view arrives writable in this
+-- database; `security_invoker` above decides whose rights a read runs under,
+-- and it says nothing about whether somebody may write through it.
 grant select on public.sms_consent_numbers to authenticated, service_role;
 grant select on public.client_sms_consent  to authenticated, service_role;
+revoke insert, update, delete on public.sms_consent_numbers from anon, authenticated;
+revoke insert, update, delete on public.client_sms_consent  from anon, authenticated;
+revoke all on public.sms_consent_numbers from anon;
+revoke all on public.client_sms_consent  from anon;
 
 -- ---------------------------------------------------------------------------
 -- The gate, which now has two reasons to refuse rather than one
@@ -317,5 +346,34 @@ begin
   return new;
 end;
 $function$;
+
+-- And the catalog is asked what happened, rather than this file re-read as
+-- though it were the answer.
+do $$
+declare r record;
+begin
+  if has_table_privilege('anon', 'public.sms_number_suppressions', 'select') then
+    raise exception 'anon can read the suppressions';
+  end if;
+  if has_table_privilege('authenticated', 'public.sms_number_suppressions', 'delete') then
+    raise exception 'a seat can delete a suppression instead of lifting it';
+  end if;
+  if not has_table_privilege('authenticated', 'public.sms_number_suppressions', 'select') then
+    raise exception 'no seat can read the suppressions, so no screen can say a number is shut';
+  end if;
+  for r in select unnest(array['sms_consent_numbers', 'client_sms_consent']) as v loop
+    if has_table_privilege('authenticated', 'public.' || r.v, 'insert')
+       or has_table_privilege('authenticated', 'public.' || r.v, 'update')
+       or has_table_privilege('authenticated', 'public.' || r.v, 'delete') then
+      raise exception 'a seat can write through the view %', r.v;
+    end if;
+    if not (select c.reloptions::text like '%security_invoker=on%'
+              from pg_class c join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = 'public' and c.relname = r.v) then
+      raise exception 'the view % is not security_invoker, so it reads as its owner', r.v;
+    end if;
+  end loop;
+  raise notice 'the catalog says: seats read, nobody writes through the views, both are security_invoker';
+end $$;
 
 commit;
