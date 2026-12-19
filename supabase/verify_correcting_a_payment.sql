@@ -95,6 +95,54 @@ begin
       failures := failures || format('%s of %s correction row(s) do not say who made them', v_logged - v_named, v_logged);
     end if;
 
+    /*
+     * 2b. And the day, which is the field the screen actually offers.
+     *
+     * `warrant_date` is two facts in one column: the day a warrant was issued
+     * on a payment read off a stub, and the day the money arrived on one
+     * recorded by hand. `correct_payment` gates `warrant_no` and `voucher`
+     * behind `warrant_hands()` and deliberately does not gate this one, and
+     * three payments on file carry a December date against work delivered
+     * months earlier - so a Billing seat moving it is the whole point of the
+     * correction screen, and until this was written nothing asked whether it
+     * worked. It is asked as the Billing seat set above, not as the owner.
+     */
+    select count(*) into v_n from public.correct_payment(
+      v_pay, jsonb_build_object('warrant_date', '2026-09-30'), 'Verify script, the day was wrong');
+    if v_n <> 1 then
+      failures := failures || format('a Billing seat moving the day reported %s field(s) moved', v_n);
+    end if;
+    if not exists (select 1 from public.authorization_corrections
+                    where auth_id = v_auth and field = 'Payment warrant date'
+                      and new_value = '2026-09-30') then
+      failures := failures || 'the day moved and the correction log does not say so'::text;
+    end if;
+
+    /*
+     * 2c. And clearing it is refused where the payment settles an invoice -
+     * in the database's own words, which is why the screen does not offer it.
+     *
+     * `payment_settles_the_invoice` copies the day onto the invoice, and
+     * `invoices_paid_says_so` requires a Paid invoice to have one, so clearing
+     * the day comes back as "new row for relation invoices violates check
+     * constraint invoices_paid_says_so" - a sentence nobody can act on, which
+     * is the thing the practice does not pass through to a screen. The
+     * correction form refuses it first, in a sentence, and this asserts the
+     * refusal underneath so that nobody later decides the screen is being
+     * over-careful. Clearing it on a payment with no invoice behind it is
+     * allowed and left alone; the screen does not offer that either, because
+     * one box cannot tell the person which of the two they have.
+     */
+    begin
+      perform public.correct_payment(
+        v_pay, jsonb_build_object('warrant_date', ''), 'Verify script, clearing the day');
+      failures := failures || 'clearing the day on a payment that settles an invoice was allowed'::text;
+    exception when check_violation or others then
+      if sqlerrm not like '%invoices_paid_says_so%' then
+        failures := failures || format('clearing the day was refused for the wrong reason: %s', sqlerrm);
+      end if;
+    end;
+
     -- 3. The amount paid followed the payment rather than being typed.
     select coalesce(a.paid_amount, 0) into v_after from public.authorizations a where a.id = v_auth;
     if v_after is distinct from v_before + 1 then

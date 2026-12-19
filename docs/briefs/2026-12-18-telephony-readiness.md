@@ -98,12 +98,21 @@ over for good.
       the switch had not been thrown, and the second held the practice on
       Twilio for nineteen minutes while nobody sent anything. The refusal
       while withdrawn is the item still open on both carriers.
-- [ ] 7. The flip procedure, rewritten around the screen and the button
+- [x] 7. The flip procedure, rewritten around the screen and the button
       rather than around the environment. Three corrections went in:
       `TWILIO_FROM_NUMBER` is outbound voice only and texting never reads it,
       Advanced Opt-Out cannot be loaded with GoHighLevel's list so it starts
       empty and is the second lock rather than the first, and English-only is
-      not a rule the database keeps. Written and accepted; not yet committed.
+      not a rule the database keeps.
+
+      Done in `df33d3a`. The line saying it was not yet committed was already
+      wrong when it was written: the document went out in that commit, swept
+      in by a `git add -A` in the same run that said two migrations were being
+      held back. The procedure now opens on the screen and the button -
+      Admin → System → Client line, **Move the line** - and says the screen
+      refuses a carrier whose keys are not set and names the missing ones.
+      `TWILIO_FROM_NUMBER` being outbound voice only is in **The keys** in the
+      document's own body, beside the key, rather than only in its changelog.
 
 ## What 0450 could break
 

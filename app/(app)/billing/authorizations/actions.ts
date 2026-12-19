@@ -758,6 +758,24 @@ export async function correctPayment(
       !/^\d{4}-\d{2}-\d{2}$/.test(fields.warrant_date)) {
     return { error: "That date does not look right.", ok: null };
   }
+  /*
+   * The day can be moved and not cleared.
+   *
+   * `payment_settles_the_invoice` copies it onto the invoice, and a Paid
+   * invoice has to have one, so clearing it on a payment that settles one
+   * comes back as "new row for relation invoices violates check constraint
+   * invoices_paid_says_so" - which this screen would pass through as-is,
+   * because that is what it does with a database refusal. A payment with no
+   * invoice behind it can be cleared, and the screen does not offer that
+   * either: one box cannot tell the person which of the two they are holding,
+   * and nobody has asked for an undated payment.
+   */
+  if (fields.warrant_date === "") {
+    return {
+      error: "A payment keeps the day the money arrived. Correct the day rather than clearing it, or take the payment back.",
+      ok: null,
+    };
+  }
   if (Object.keys(fields).length === 0) return { error: "Nothing had changed.", ok: null };
 
   const { data, error } = await supabase.rpc("correct_payment", {
