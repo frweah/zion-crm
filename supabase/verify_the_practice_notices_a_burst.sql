@@ -99,21 +99,48 @@ begin
   end if;
   raise notice '6: a quiet table having a busier minute does not alarm';
 
-  -- ── 7. and the real shape does ──────────────────────────
+  -- ── 7. a burst that LASTS does, and a single spike does not ───
   --
-  -- The numbers are the ones actually seen on 18 December: a table reading a
-  -- handful at a time, then 953 in seven minutes.
+  -- Owner, 21 December 2026: "A loop is sustained because a tab stays open; a
+  -- sweep finishes." 0461 alarms only when the same table stays above the
+  -- threshold for three consecutive samples.
+  --
+  -- This fixture used to plant a quiet ramp and ONE jumping window, described
+  -- as "the numbers actually seen on 18 December". That was written from the
+  -- summary figure rather than from the sample history, and the history says
+  -- otherwise: the real 18 December burst on `staff_prefs` ran TEN consecutive
+  -- windows. So the single window was never the shape of the thing this alarm
+  -- was built for, and it is now the shape of everything it was built to
+  -- ignore - fifteen reports in three days, every one of them a sweep.
+  --
+  -- Both halves are asked together, because a rule that fired on neither would
+  -- pass a check that only asked the first.
   delete from public.read_rate_samples where relname = 'zz_fixture_burst';
   insert into public.read_rate_samples (relname, reads, taken_at) values
-    ('zz_fixture_burst',  1000, now() - interval '20 minutes'),
-    ('zz_fixture_burst',  1004, now() - interval '15 minutes'),
-    ('zz_fixture_burst',  1009, now() - interval '10 minutes'),
-    ('zz_fixture_burst',  1013, now() - interval '5 minutes'),
-    ('zz_fixture_burst',  1966, now());
+    ('zz_fixture_burst',  1000, now() - interval '40 minutes'),
+    ('zz_fixture_burst',  1004, now() - interval '35 minutes'),
+    ('zz_fixture_burst',  1009, now() - interval '30 minutes'),
+    ('zz_fixture_burst',  1013, now() - interval '25 minutes'),
+    ('zz_fixture_burst',  1017, now() - interval '20 minutes'),
+    ('zz_fixture_burst',  1021, now() - interval '15 minutes'),
+    ('zz_fixture_burst',  1974, now() - interval '10 minutes'),
+    ('zz_fixture_burst',  2927, now() - interval '5 minutes'),
+    ('zz_fixture_burst',  3880, now());
   if not exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_burst') then
-    raise exception '7: the shape of the 18 December burst raised no alarm';
+    raise exception '7: three windows of 953 scans against a usual handful raised no alarm';
   end if;
-  raise notice '7: 953 reads against a usual handful raises the alarm';
+  raise notice '7: a burst sustained across three samples raises the alarm';
+
+  delete from public.read_rate_samples where relname = 'zz_fixture_spike';
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  select 'zz_fixture_spike', 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+    from generate_series(0, 11) as g;
+  insert into public.read_rate_samples (relname, reads, taken_at)
+  values ('zz_fixture_spike', 1044 + 1900, now());
+  if exists (select 1 from public.read_rate_alarm() where relname = 'zz_fixture_spike') then
+    raise exception '7: a single jumping window still raises the alarm, which is the sweep shape';
+  end if;
+  raise notice '7: and one jumping window on its own raises nothing';
 
   -- ── 8. a counter reset is not a burst ───────────────────
   --
@@ -134,7 +161,7 @@ begin
   -- ── 9. and somebody is told, once ───────────────────────
   perform public.tell_someone_about_a_burst();
   select count(*) into v_rows from public.problem_reports
-   where what like 'Unusual read volume on zz_fixture_burst%';
+   where what like 'Unusual scan volume on zz_fixture_burst%';
   if v_rows <> 1 then
     raise exception '9: the burst was filed % times rather than once', v_rows;
   end if;
@@ -143,7 +170,7 @@ begin
   -- five minutes all afternoon is an alarm somebody turns off.
   perform public.tell_someone_about_a_burst();
   select count(*) into v_rows from public.problem_reports
-   where what like 'Unusual read volume on zz_fixture_burst%';
+   where what like 'Unusual scan volume on zz_fixture_burst%';
   if v_rows <> 1 then
     raise exception '9: the same burst was filed again within the hour (% rows)', v_rows;
   end if;
@@ -152,7 +179,7 @@ begin
   -- ── 10. filed by the machine, never under a colleague ───
   if exists (
     select 1 from public.problem_reports r join public.staff s on s.id = r.staff_id
-     where r.what like 'Unusual read volume on zz_fixture_burst%' and not s.is_system
+     where r.what like 'Unusual scan volume on zz_fixture_burst%' and not s.is_system
   ) then
     raise exception '10: a machine finding was filed under a real person''s name';
   end if;
@@ -167,39 +194,41 @@ begin
   -- only in 0454's dry run, because the dry run proves the new rule once and
   -- the suite is what proves nobody quietly undoes it.
   delete from public.read_rate_samples;
-  delete from public.problem_reports where what like '%read volume%' or what like 'Read volume%';
+  delete from public.problem_reports where what like '%scan volume%' or what like 'Scan volume%';
 
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_' || t, 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+  select 'zz_fixture_' || t, 1000 + (g * 4), now() - make_interval(mins => (14 - g) * 5)
     from generate_series(1, 31) as t, generate_series(0, 11) as g;
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_' || t, 1044 + 90000, now() from generate_series(1, 31) as t;
+  select 'zz_fixture_' || t, 1044 + (w * 90000), now() - make_interval(mins => (3 - w) * 5)
+    from generate_series(1, 31) as t, generate_series(1, 3) as w;
 
   v_rows := public.tell_someone_about_a_burst();
   if v_rows <> 1 then
     raise exception '11: a burst on 31 tables filed % reports', v_rows;
   end if;
-  if not exists (select 1 from public.problem_reports where what like 'Read volume is up across 31 tables%') then
+  if not exists (select 1 from public.problem_reports where what like 'Scan volume is up across 31 tables%') then
     raise exception '11: a burst on 31 tables was not named as a broad one';
   end if;
   raise notice '11: a burst on thirty-one tables files one report, named as the practice''s own';
 
   -- ── 12. and one table still gets through as a screen ───
   delete from public.read_rate_samples;
-  delete from public.problem_reports where what like 'Read volume is up across%';
+  delete from public.problem_reports where what like 'Scan volume is up across%';
 
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_loop', 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+  select 'zz_fixture_loop', 1000 + (g * 4), now() - make_interval(mins => (14 - g) * 5)
     from generate_series(0, 11) as g;
   insert into public.read_rate_samples (relname, reads, taken_at)
-  values ('zz_fixture_loop', 1044 + 1900, now());
+  select 'zz_fixture_loop', 1044 + (w * 1900), now() - make_interval(mins => (3 - w) * 5)
+    from generate_series(1, 3) as w;
 
   v_rows := public.tell_someone_about_a_burst();
   if v_rows <> 1 then
     raise exception '12: one table bursting filed % reports', v_rows;
   end if;
   if not exists (select 1 from public.problem_reports
-                  where what like 'Unusual read volume on zz_fixture_loop%'
+                  where what like 'Unusual scan volume on zz_fixture_loop%'
                     and what like '%likely one screen%') then
     raise exception '12: the render-loop shape was not reported as one screen';
   end if;
@@ -214,14 +243,15 @@ begin
   -- check that only asked the first would pass a function that had quietly
   -- started swallowing the second.
   delete from public.read_rate_samples;
-  delete from public.problem_reports where what like 'Read volume is up across%';
+  delete from public.problem_reports where what like 'Scan volume is up across%';
   delete from public.practice_health where kind = 'verify';
 
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_wide_' || n, 1000 + (g * 4), now() - make_interval(mins => (13 - g) * 5)
+  select 'zz_fixture_wide_' || n, 1000 + (g * 4), now() - make_interval(mins => (14 - g) * 5)
     from generate_series(1, 8) as n, generate_series(0, 11) as g;
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_wide_' || n, 1044 + 1900, now() from generate_series(1, 8) as n;
+  select 'zz_fixture_wide_' || n, 1044 + (w * 1900), now() - make_interval(mins => (3 - w) * 5)
+    from generate_series(1, 8) as n, generate_series(1, 3) as w;
 
   insert into public.practice_health (kind, at, ok, detail, recorded_by)
   values ('verify', now() - interval '2 minutes', true, 'fixture', 'fixture');
@@ -231,13 +261,13 @@ begin
     raise exception '13: a broad burst beside a verify run filed % reports', v_rows;
   end if;
   if not exists (select 1 from public.problem_reports
-                  where what like 'Read volume is up across%'
+                  where what like 'Scan volume is up across%'
                     and what like '%A verify run finished at%') then
     raise exception '13: the broad report did not name the verify run beside it';
   end if;
   raise notice '13: a broad burst beside a verify run is reported, and says so';
 
-  delete from public.problem_reports where what like 'Read volume is up across%';
+  delete from public.problem_reports where what like 'Scan volume is up across%';
   delete from public.practice_health where kind = 'verify';
 
   v_rows := public.tell_someone_about_a_burst();
@@ -245,7 +275,7 @@ begin
     raise exception '13: a broad burst with no verify run filed % reports', v_rows;
   end if;
   if exists (select 1 from public.problem_reports
-              where what like 'Read volume is up across%'
+              where what like 'Scan volume is up across%'
                 and what like '%verify run%') then
     raise exception '13: the report named a verify run that is not on the record';
   end if;
@@ -279,13 +309,14 @@ begin
 
   insert into public.read_rate_samples (relname, reads, taken_at)
   select 'zz_fixture_zone_' || n, 1000 + (g * 4),
-         date_trunc('minute', now()) - make_interval(mins => (12 - g) * 5)
+         date_trunc('minute', now()) - make_interval(mins => (14 - g) * 5)
     from generate_series(1, 8) as n, generate_series(0, 11) as g;
   insert into public.read_rate_samples (relname, reads, taken_at)
-  select 'zz_fixture_zone_' || n, 1044 + 2900, date_trunc('minute', now())
-    from generate_series(1, 8) as n;
+  select 'zz_fixture_zone_' || n, 1044 + (w * 2900),
+         date_trunc('minute', now()) - make_interval(mins => (3 - w) * 5)
+    from generate_series(1, 8) as n, generate_series(1, 3) as w;
 
-  select * into v_zone_top from public.read_rate_alarm() order by reads_this_interval desc limit 1;
+  select * into v_zone_top from public.read_rate_alarm() order by scans_this_interval desc limit 1;
   if v_zone_top is null then
     raise exception '14: the alarm sees no burst, so no time is printed to check';
   end if;
@@ -313,12 +344,14 @@ begin
   delete from public.problem_reports where staff_id = v_author;
   insert into public.read_rate_samples (relname, reads, taken_at)
   select 'zz_fixture_zone_one', 1000 + (g * 4),
-         date_trunc('minute', now()) - make_interval(mins => (12 - g) * 5)
+         date_trunc('minute', now()) - make_interval(mins => (14 - g) * 5)
     from generate_series(0, 11) as g;
   insert into public.read_rate_samples (relname, reads, taken_at)
-  values ('zz_fixture_zone_one', 1044 + 2900, date_trunc('minute', now()));
+  select 'zz_fixture_zone_one', 1044 + (w * 2900),
+         date_trunc('minute', now()) - make_interval(mins => (3 - w) * 5)
+    from generate_series(1, 3) as w;
 
-  select * into v_zone_top from public.read_rate_alarm() order by reads_this_interval desc limit 1;
+  select * into v_zone_top from public.read_rate_alarm() order by scans_this_interval desc limit 1;
   if v_zone_top is null then
     raise exception '14: the single-table fixture is not seen as a burst';
   end if;
@@ -328,7 +361,7 @@ begin
   end if;
   select what into v_zone_what from public.problem_reports
    where staff_id = v_author order by created_at desc limit 1;
-  if v_zone_what not like 'Unusual read volume on%' then
+  if v_zone_what not like 'Unusual scan volume on%' then
     raise exception '14: the narrow branch did not fire, so its time was not asked';
   end if;
   if v_zone_what not like '%since '
