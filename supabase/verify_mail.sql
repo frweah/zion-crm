@@ -62,7 +62,14 @@ begin
        -- can be read afterwards. Nothing arrives into it - the body is
        -- assembled from counts and dates by weekly_update_body, which reads
        -- no note, no contact log entry, no report and no mailbox.
-       ('weekly_updates', 'body'));
+       ('weekly_updates', 'body'),
+       -- The migration ledger's content hash (0462). It matches this list's
+       -- pattern on the word "content" and is the one entry here that does not
+       -- need to be argued for: the column is `check (content_hash ~
+       -- '^[0-9a-f]{64}$')`, so a message body cannot be put in it even on
+       -- purpose. Every other line above is a judgement about what the practice
+       -- writes; this one is enforced by the database.
+       ('migrations_applied', 'content_hash'));
   if v_extra is not null then
     failures := failures || format('FAILED: somewhere a message body could be kept: %s', v_extra)::text;
   else

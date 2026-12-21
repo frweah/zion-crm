@@ -481,6 +481,43 @@ found: a script that reports a leaked warrant number by quoting it is the
 leak. An authorization number is deliberately not matched. Staff write those
 all day, and a rule that refused them would be turned off within a week.
 
+**A migration is applied once, and the database is what refuses the second
+time** (owner, 21 December 2026). Almost every function here is `create or
+replace`, so applying an old file again silently reverts every later version of
+everything it touches — which is why "re-running a migration undoes later ones"
+was already a standing hazard, and why on 17 December statements were applied
+that this would have refused. Supabase's own migration history does not help: it
+records only what went in through the management API, which was **25 entries
+against 470 files**, so for most of this database there was no record anywhere
+that it had been applied at all.
+
+0462 is the ledger — `migrations_applied`, every migration by name and content
+hash. Three things make it a rule rather than a convention:
+
+- **The refusal is the primary key on `content_hash`**, not a function. That is
+  the half that holds against a client nobody thought of — `run-sql.mjs`, the
+  management API, psql, a hand-typed INSERT.
+- **The claim travels inside the file**, as its last statement before `commit`,
+  so it rolls back with a migration that fails. A migration that did not apply
+  must not be recorded as applied, and a runner that computed the hash itself
+  would be a rule only one client keeps.
+- **The ledger is forward-only.** A trigger refuses UPDATE and DELETE, the owner
+  included. Without it, anyone who can re-apply a migration can first delete its
+  row, and the hash is theatre.
+
+The database cannot read a file, so it cannot know that the hash a migration
+claims is the hash of that migration: `check-migrations` recomputes it in
+`prebuild` on every build. **Either half alone is half the rule.** The hash is
+defined once, in `scripts/migration-hash.mjs` — line endings normalised,
+because the repo is CRLF here and LF on the builder, and the claim line itself
+excluded, because a file cannot contain the hash of its own bytes.
+
+A backfilled row says what it does not know: `applied_at` and `sent_by` are
+null for the 470, enforced by a check constraint, because the alternative was to
+default the date to the moment of the backfill and then have every refusal tell
+a person those files were applied on 21 December. **A column that lies quietly
+is worse than one that admits a gap.**
+
 **A migration never goes out ahead of the code it needs.** A migration that
 changes what a screen must send — a trigger that refuses, a constraint that
 can fail, a column that stops being nullable — is applied only once the code

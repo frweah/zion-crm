@@ -32,6 +32,8 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 
+import { hashOf, CLAIM, FORWARD_ONLY_FROM } from "./migration-hash.mjs";
+
 const problems = [];
 const bad = (line) => problems.push(line);
 const dir = new URL("../supabase/migrations/", import.meta.url);
@@ -176,6 +178,73 @@ for (const name of files) {
   }
 }
 
+/*
+ * The other half of forward-only (owner, 21 December 2026).
+ *
+ * 0462 put a ledger in the database with a primary key on the content hash, so
+ * the same bytes cannot be applied twice whoever sends them. But a database
+ * cannot read a file, so it cannot know that the hash a migration claims is the
+ * hash of that migration - a file could claim any hash at all and the ledger
+ * would accept it. Recomputing it is this check's job, and it runs in prebuild
+ * on every build, which is what makes the two halves a rule.
+ *
+ * Only from ${FORWARD_ONLY_FROM} onwards, for the same reason FROM exists: the four
+ * hundred and sixty-one before it were applied before any of this, and they are
+ * recorded by record-applied-migrations.mjs rather than by a line in the file.
+ * A check that failed all of them would be turned off within the hour.
+ */
+let claimed = 0;
+for (const name of files) {
+  const number = Number(name.slice(0, 4));
+  if (!Number.isFinite(number) || number < FORWARD_ONLY_FROM) continue;
+  const sql = await readFile(new URL(name, dir), "utf8");
+
+  const claim = sql.match(CLAIM);
+  if (!claim) {
+    bad(
+      `${name} does not claim itself. Add, as its last statement before commit: ` +
+        `select public.claim_migration('${name}', '${hashOf(sql)}');`,
+    );
+    continue;
+  }
+
+  if (claim[1] !== name) {
+    bad(`${name} claims to be ${claim[1]}, so the ledger would record it under the wrong name`);
+    continue;
+  }
+
+  const should = hashOf(sql);
+  if (claim[2] !== should) {
+    bad(
+      `${name} claims the hash ${claim[2].slice(0, 12)}… and hashes to ${should.slice(0, 12)}…. ` +
+        "The file was edited after the hash was written into it: if it has been applied, add a new " +
+        "migration instead; if it has not, write the new hash in.",
+    );
+    continue;
+  }
+
+  /*
+   * Inside the transaction, or it does not roll back with a migration that
+   * fails - and a migration that did not apply must not be recorded as applied.
+   * Asked by position rather than by reading the SQL, because that is the one
+   * thing about it that can be answered without parsing.
+   */
+  const text = sql.replace(/\r\n/g, "\n");
+  const begins = text.indexOf("\nbegin;");
+  const commits = text.lastIndexOf("\ncommit;");
+  const at = text.indexOf(claim[0]);
+  if (begins === -1 || commits === -1) {
+    bad(`${name} claims itself and is not wrapped in begin/commit, so the claim cannot roll back with it`);
+    continue;
+  }
+  if (at < begins || at > commits) {
+    bad(`${name} claims itself outside its transaction, so a failed migration would still be recorded as applied`);
+    continue;
+  }
+
+  claimed += 1;
+}
+
 if (asked === 0) {
   bad(
     `no migration from ${FROM} onwards can refuse a write, so this check asked nothing - ` +
@@ -190,4 +259,7 @@ if (problems.length) {
 }
 console.log(
   `  ok  all ${asked} migration(s) from ${FROM} that can refuse a write say how they meet the live code (${declared} declared)`,
+);
+console.log(
+  `  ok  all ${claimed} migration(s) from ${FORWARD_ONLY_FROM} claim themselves by name, and each hash was recomputed`,
 );
