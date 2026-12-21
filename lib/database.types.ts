@@ -9720,7 +9720,7 @@ export type Database = {
         Returns: undefined;
       };
       record_incoming_sms: {
-        Args: { p_phone: string | null; p_body: string | null; p_provider_id?: string | null; p_payload?: Json | null; p_media?: string | null; p_media_type?: string | null };
+        Args: { p_phone: string | null; p_body: string | null; p_provider_id?: string | null; p_payload?: Json | null; p_media?: string | null; p_media_type?: string | null; p_carrier?: string | null };
         Returns: { client_id: string | null; contact_id: string | null; action: string | null }[];
       };
       record_invoice_query: {
@@ -9744,7 +9744,7 @@ export type Database = {
         Returns: string;
       };
       record_text_sent: {
-        Args: { p_id: string | null; p_provider_id?: string | null };
+        Args: { p_id: string | null; p_provider_id?: string | null; p_carrier?: string | null };
         Returns: string;
       };
       record_text_status: {

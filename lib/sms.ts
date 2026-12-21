@@ -163,6 +163,12 @@ export async function sendClientText(
   const { error: recordError } = await supabase.rpc("record_text_sent", {
     p_id: row.id,
     p_provider_id: sent.providerId || null,
+    // The carrier that took it, which is only certain once sendThroughCarrier
+    // has returned. The row was written before the carrier was chosen - that
+    // is the design, the record being the permission check - so the insert
+    // could only fall back to the practice-wide switch, which is wrong for any
+    // number with an override.
+    p_carrier: sent.carrier,
   });
   // The text has gone. If recording that fails, say so rather than reporting
   // a clean send: a row left on 'Queued' is what somebody will try to send
@@ -368,6 +374,12 @@ export async function resendRecorded(
   const { error: recordError } = await supabase.rpc("record_text_sent", {
     p_id: id,
     p_provider_id: sent.providerId || null,
+    // The carrier that took it, which is only certain once sendThroughCarrier
+    // has returned. The row was written before the carrier was chosen - that
+    // is the design, the record being the permission check - so the insert
+    // could only fall back to the practice-wide switch, which is wrong for any
+    // number with an override.
+    p_carrier: sent.carrier,
   });
   if (recordError) {
     return {

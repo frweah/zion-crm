@@ -78,6 +78,11 @@ export async function POST(request: NextRequest) {
     p_provider_id: (p.MessageSid ?? p.SmsSid ?? "").trim() || null,
     p_media: media,
     p_media_type: mediaType,
+    // Which carrier carried it, said by the only thing that knows for certain:
+    // this route IS Twilio's webhook. Until 0460 nothing passed this and the
+    // column took its practice-wide default, so thirteen replies that came in
+    // here - the first on 27 November - were all filed as GoHighLevel.
+    p_carrier: "twilio",
     // Kept verbatim. What a provider sends is theirs to change, and the row it
     // arrived on is the only place the change will be visible afterwards.
     p_payload: p as never,

@@ -151,6 +151,10 @@ export async function POST(request: NextRequest) {
     // The picture, where there is one (1b). Referenced: the media stays on the
     // provider's side with the provider's retention, and a copy here would be
     // a second place a client's photograph lives.
+    // The other half of the same rule. Saying it here rather than letting the
+    // switch answer is what makes the two routes disagree correctly when a
+    // number is overridden to one carrier while the practice runs the other.
+    p_carrier: "ghl",
     p_media: findMedia(body),
     p_media_type: pick(body, ["mediaType", "media_type", "contentType", "content_type"]) || null,
     // Kept verbatim. What a provider sends is theirs to change, and the row it
