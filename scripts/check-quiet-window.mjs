@@ -148,8 +148,12 @@ if (refusal("the verify suite", at(TUE_10_MT), { [key]: "1" }) !== null) {
 }
 
 // The sentence has to name the next move, or it is an error nobody can act on.
-const said = refusal("the verify suite", at(TUE_10_MT), {});
-if (!said?.includes("7pm") || !said.includes(SAY_SO) || !said.includes("the verify suite")) {
+// The thing refused is read back from the argument rather than written out
+// again here: the first version named "the verify suite", which went on being
+// asserted after the suite stopped asking the rule at all.
+const WHO = "the smoke sweep";
+const said = refusal(WHO, at(TUE_10_MT), {});
+if (!said?.includes("7pm") || !said.includes(SAY_SO) || !said.includes(WHO)) {
   fail(`the refusal does not name the thing, the evening and the way past it: ${said}`);
 } else {
   ok("the refusal names the thing refused, the evening, and the way past it");
@@ -603,6 +607,71 @@ if (elsewhere.length) {
   fail(`${elsewhere.join(", ")} names the working day itself rather than asking quiet-window.mjs`);
 } else {
   ok("the hours are named in one place");
+}
+
+/**
+ * The clock command says what waits, and what waits is read off the callers.
+ *
+ * `now.mjs` is what CLAUDE.md tells anybody to run before writing a sentence
+ * about the practice's clock, so a false sentence in it is the most expensive
+ * kind. It was written on 18 December, the evening the suite's own hours were
+ * deleted, and it went on naming the verify suite as a thing that waits until
+ * 7pm - said at 14:49 on 21 December to an agent that had run the whole suite
+ * at 14:40. Nothing caught it, because every assertion above asks the entry
+ * points what they DO and this was a claim about them.
+ *
+ * So the roster is derived rather than listed: whatever each script passes to
+ * `refuseIfWorkingDay` is what genuinely waits, and `now.mjs` has to name
+ * exactly those. A script that stops asking drops out of the list and the
+ * sentence fails until it is rewritten, which is the opposite of what happened
+ * here.
+ */
+const waiters = [];
+for (const name of (await readdir(SCRIPTS)).filter((n) => n.endsWith(".mjs"))) {
+  if (name === "quiet-window.mjs" || name === "check-quiet-window.mjs" || name === "now.mjs") continue;
+  const src = await readFile(new URL(name, SCRIPTS), "utf8");
+  // Code only. `verify-all.mjs` carries a comment quoting the
+  // `refuseIfWorkingDay("the verify suite")` it deleted on 18 December, and a
+  // scan that counts it puts the suite straight back on the roster - the note
+  // recording a rule's death reviving the rule.
+  for (const m of src.matchAll(/^(?!\s*(?:\/\/|\*)).*refuseIfWorkingDay\(\s*"([^"]+)"/gm)) {
+    waiters.push(m[1]);
+  }
+}
+if (!waiters.length) {
+  fail("nothing asks the working-day rule any more, so the clock command has nothing true to say");
+} else {
+  const day = run(["scripts/now.mjs"], { iso: TUE_10_MT });
+  const eve = run(["scripts/now.mjs"], { iso: TUE_1930_MT });
+  const both = `${day.out}\n${eve.out}`;
+
+  if (day.code !== 0 || eve.code !== 0) {
+    fail(`the clock command does not run: ${both.trim().slice(0, 200)}`);
+  } else {
+    const missing = waiters.filter((w) => !day.out.includes(w));
+    if (missing.length) {
+      fail(`the clock command does not name ${missing.join(", ")}, which still asks the rule`);
+    } else {
+      ok(`the clock command names all ${waiters.length} callers that still wait`);
+    }
+
+    // The specific lie, in either order, and only within one sentence - the
+    // file is allowed to say the suite does NOT wait, which is the true half.
+    const lies = /verify suite[^.]*\bwaits?\b|\bwaits?\b[^.]*verify suite/i;
+    if (lies.test(both)) {
+      fail("the clock command still says the verify suite waits for the hour");
+    } else if (!/verify suite does not ask the hour/i.test(day.out)) {
+      fail("the clock command does not say that the verify suite is free of the hour");
+    } else {
+      ok("the clock command says the suite is free of the hour, at both ends of the day");
+    }
+
+    if (!REFUSED(day) || REFUSED(eve)) {
+      fail("the clock command does not report the real refusal at 10:00 and its absence at 19:30");
+    } else {
+      ok("and it reports a sweep's own refusal, from the rule rather than a second copy of it");
+    }
+  }
 }
 
 console.log("");
