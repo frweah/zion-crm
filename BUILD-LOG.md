@@ -14970,3 +14970,89 @@ installer and no service) and `pgdata/`, started on `127.0.0.1:55432` and
 confirmed loopback-only from the running server. The replay is a thing this
 practice runs now rather than a one-off, and `pg_dump` lives there too — it is
 what `scripts/dump-schema.mjs` reaches for first.
+
+## 22 December 2026, morning — a definition does not come back
+
+0462 made a migration file apply once. This is the other half, and it is the
+half that would have stopped 17 December: the same function body re-sent in any
+other shape, by any client, from any machine.
+
+**The guard is keyed on what, not on who.** An earlier design that unlocked for
+the session holding the migration runner's own variable was withdrawn in the
+brief, because the channel that evening *was* the migration runner. 0464's
+`definition_history` is append-only: one row per function and body, in the order
+the practice saw it. The newest row is what is live; an older one is a body the
+practice has moved on from, and an event trigger on `ddl_command_end` refuses it.
+Three cases, one refusal — a body never seen is recorded and allowed, which is
+every ordinary migration; the body already live is allowed and not recorded
+twice, so an idempotent migration stays idempotent; a body seen and superseded
+is refused.
+
+**Event triggers work here, which was checked first.** The `postgres` role on
+this project is not a superuser (`usesuper` is false) and Supabase grants it
+`CREATE EVENT TRIGGER` anyway. Both halves were proved in a rolled-back
+transaction before anything was written: that one can be created, and that it
+actually fires and refuses, while leaving a function it does not name alone.
+
+**The seed is most of the file, and had to come from the replay.** A guard with
+an empty ledger protects nothing — the first time any definition moves, the old
+body has never been recorded, so it goes through, and the 17 December statements
+would have been allowed. Production holds one version of each function; the
+migration files hold the whole sequence. So the sequence was read out of them:
+all 473 replayed into the local Postgres one at a time with every function's
+rendering recorded after each file (`scripts/replay-migrations.mjs --history`).
+574 functions, 799 bodies, 225 superseded, 224 of them seeded.
+
+That the hashes are comparable across servers at all was checked rather than
+assumed. `pg_get_functiondef` renders identically on the replay's 17.12 and this
+project's 17.6 for three functions unchanged since they were written, and —
+better evidence — the two 17 December bodies re-applied on production hash to
+exactly what the replay recorded. The one body left out of the seed is
+`authorization_is_coaching(pg_catalog.uuid)`: 0225 replaced 0180's and 0230 put
+it back, so it is live today, and recording it as superseded would have the
+ledger calling a live definition one the practice had moved on from. That is
+also this repository's own example of a deliberate return, and the reason the
+escape exists.
+
+**The escape names one object.** `set local zion.definition_return =
+'public.the_function()'` allows a return and records it as `returned
+deliberately`, so it is visible afterwards rather than silent. An old file
+re-run wholesale carries no such setting, which is exactly the 17 December case.
+The alternative needs no setting at all: change one line of comment inside the
+body and the hash is new.
+
+**The first dry run was green on a probe and let the real statement through.**
+This is the finding worth keeping. The synthetic test — create a function, move
+it on, send the old body back — passed, and `invoice_number_from_the_ledger()`
+went straight through, because the seed was keyed on `oid::regprocedure::text`,
+which leaves the schema off when it is on the search path, while an event
+trigger reports `public.invoice_number_from_the_ledger()`. Nothing matched, so
+nothing was refused. Both sides now use `pg_identify_object`, which is where the
+trigger's own `object_identity` comes from, so the two agree by construction
+rather than by resemblance. A guard proved only with a statement *shaped like*
+the one it was written for is a guard that has not been proved.
+
+**The proof the owner asked for.** The dry run sends the two bodies of 23:29 on
+17 December, extracted verbatim from 0323 and 0324, and both are refused. The
+other two statements of that evening were `alter table public.invoices alter
+column number set default 955900` and `... disable trigger invoices_number`,
+which this guard does not refuse and should not — it is about function
+definitions. `verify_invoice_numbers.sql` already fails on both, and the dry run
+applies them and asserts that state rather than claiming it.
+
+**What the suite found that the new script could not.** 0464's own verify script
+was green while three things it had broken were true. Two verify scripts replace
+a live function with a stub and put the real definition back from the database's
+own text — which is, to the guard, a return to a body superseded a moment
+earlier; both now name that one object with the escape, in a transaction that
+rolls back anyway. And the new table did not carry 0120's three restrictive
+system-account policies, which a new table never does: that is 0465, applied
+after 0464 rather than folded into it, because the ledger now refuses a second
+application of 0464 and a forward migration is the only route left. The rule
+0464 enforces, enforced against its own author within the hour.
+
+`verify_a_definition_does_not_come_back.sql` joins the suite. It names the two
+17 December hashes explicitly, because a seed that quietly emptied would leave
+every other assertion in it green over a guard with nothing to refuse. Three
+faults were put back and each was caught: the event trigger disabled, 0323's
+recorded body deleted, and a seat given the ledger to read.

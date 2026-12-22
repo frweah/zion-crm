@@ -249,6 +249,15 @@ begin
   end;
 
   -- The clock back, and asked, because everything after this depends on it.
+  /*
+   * 0464 refuses a function body the practice has already moved on from, and
+   * putting the real definition back after a stub is exactly that shape: the
+   * stub became the newest body a moment ago. The escape names this one object
+   * and lasts until this transaction ends, which is the case it was written
+   * for - an old file re-run wholesale carries no such setting, which is what
+   * happened on 17 December 2026.
+   */
+  perform set_config('zion.definition_return', 'public.sms_within_sending_hours(timestamp with time zone)', true);
   execute v_def;
   if not public.sms_within_sending_hours(
        ((public.practice_today()) + time '10:00') at time zone 'America/Denver')

@@ -43,6 +43,25 @@ import { schemaFacts, diffFacts } from "./schema-facts.mjs";
 import { practiceDay } from "./practice-day.mjs";
 
 const REPLAY_DB = "zion_replay";
+
+/*
+ * --history: record every definition each file leaves behind, not just the
+ * schema the whole run arrives at.
+ *
+ * The replay is the only instrument that can answer what a function USED to be.
+ * Production holds one version of each; the files hold the whole sequence, and
+ * `create or replace` is why re-running an old one silently reverts the newer -
+ * which is what happened on 17 December 2026. The definition-regression guard
+ * needs that sequence to refuse a body it has already moved on from, and this
+ * is where the sequence comes from.
+ *
+ * It is keyed on `pg_get_functiondef`, the catalogue's own rendering rather than
+ * the file's text, so a body re-sent with different whitespace still hashes the
+ * same. That it can be compared across servers at all was checked rather than
+ * assumed: three functions unchanged since they were written hash identically
+ * on this 17.12 and on production's 17.6.
+ */
+const HISTORY = process.argv.includes("--history");
 const host = process.env.REPLAY_DB_HOST ?? "localhost";
 const port = Number(process.env.REPLAY_DB_PORT ?? 5432);
 const user = process.env.REPLAY_DB_USER ?? "postgres";
@@ -296,6 +315,35 @@ const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
 const failures = [];
 let applied = 0;
 
+/*
+ * One row per (function, body) the run has ever seen, in the order it first saw
+ * it. The name is `pg_identify_object`'s, not `regprocedure`'s, because that is
+ * what an event trigger reports: regprocedure leaves the schema off when it is
+ * on the search path, so a guard seeded with its answer compares
+ * `invoice_number_from_the_ledger()` against the trigger's
+ * `public.invoice_number_from_the_ledger()` and matches nothing. The first dry
+ * run of 0464 caught exactly that, by sending the real 17 December statement. prokind 'f' and a non-internal language, because pg_get_functiondef has
+ * nothing to say about an aggregate or a C function and raises rather than
+ * returning null.
+ */
+const history = [];
+const seen = new Set();
+const recordDefinitions = async (file) => {
+  const { rows } = await db.query(`
+    select (pg_identify_object('pg_proc'::regclass, p.oid, 0)).identity as identity,
+           encode(sha256(convert_to(pg_get_functiondef(p.oid), 'utf8')), 'hex') as hash
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      join pg_language l on l.oid = p.prolang
+     where n.nspname = 'public' and p.prokind = 'f' and l.lanname <> 'internal'`);
+  for (const r of rows) {
+    const key = `${r.identity}|${r.hash}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    history.push({ identity: r.identity, hash: r.hash, file });
+  }
+};
+
 for (const name of files) {
   let sql = await readFile(new URL(name, dir), "utf8");
 
@@ -322,6 +370,7 @@ for (const name of files) {
     await db.query(sql);
     await db.query("commit");
     applied += 1;
+    if (HISTORY) await recordDefinitions(name);
   } catch (err) {
     await db.query("rollback").catch(() => {});
     failures.push({ name, message: err.message, code: err.code ?? "" });
@@ -445,6 +494,26 @@ if (bootstrapNotes.length) {
 }
 
 await mkdir(outDir, { recursive: true });
+if (HISTORY) {
+  const byObject = new Map();
+  for (const h of history) {
+    if (!byObject.has(h.identity)) byObject.set(h.identity, []);
+    byObject.get(h.identity).push(h);
+  }
+  // The newest body of each function is the one the files arrive at; every
+  // earlier one is a body this repository has moved on from.
+  const rows = [];
+  for (const [identity, versions] of byObject) {
+    versions.forEach((v, i) =>
+      rows.push({ ...v, seq: i + 1, superseded: i < versions.length - 1 }));
+  }
+  const file = fileURLToPath(new URL("../definition-history.json", import.meta.url));
+  await writeFile(file, JSON.stringify({ takenAt: new Date().toISOString(), rows }, null, 1));
+  const moved = rows.filter((r) => r.superseded).length;
+  console.log(`   history: ${byObject.size} functions, ${rows.length} bodies, ${moved} of them superseded`);
+  console.log(`   wrote ${file}`);
+}
+
 const stamp = practiceDay();   // the practice reads Mountain; toISOString() is UTC
 const path = `${outDir.replace(/[/\\]$/, "")}/${stamp}-replay-diff.md`;
 await writeFile(path, lines.join("\n") + "\n", "utf8");

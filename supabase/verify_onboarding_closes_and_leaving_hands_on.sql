@@ -165,6 +165,15 @@ begin
       raise notice 'ok  with no active Admin nothing is closed, rather than closed by nobody';
     end if;
   end if;
+  /*
+   * 0464 refuses a function body the practice has already moved on from, and
+   * putting the real definition back after a stub is exactly that shape: the
+   * stub became the newest body a moment ago. The escape names this one object
+   * and lasts until this transaction ends, which is the case it was written
+   * for - an old file re-run wholesale carries no such setting, which is what
+   * happened on 17 December 2026.
+   */
+  perform set_config('zion.definition_return', 'public.the_admin()', true);
   execute v_def;
   if public.the_admin() is distinct from v_admin then
     raise exception 'the Admin lookup was not put back, so everything after this asks the wrong question';
