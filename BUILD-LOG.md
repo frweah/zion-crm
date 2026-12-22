@@ -14834,3 +14834,139 @@ requires each to be in a client's records bundle or on a written list of
 exclusions, so a `client_id` here would have forced a decision about what a
 client is owed that the brief does not make. The note carries the client,
 nothing deletes notes, so the path always resolves.
+
+## 21 December 2026, evening — the grants gap, and the dump becomes a practice
+
+### Half of the defaults granting new objects away are ours
+
+The standing diagnosis was Supabase's: *"Supabase sets default privileges
+granting new objects in `public` to `anon` and `authenticated`, and
+`revoke … from public` does not say otherwise."* True, and incomplete. Two of
+the defaults doing this were set here, deliberately, and are still in force:
+
+```
+0003_rls.sql:21   alter default privileges in schema public
+                    grant select, insert, update, delete on tables to authenticated;
+0086:77           alter default privileges for role postgres in schema public
+                    grant execute on functions to authenticated, service_role;
+```
+
+0003 states its reason in its own comment — *"now and for any table a later
+migration adds"* — and in 2026 that was the right call: it is what stops every
+new table being unreachable until somebody remembers a grant. 0086 did the same
+for functions while closing them to `anon`.
+
+523 live grants rest on those two lines alone. That is the mechanism behind a
+new function arriving callable, and it matters because **it is ours**: waiting
+for the platform to behave differently will not close it.
+
+### What the replay handed over for free
+
+The replay database is the migration files with no default privileges at all,
+so production-minus-replay is close to the list of grants no file asks for. Read
+two ways that agree — a `pg_dump` parsed for its `GRANT` statements, and the live
+catalogue asked again with `aclexplode`, `has_table_privilege` and
+`has_function_privilege` — 1,996 grants to `anon` or `authenticated` on `public`
+sort into 798 a migration names, 523 a standing default covers, and **675 that
+no file asks for in any form**:
+
+| | |
+|---|---|
+| MAINTAIN, REFERENCES, TRIGGER | 149 tables each, to `authenticated` |
+| TRUNCATE | 126 tables, to `authenticated` |
+| USAGE, SELECT, UPDATE on sequences | 17 sequences, to **`anon`** and to `authenticated` |
+
+`grep` finds no `grant` naming TRUNCATE or MAINTAIN anywhere in the 472 files,
+and the replay holds none of the four — two instruments, same answer.
+
+Two of those matter rather than three. **TRUNCATE is the one write row-level
+security does not see**, by design, there being no rows to filter: for the
+sixteen record-keeping tables in that list the policies are not a backstop and
+the grant is the whole of the gate. `access_log` — the evidence behind every
+access question this practice asks — carries TRUNCATE, and DELETE on top, the
+latter riding 0003. `migrations_applied` and `note_events` are clean on all
+four, because somebody wrote those revokes by hand.
+
+And **`anon` holds USAGE, SELECT and UPDATE on 17 sequences, which is the whole
+of what `anon` can reach in this schema** — no table, no view, no function. The
+seventeen are not a random seventeen: the access log, note events, client
+deletions, staff record changes, authorization corrections, consent events,
+retention dispositions. 0003 revoked everything from `anon` `on all tables in
+schema public` and set a default privilege to keep doing it; a sequence is not a
+table, so neither line ever touched them. UPDATE on a sequence is `setval` — it
+reads no row and deletes none, but it can set the counter back so the next write
+to an append-only table collides with an id already there and fails.
+
+No route in the app issues TRUNCATE or `setval`: PostgREST has no such verb,
+staff hold no database connection, and a seat cannot send arbitrary SQL. These
+are privileges held, not doors standing open — which argues for closing them
+cheaply rather than for leaving them.
+
+### The rule as written is satisfied by a revoke naming three of seven
+
+`read_rate_samples` arrived on 18 December granting SELECT and came out with
+`authenticated` holding INSERT, UPDATE and DELETE as well. Those three were
+revoked and are closed. TRUNCATE, TRIGGER, REFERENCES and MAINTAIN are open
+today, because the revoke named the three privileges that had been noticed.
+**A list of privileges is a list that goes stale**; `revoke all` followed by the
+grants the object actually needs does not. Reported for the owner's ruling
+rather than changed.
+
+What is **not** a finding, checked and stated so nobody re-opens it: of all
+1,996 live grants, the number whose last word in the files is a `revoke` with no
+later grant is **zero** — every explicit revoke holds. `sms_provider_for` is
+granted to `authenticated` by name in 0450 and again in 0452; what was wrong
+last week was PUBLIC, and PUBLIC is closed.
+
+The full list by object and grantee is
+`../zion-schema-snapshots/2026-12-21-grants-no-file-asks-for.md`.
+
+### The instrument's own three faults
+
+All three found by putting a known answer in and watching the script get it
+wrong, which is the only way any of this is worth reading:
+
+1. The first run reported 22 root failures in the replay and 14 were the
+   harness. The first run of the grant script reported 837 unasked grants, and
+   the difference between 837 and 675 is almost entirely its own blind spots.
+2. **Block comments.** It missed `grant select (direction) on public.contact_log`
+   because 0394 puts a `/** */` above it and the parser stripped only `--`.
+3. **Grants built at run time.** 0039 writes its column grants with
+   `execute format()` out of the catalogue, so 43 column grants on four tables
+   exist in no file as text. They read as unasked until 0039 was read properly.
+   Function signatures are the third: the files write `f(uuid, text)` and the
+   catalogue writes `f(p_client uuid, p_number text)`, so functions are matched
+   on the bare name and a revoke on an old signature reads as the same object
+   as a grant on a new one.
+
+### The dump is a job now, not an evening
+
+`scripts/dump-schema.mjs`, registered by
+`scripts/install-schema-dump-task.ps1` as a per-user scheduled task at 02:00
+every Sunday — no elevation, no stored password, `-StartWhenAvailable` for the
+Sunday the machine was asleep. It writes a dated `pg_dump --schema-only` beside
+the others, with privileges and every schema.
+
+Three things it does that `pg_dump >file` does not: it writes to `.part` and
+renames only after reading the file back and finding tables, policies and grants
+in it, because a half-written dump that looks like a dump is worse than none; it
+takes privileges on purpose, the first attempt on 21 December having used
+`--no-privileges` and been thrown away; and it records `job_runs` **after** the
+file is written, because a job that records itself first is a job that reports
+health on the week it broke.
+
+`supabase/verify_the_schema_is_dumped.sql` is what notices it stopping: over
+eight days and the evening suite fails. It asks `job_runs` rather than the
+folder, because the dated files are outside the repository and no builder and no
+other seat can see them. Both faults were put back inside a rolled-back
+transaction — the run set three weeks old, and the row deleted — and the check
+caught both.
+
+### The replay cluster has a durable home
+
+`C:\Users\FrancisWeah\zion-replay`, outside OneDrive and outside the session
+scratchpad that a reboot clears: `pg17/` (the EDB binaries-only build, no
+installer and no service) and `pgdata/`, started on `127.0.0.1:55432` and
+confirmed loopback-only from the running server. The replay is a thing this
+practice runs now rather than a one-off, and `pg_dump` lives there too — it is
+what `scripts/dump-schema.mjs` reaches for first.
