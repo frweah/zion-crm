@@ -48,6 +48,8 @@ const CANNOT = {
     "imports a server-only module, so it cannot load outside a request — same fix as check-1099",
   "check-generated-types.mjs":
     "runs the type generator, which reads the live schema, and prebuild runs on Vercel where there are no database credentials; run by hand with --env-file=.env.local whenever the schema changes",
+  "check-local-postgres.mjs":
+    "asks netstat what this machine is listening on and then asks a local Postgres about itself, and prebuild runs on a Linux builder with neither - the answer there would be \"nothing is listening\", which is true of the builder and says nothing about the machine the replay runs on; run by hand after installing the server",
   "check-idle-walk.mjs":
     "drives a real browser against scripts/idle-fixture.mjs, and prebuild runs on Vercel where there is no browser to drive; it runs in the deploy's timing job, before the walk it checks, so a walk that has stopped finding screens fails there instead of quietly reporting four of them",
 };
