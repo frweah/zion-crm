@@ -37,8 +37,14 @@
  * into it. They are in fifteen tracked files and throughout the git history
  * already, so the snapshot is not where that started; but a file whose header
  * claimed it carried no personal data would be the quiet kind of wrong this
- * practice keeps finding, so the header says what is true instead. Treat a
- * snapshot as confidential, the way the repository is.
+ * practice keeps finding, so the header says what is true instead.
+ *
+ * The header also says where the file has been, on the owner's instruction of
+ * 21 December: the output folder is inside OneDrive and syncs. That is
+ * deliberate rather than an oversight - a second copy of the schema living on
+ * the same disk as the first is not a second place - but a person who finds
+ * this file in a year should not have to work that out, nor guess whether a
+ * copy of it sits in somebody's cloud. It does.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -87,9 +93,21 @@ say("--");
 say("-- Read scripts/snapshot-schema.mjs before trusting this to restore anything:");
 say("-- it is a catalog snapshot, not pg_dump output.");
 say("--");
-say("-- It holds no row of any table. It DOES reproduce every function body as it");
-say("-- stands, and some of those were written with a real address or name in them,");
-say("-- so this file is confidential in the way the repository is.");
+say("-- WHAT THIS FILE IS, for whoever finds it in a year:");
+say("--");
+say("-- It holds no row of any table - no client, no note, no payment. It DOES");
+say("-- reproduce every function body as it stands, and one of them,");
+say("-- directory_name_key, has three USOR counselors' utah.gov work addresses");
+say("-- written into it. Those are in fifteen tracked files and throughout the git");
+say("-- history as well, so this file is not where that started, and removing them");
+say("-- is a decision the owner has not taken yet.");
+say("--");
+say("-- WHERE IT HAS BEEN: this folder is inside OneDrive and syncs to the cloud.");
+say("-- That is deliberate - it is half the point, since a second copy of the");
+say("-- schema living on the same disk as the first is not a second place - and the");
+say("-- owner decided on 21 December 2026 to leave the working clone in OneDrive");
+say("-- too. So treat a snapshot as confidential in the way the repository is, and");
+say("-- assume a copy of it exists in Microsoft's cloud.");
 
 section("extensions");
 for (const r of await rows(`
