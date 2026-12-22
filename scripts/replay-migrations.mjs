@@ -40,6 +40,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 import { schemaFacts, diffFacts } from "./schema-facts.mjs";
+import { practiceDay } from "./practice-day.mjs";
 
 const REPLAY_DB = "zion_replay";
 const host = process.env.REPLAY_DB_HOST ?? "localhost";
@@ -121,6 +122,14 @@ for (const ext of ["pgcrypto", "uuid-ossp", "pg_stat_statements"]) {
   await tryIt(`extension ${ext}`, `create extension if not exists "${ext}" with schema extensions`);
 }
 
+/*
+ * Supabase ships a search_path that reaches the extensions schema, so a migration
+ * calls gen_random_bytes() unqualified and it resolves. Without this the call
+ * fails and the file reads as broken, when what is missing is the setting.
+ */
+await tryIt("search_path", `alter database ${REPLAY_DB} set search_path to public, extensions`);
+await tryIt("search_path, this session", "set search_path to public, extensions");
+
 // The auth helpers every policy in this database is written against.
 await tryIt("auth helpers", `
   create or replace function auth.uid() returns uuid language sql stable as
@@ -137,6 +146,15 @@ await tryIt("auth.users", `
   create table if not exists auth.users (
     id uuid primary key default gen_random_uuid(),
     email text,
+    instance_id uuid,
+    aud text default 'authenticated',
+    role text default 'authenticated',
+    email_confirmed_at timestamptz,
+    last_sign_in_at timestamptz,
+    raw_user_meta_data jsonb default '{}'::jsonb,
+    raw_app_meta_data jsonb default '{}'::jsonb,
+    banned_until timestamptz,
+    deleted_at timestamptz,
     created_at timestamptz default now()
   )`);
 
@@ -174,6 +192,97 @@ await tryIt("net stub", `
     timeout_milliseconds int default 5000)
   returns bigint language sql as $$ select 1::bigint $$;`);
 
+/*
+ * The rest of what Supabase puts in a project before the first migration runs.
+ * These were added after the first replay, where their absence stopped 13 files
+ * and everything downstream of them - 361 failures from 15 roots, of which 14
+ * were this bootstrap rather than anything in supabase/migrations. A harness
+ * that fails for its own reasons answers its own question, not the one asked.
+ *
+ * Each is the narrowest thing the migrations actually touch, read off them
+ * rather than copied from Supabase: the columns of storage.buckets come from the
+ * inserts, storage.objects from the policies, vault.decrypted_secrets from the
+ * fourteen reads of it. None of them is in `public`, so none reaches the diff.
+ */
+await tryIt("auth.mfa_factors", `
+  create table if not exists auth.mfa_factors (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid references auth.users(id) on delete cascade,
+    factor_type text, status text, friendly_name text,
+    created_at timestamptz default now(), updated_at timestamptz default now()
+  )`);
+
+await tryIt("storage", `
+  create table if not exists storage.buckets (
+    id text primary key, name text not null, owner uuid,
+    public boolean default false, avif_autodetection boolean default false,
+    file_size_limit bigint, allowed_mime_types text[],
+    created_at timestamptz default now(), updated_at timestamptz default now()
+  );
+  create table if not exists storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets(id), name text, owner uuid, owner_id text,
+    created_at timestamptz default now(), updated_at timestamptz default now(),
+    last_accessed_at timestamptz default now(), metadata jsonb, version text,
+    path_tokens text[] generated always as (string_to_array(name, '/')) stored
+  );
+  alter table storage.objects enable row level security;
+  create or replace function storage.foldername(name text) returns text[]
+  language sql immutable as $$
+    select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+  create or replace function storage.filename(name text) returns text
+  language sql immutable as $$ select (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)] $$;
+  create or replace function storage.extension(name text) returns text
+  language sql immutable as $$ select substring(name from '\.([^.]+)$') $$;`);
+
+await tryIt("vault", `
+  create table if not exists vault.secrets (
+    id uuid primary key default gen_random_uuid(),
+    name text unique, description text default '', secret text not null,
+    key_id uuid, nonce bytea,
+    created_at timestamptz default now(), updated_at timestamptz default now()
+  );
+  create or replace view vault.decrypted_secrets as
+    select id, name, description, secret, secret as decrypted_secret,
+           key_id, nonce, created_at, updated_at from vault.secrets;
+  create or replace function vault.create_secret(
+    new_secret text, new_name text default null, new_description text default '',
+    new_key_id uuid default null)
+  returns uuid language sql as $$
+    insert into vault.secrets (secret, name, description)
+    values (new_secret, new_name, new_description)
+    on conflict (name) do update set secret = excluded.secret
+    returning id $$;
+  create or replace function vault.update_secret(
+    secret_id uuid, new_secret text default null, new_name text default null,
+    new_description text default null, new_key_id uuid default null)
+  returns void language sql as $$
+    update vault.secrets set secret = coalesce(new_secret, secret),
+      name = coalesce(new_name, name), updated_at = now() where id = secret_id $$;`);
+
+await tryIt("cron history", `
+  create table if not exists cron.job_run_details (
+    jobid bigint, runid bigserial primary key, job_pid int, database text,
+    username text, command text, status text, return_message text,
+    start_time timestamptz, end_time timestamptz
+  );
+  create or replace function cron.alter_job(
+    job_id bigint, schedule text default null, command text default null,
+    database text default null, username text default null, active boolean default null)
+  returns void language sql as $$
+    update cron.job set schedule = coalesce(alter_job.schedule, job.schedule),
+      command = coalesce(alter_job.command, job.command),
+      active = coalesce(alter_job.active, job.active)
+    where jobid = job_id $$;`);
+
+// Realtime publishes tables by adding them to this publication.
+await tryIt("supabase_realtime publication", `
+  do $$ begin
+    if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+      create publication supabase_realtime;
+    end if;
+  end $$;`);
+
 await tryIt("migration history table", `
   create table if not exists supabase_migrations.schema_migrations (
     version text primary key, statements text[], name text)`);
@@ -198,6 +307,15 @@ for (const name of files) {
    * half-applied schema.
    */
   sql = sql.replace(/^\s*begin\s*;\s*$/gim, "").replace(/^\s*commit\s*;\s*$/gim, "");
+  /*
+   * pg_cron and pg_net are not installable on a stock local server, and the
+   * bootstrap put stubs in their place. Left in, the create-extension line fails
+   * and takes the whole file with it - which is a fact about this machine, not
+   * about the migration. Commented out rather than deleted, so a reader of the
+   * replay sees that the file asked for it.
+   */
+  sql = sql.replace(/^([^\S\r\n]*create\s+extension[^;]*\b(pg_cron|pg_net)\b[^;]*;)/gim,
+    (line) => `-- replay: stubbed, not installable locally -- ${line.trim()}`);
 
   try {
     await db.query("begin");
@@ -239,6 +357,21 @@ const lines = [];
 const w = (s = "") => lines.push(s);
 
 w("# Do the migration files rebuild this database?");
+w("");
+w("<!--");
+w("WHAT THIS FILE IS, for whoever finds it in a year:");
+w("");
+w("It holds no row of any table. It does quote the error each failed migration");
+w("raised, and some of those sentences were written by the practice about its own");
+w("records - a migration that checks a counselor is on file says so by name when");
+w("the check fails. So this file carries names, and it is confidential in the way");
+w("the repository is, even though it is not in it.");
+w("");
+w("WHERE IT HAS BEEN: this folder is inside OneDrive and syncs to the cloud. That");
+w("is deliberate - a second copy of the schema on the same disk as the first is");
+w("not a second place - and the owner decided on 21 December 2026 to leave the");
+w("working clone in OneDrive too. Assume a copy of this exists in Microsoft cloud.");
+w("-->");
 w("");
 w(`Replayed ${files.length} files from \`supabase/migrations\` into an empty local`);
 w(`Postgres ${localVersion}, then asked both databases the same questions.`);
@@ -312,7 +445,7 @@ if (bootstrapNotes.length) {
 }
 
 await mkdir(outDir, { recursive: true });
-const stamp = new Date().toISOString().slice(0, 10);
+const stamp = practiceDay();   // the practice reads Mountain; toISOString() is UTC
 const path = `${outDir.replace(/[/\\]$/, "")}/${stamp}-replay-diff.md`;
 await writeFile(path, lines.join("\n") + "\n", "utf8");
 
