@@ -203,31 +203,63 @@ for the clock. The sweeps keep the practice's day, because what made *them*
 expensive has not changed; the suite's own hours went the same evening, for
 the reason the paragraph above gives.
 
-**A new object in `public` — table or function — is open to every seat until
-you say otherwise, and `revoke … from public` does not say it** (owner, 18
-December 2026). Supabase sets default privileges granting new objects in
-`public` to `anon` and `authenticated`, and revoking from PUBLIC does not
-touch a grant made to a named role. So every new object gets an explicit
-`revoke … from anon, authenticated` naming the privileges it must not have —
-EXECUTE on a function, INSERT, UPDATE and DELETE on a read-only table — and
-**the resulting privileges are read back from the catalog**,
-`has_function_privilege` and `has_table_privilege`, never inferred from the
-migration's own text, because the migration says what was asked for and the
-catalog says what happened.
+**A new object in `public` is open to every seat until you say otherwise, and
+what says it is `revoke all` — never a list of privilege names** (owner, 18 and
+22 December 2026). Supabase sets default privileges granting new objects in
+`public` to `anon` and `authenticated`, and revoking from PUBLIC does not touch
+a grant made to a named role. Two of the standing defaults behind this are the
+practice's own — `0003_rls.sql:21` for tables and `0086:77` for functions — so
+waiting for the platform to change will not fix it. Every new object gets:
 
-Three times in one evening, which is a rule and not a coincidence. 0450 handed
-every seat a definer function over an Admin-only table and `verify_portal_rls`
-caught it; 0451 did the same to three more and the same check caught those;
-and 0451's table granted SELECT and came out with `authenticated` holding
-INSERT, UPDATE and DELETE as well, which nothing caught — it was found while
-proving the migration that closed the functions, and until then the table was
-refusing writes only because no permissive policy happened to exist. Every
-time the migration read as though it had closed them, every time the live
-grant said otherwise, and every time the migration's own verify script was
-green — which is the whole argument for asking the catalog rather than
-re-reading the file. A read-only view has the same fault and the same remedy:
-it arrives writable, and wants `security_invoker` set and the write grants
-revoked.
+```
+revoke all on <object> from anon, authenticated;
+grant <exactly what it needs> to <exactly who needs it>;
+```
+
+and **the resulting privileges are read back from the catalog** —
+`has_table_privilege`, `has_function_privilege`, `has_sequence_privilege` —
+never inferred from the migration's own text, because the migration says what
+was asked for and the catalog says what happened.
+
+The rule used to ask for a revoke *"naming the privileges it must not have"*,
+and that is the half that failed. 0451's `read_rate_samples` arrived granting
+SELECT and holding INSERT, UPDATE and DELETE as well; those three were revoked,
+the file read as closed, and three days later `authenticated` still held
+TRUNCATE, TRIGGER, REFERENCES and MAINTAIN on it. **A revoke naming three
+privileges out of seven satisfied the rule as it was written.** A list of
+privilege names goes stale; `revoke all` and then the grants the object needs
+does not.
+
+**Every object the migration creates, not the ones whoever wrote it had in
+mind.** Both halves of that were found in 0464 — the migration written to
+enforce these rules — within a day of applying it. A table's identity sequence
+is its own object and `revoke … on table` does not reach it, so
+`definition_history_id_seq` came out holding USAGE, SELECT and UPDATE for
+`anon` and `authenticated`; seventeen older sequences in this schema stand open
+for exactly that reason, and nothing in any migration asks for one of them. And
+a trigger function is a function: `definition_history_is_forward_only` stayed
+executable by every seat while the migration's own verify script asserted that
+*"neither new function"* was, because it asked about the two the author had in
+mind rather than about every function the file defines.
+
+So the rule has two halves and either alone is half of it.
+`check-new-object-grants` reads the migration's text in `prebuild` — it knows
+what a file asked for, it computes an identity sequence's name rather than
+guessing at it, and it fails a revoke that lists privileges as readily as one
+that is missing. The verify script asks the catalog. The text half starts at
+0466, because a check that failed four hundred and sixty-five historical files
+would be turned off within the hour, and what those files left behind is a
+separate question under review.
+
+Three times in one evening is what made it a rule rather than a coincidence.
+0450 handed every seat a definer function over an Admin-only table and
+`verify_portal_rls` caught it; 0451 did the same to three more and the same
+check caught those; and 0451's table came out writable, which nothing caught —
+until then it was refusing writes only because no permissive policy happened to
+exist. Every time the migration read as though it had closed them, and every
+time the live grant said otherwise. A read-only view has the same fault and the
+same remedy: it arrives writable, and wants `security_invoker` set and the
+write grants revoked.
 
 **Never read the practice's clock by hand. Run `node scripts/now.mjs`.** The
 rule about which zone the hours are in was written down in this file and in a
