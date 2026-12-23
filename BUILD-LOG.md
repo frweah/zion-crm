@@ -15238,3 +15238,87 @@ trigger fires on every DDL statement in the database including theirs. The
 audit yields to the practice staying up, and says so in the log when it does —
 which is itself a log that rotates. It is the honest trade-off rather than a
 good one.
+
+
+## 22 December 2026, evening — a gate answers false, never null
+
+The definer partition's control found a hole, and it was live.
+
+The owner's ruling asked for a sample of ten from the 89 definer functions that
+call one of the house gates, to decide whether "names a gate" means "is gated".
+All ten act on the gate's result; none names one and ignores it. But
+`correct_payment` carries a comment nobody else had acted on — *coalesce,
+because a gate that cannot identify its caller must refuse rather than wave
+them through: `not null` is null, which is not true* — and it was the only one
+of its class that was safe.
+
+`current_staff_role()` selects a bare `s.role` and is null for any caller with
+no active row in `staff`. Three gates are built on it by comparison rather than
+by `exists`, so all three answered null. Proved against production, read-only,
+before anything was written:
+
+    current_staff_role() = NULL   warrant_hands() = NULL   billing_hands() = NULL
+    keeps_client_records() = NULL
+    guard "if not warrant_hands() then raise"        fired: f
+    guard "if not coalesce(billing_hands(), false)"  fired: t
+
+Twenty-eight functions a seat can call were guarded through those three and
+twenty-five of them write: warrants, payments, authorizations, invoices, client
+phone numbers, contacts, the texting number, SMS consent and the weekly
+updates. A definer function runs as the owner, so row-level security is no
+backstop inside one, and `warrant_lines.decided_by` is nullable, so the insert
+survives. Two logins existed with no active staff row. It defeated the ruling of
+14 November that warrants are Admin's alone.
+
+### Four changes, not two
+
+The ruling asked for `warrant_hands` and `billing_hands`, and asked that the
+claim behind that number — that all seventeen are guarded through those two —
+be proved before it was relied on. It is true of the seventeen and false of the
+class. Asking the catalogue for every no-argument boolean function that decides
+from the caller's identity found **`keeps_client_records`**, which no warrant or
+billing search would ever have returned and which eleven writers negate. Asking
+which functions compare `current_staff_role()` *directly* found
+**`add_authorization`**, whose own first guard is such a comparison and goes
+through no gate at all.
+
+Four others compare it directly and are safe, each for a reason recorded in the
+migration rather than left to be rediscovered: `days_to_account_for` and
+`to_file_is_mine` compare inside a `where` and an `exists`, where null is simply
+not a match; `can_record_job_search` puts `is_active_staff()` first, and `false
+and null` is false; `request_hours_correction` refuses a null
+`current_staff_id()` three guards earlier, and that function filters on
+`s.active`.
+
+### What the work turned up on the way
+
+- **The rollback was refused by 0464.** Every restoration in it is a definition
+  coming back, which the definition-regression guard exists to refuse. Its
+  escape is `zion.definition_return`, which takes one object identity at a time
+  and records the return as deliberate — so the rollback names each of the four.
+  Good design, found rather than worked around.
+- **`check-new-object-grants` failed the migration**, because `create or replace`
+  of an existing function looks like a creation. It now reads the whole
+  migration history and treats a name an earlier file created as a replacement,
+  which keeps its privileges and needs no revoke. The rule is not weakened: a
+  function genuinely new in this file, written as `create or replace` the way
+  most of this schema is, is still judged as new, and a fault fixture proves it.
+- **The standing check's second assertion was decoration when it was written.**
+  It matched `in\b`, and Postgres regular expressions are not Perl's — `\b` is a
+  backspace character. A function carrying exactly the forbidden guard passed.
+  Found by putting the fault back, which is the only way a pattern that cannot
+  match is told apart from a database that is clean.
+- **Two verify scripts were passing because of the hole.**
+  `verify_one_door` called `add_authorization` as postgres and called that "the
+  door works"; `verify_billing_unlocked` called `bulk_close` the same way. Both
+  now take a real seat for the call and assert the refusal with no seat, which
+  is what they should have said all along. A fixture that passes through a hole
+  is a fixture that reports the hole as a feature.
+
+`verify_a_gate_answers_false_never_null` finds a gate by its shape — in
+`public`, returns boolean, no arguments, decides from who is calling — and
+asserts every one answers true or false, with a floor so that finding none
+cannot pass. Three faults were put back and each was caught, including a
+brand-new gate written the wrong way, which is the case it exists for.
+
+The suite ran 202 of 202.

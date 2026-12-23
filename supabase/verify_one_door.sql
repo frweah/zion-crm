@@ -42,6 +42,7 @@ declare
   v_auth    uuid;
   v_doors   text;
   v_sig     text;
+  v_uid     uuid;
   v_n       int;
   failures  text[] := '{}';
 begin
@@ -213,10 +214,39 @@ begin
   insert into public.clients (name, stage, status) values ('ZZ One Door', 'Job Placement', 'Active')
   returning id into v_client;
 
+  -- The door refuses a caller with no seat. This is asserted before the door
+  -- is used, because until 0468 it did not: current_staff_role() was null,
+  -- add_authorization's own guard reads `if not (... in ('Admin','Billing')
+  -- or ...)`, `not null` is null, and the caller went straight through. This
+  -- fixture called the door as postgres and passed for exactly that reason -
+  -- it was testing the hole, and calling it "the door works".
   perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+  begin
+    perform public.add_authorization(
+      v_client, 'V0000971', 'Job Development', 'Flat Fee', 560);
+    failures := failures || 'FAILED: the door let through a caller with no seat'::text;
+  exception
+    when insufficient_privilege then
+      raise notice 'ok  the door refuses a caller with no seat';
+  end;
+
+  -- And then as Admin, which is who actually walks through it.
+  select user_id into v_uid from public.staff
+   where role = 'Admin' and active and not is_system and user_id is not null
+   order by created_at limit 1;
+  if v_uid is null then
+    failures := failures || 'FAILED: there is no Admin with a login to open the door as'::text;
+  end if;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_uid, 'role', 'authenticated')::text, true);
+
   v_auth := public.add_authorization(
     v_client, 'V0000970', 'Job Development', 'Flat Fee', 560, null,
     public.practice_today() - 10, public.practice_today() + 50);
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
   if v_auth is null then
     failures := failures || 'FAILED: the door did not create an authorization'::text;
   elsif (select status from public.authorizations where id = v_auth) <> 'Authorized' then

@@ -97,19 +97,27 @@ function bracketedFrom(sql, index) {
  */
 function created(sql) {
   const objects = [];
+  // `or replace` is captured, not skipped, so the caller can tell a replacement
+  // from a creation. Three capture groups now: the or-replace, the kind, the
+  // name. The group numbers are the thing to get wrong here - the first version
+  // of this file read m[3] for a two-group regex and passed all seven fault
+  // fixtures while throwing a TypeError on each.
   const re =
-    /\bcreate\s+(?:or\s+replace\s+)?(table|view|materialized\s+view|sequence|function)\s+(?:if\s+not\s+exists\s+)?((?:public\.)?(?:"[^"]+"|[a-z_][a-z0-9_$]*))/gi;
+    /\bcreate\s+(or\s+replace\s+)?(table|view|materialized\s+view|sequence|function)\s+(?:if\s+not\s+exists\s+)?((?:public\.)?(?:"[^"]+"|[a-z_][a-z0-9_$]*))/gi;
   for (let m; (m = re.exec(sql)); ) {
-    const kind = m[1].replace(/\s+/g, " ").toLowerCase();
-    const name = unquote(m[2]);
-    objects.push({ kind: kind === "materialized view" ? "view" : kind, name });
+    const replace = Boolean(m[1]);
+    const kind = m[2].replace(/\s+/g, " ").toLowerCase();
+    const name = unquote(m[3]);
+    objects.push({ kind: kind === "materialized view" ? "view" : kind, name, replace });
     if (kind !== "table") continue;
     const body = bracketedFrom(sql, re.lastIndex);
     const col =
       /(?:^|,)\s*(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+[^,()]*?(?:\bgenerated\s+(?:always|by\s+default)\s+as\s+identity\b|\b(?:big|small)?serial\b)/gi;
     for (let c; (c = col.exec(body)); ) {
       const column = (c[1] ?? c[2]).toLowerCase();
-      objects.push({ kind: "sequence", name: `${name}_${column}_seq`, behind: name });
+      // Never a replacement: a table's identity sequence is created with the
+      // table, and `create or replace table` is not a statement.
+      objects.push({ kind: "sequence", name: `${name}_${column}_seq`, behind: name, replace: false });
     }
   }
   return objects;
@@ -140,16 +148,52 @@ const dir = new URL("../supabase/migrations/", import.meta.url);
 const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
 let judged = 0;
 
+/*
+ * Every object name any earlier migration creates.
+ *
+ * `create or replace` of a function that already exists is a replacement, and a
+ * replacement keeps the function's privileges - so a revoke is not only
+ * unnecessary, it would take away access the practice is relying on. 0468
+ * replaces four: three gates that every signed-in seat has to be able to call,
+ * because the policies that call them are evaluated as the caller.
+ *
+ * The rule is not weakened by this. The question asked is whether an EARLIER
+ * migration created something of that name. A function genuinely new in this
+ * file, written as `create or replace` the way most of this schema is, has
+ * never been seen before and is still judged as new. The whole history is read,
+ * not only the files from FROM on, because almost everything this schema
+ * replaces was created long before 466.
+ */
+const createdEarlier = new Map();
+for (const file of files) {
+  const sql = statementsOnly(await readFile(new URL(file, dir), "utf8"));
+  const names = new Set();
+  for (const obj of created(sql)) names.add(obj.name);
+  createdEarlier.set(file, names);
+}
+const nameSeenBefore = (file) => {
+  const out = new Set();
+  for (const f of files) {
+    if (f >= file) break;
+    for (const n of createdEarlier.get(f) ?? []) out.add(n);
+  }
+  return out;
+};
+
 for (const file of files) {
   const seq = Number(file.slice(0, 4));
   if (!Number.isFinite(seq) || seq < FROM) continue;
   judged++;
   const sql = statementsOnly(await readFile(new URL(file, dir), "utf8"));
   const seen = new Set();
+  const already = nameSeenBefore(file);
   for (const obj of created(sql)) {
     const key = `${obj.kind} ${obj.name}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    // A replacement of something an earlier migration created. Its privileges
+    // carry over untouched, so there is nothing new to close.
+    if (obj.replace && already.has(obj.name)) continue;
     const { closed, listed } = revokeFor(sql, obj.name);
     if (closed) continue;
     const what = obj.behind

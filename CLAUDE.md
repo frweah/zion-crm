@@ -261,6 +261,59 @@ time the live grant said otherwise. A read-only view has the same fault and the
 same remedy: it arrives writable, and wants `security_invoker` set and the
 write grants revoked.
 
+**A gate answers false, never null** (owner, 22 December 2026). `not null` is
+null, which is not true, so `if not <gate>() then raise` does not fire when the
+gate returns null. The caller is waved through and the function carries on as
+though the gate had said yes.
+
+`current_staff_role()` selects a bare `s.role` and is null for any caller with
+no active row in `staff` — a deactivated staff member who still holds a login,
+which on 22 December was two people. Three gates were built on it by comparison
+rather than by `exists`, so all three answered null: `warrant_hands()`,
+`billing_hands()` and `keeps_client_records()`. Twenty-eight functions a seat
+can call were guarded through them and twenty-five of those write — warrants,
+payments, authorizations, invoices, client phone numbers, contacts, the texting
+number and SMS consent. A definer function runs as the owner, so row-level
+security is no backstop inside one, and `warrant_lines.decided_by` is nullable,
+so the insert survives. It defeated the 14 November ruling that warrants are
+Admin's alone.
+
+`correct_payment` had already said so, in a comment nobody else read:
+
+> coalesce, because a gate that cannot identify its caller must refuse rather
+> than wave them through: `not null` is null, which is not true.
+
+That function was the only one of the twenty-eight that was safe, and it was
+safe because somebody wrote that sentence and acted on it. **A comment is not a
+check.** `verify_a_gate_answers_false_never_null` is: it finds a gate by its
+shape — in `public`, returns boolean, takes no arguments, decides from who is
+calling — and asserts every one answers true or false. It asks the catalogue
+rather than a list of names, because the three were not a coincidence and the
+fourth will be written next month.
+
+The fix is `coalesce(..., false)` **in the gate**, never in `current_staff_role()`
+and never at the call sites. Null in `current_staff_role()` is true and useful —
+it genuinely means "no seat" — and 173 functions depend on it, some testing
+`is null` to detect exactly that. Fixing the call sites leaves the next call
+site to be written wrong.
+
+**But a gate is not the only thing that decides.** `add_authorization` carried
+its own first guard, `if not (current_staff_role() in ('Admin','Billing') or …)`,
+which no amount of fixing a gate would have reached, because it does not go
+through one. So the check asks that too, and the question that found it was
+"which functions compare `current_staff_role()` directly" — not "which call a
+gate". Four others compare it directly and are safe, each for a reason worth
+recording rather than rediscovering: a comparison inside a `where` or an
+`exists` is a filter, where null is simply not a match, and `false and null` is
+false, so putting `is_active_staff()` first is its own remedy.
+
+The check's second assertion was decoration when it was written. It matched
+`in\b`, and **Postgres regular expressions are not Perl's — `\b` is a backspace
+character, and `\y`, `\m` and `\M` are the word boundaries.** A function
+carrying exactly the forbidden guard passed. It was found by putting the fault
+back, which is the only way a pattern that cannot match is ever told apart from
+a database that is clean.
+
 **Never read the practice's clock by hand. Run `node scripts/now.mjs`.** The
 rule about which zone the hours are in was written down in this file and in a
 memory note that says in bold not to read it with `TZ=America/Denver`, and it

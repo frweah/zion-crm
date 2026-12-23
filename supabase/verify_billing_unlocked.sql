@@ -385,6 +385,16 @@ begin
   end if;
 
   -- ═══ 7. closing in bulk, with one reason ═══════════════════
+  --
+  -- As Billing, because closing in bulk is Billing's. This ran as postgres
+  -- until 0468 and passed, which was the bug rather than the fixture: with no
+  -- seat, billing_hands() answered null, `if not billing_hands()` did not fire,
+  -- and bulk_close let it through. The fixture was passing because the gate
+  -- was open. Taking the seat is what it should always have done.
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_bil_uid, 'role', 'authenticated')::text, true);
+
   select count(*) into v_n from public.bulk_close(array[v_a2], 'ZZ cleared: never billed, confirmed with the counselor')
    where outcome = 'closed';
   if v_n <> 1 then
@@ -395,6 +405,20 @@ begin
   else
     raise notice 'ok  a bulk close carries its one reason onto every record';
   end if;
+
+  -- And with no seat at all it refuses, which is the half 0468 restored.
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+  begin
+    perform public.bulk_close(array[v_a3], 'ZZ no seat');
+    failures := failures || 'FAILED: bulk_close accepted a caller with no seat'::text;
+  exception
+    when insufficient_privilege then
+      raise notice 'ok  and a caller with no seat is refused rather than waved through';
+  end;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_bil_uid, 'role', 'authenticated')::text, true);
 
   begin
     perform public.bulk_close(array[v_a3], '   ');
