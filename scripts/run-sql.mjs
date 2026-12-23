@@ -37,6 +37,21 @@ const config = {
   ssl: { rejectUnauthorized: false },
   connectionTimeoutMillis: 20000,
   statement_timeout: 120000,
+  /*
+   * The record of a schema change says which tool sent it (0467).
+   *
+   * `log_statement` is `ddl` here, so the Postgres log has always had the user
+   * and the client address, and never the application - there is no `%a` in
+   * `log_line_prefix` and that prefix is Supabase's to set. 0467's record has a
+   * column for it, and on 22 December 2026 the column came out null, because
+   * nothing in this repository had ever set one. A column that is always null
+   * answers nothing.
+   *
+   * It is capped at 63 characters by NAMEDATALEN, so the file name is trimmed
+   * rather than the prefix: which tool it was matters more than which file,
+   * and the file is in the statement text anyway.
+   */
+  application_name: `zion run-sql ${(files[0] ? basename(files[0]) : "")}`.slice(0, 63),
 };
 
 if (!config.host || !config.password) {

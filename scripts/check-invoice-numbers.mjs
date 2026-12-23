@@ -53,10 +53,24 @@ if (!last) {
 // ── and nothing gives the column a default back ──
 // Looked for in every migration, not only the newest: a default added in one
 // and dropped in a later one is fine, a default added after the drop is not.
+//
+// Comments are stripped first, because a comment is not a statement. 0467 quotes
+// the 17 December statement in its header - it exists to record statements like
+// that one - and this check failed it on the quote. The right answer was not to
+// stop quoting it: a commented-out ALTER gives nothing a default, and a check
+// that reads prose as SQL will be worked around by whoever hits it next, which
+// is how a check stops being trusted. Dollar-quoted bodies are left alone: a
+// function body that sets the default is a real way to set it.
+const withoutComments = (sql) =>
+  sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
 const dropAt = names.indexOf(last?.name ?? "");
 const defaulted = files
   .slice(dropAt + 1)
-  .filter((f) => /alter\s+column\s+number\s+set\s+default|number\s+bigint[^,]*default/i.test(f.body))
+  .filter((f) =>
+    /alter\s+column\s+number\s+set\s+default|number\s+bigint[^,]*default/i.test(
+      withoutComments(f.body),
+    ),
+  )
   .map((f) => f.name);
 if (defaulted.length) {
   fail(`${defaulted.join(", ")} gives an invoice number a default again, after 0323 took it away`);

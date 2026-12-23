@@ -61,7 +61,10 @@ if (!config.host || !config.password) {
 // production, where the suite builds fixtures and rolls them back.
 
 const names = (await readdir(DIR)).filter((n) => /^verify_.*\.sql$/.test(n)).sort();
-const client = new pg.Client(config);
+// Named, so that 0467's record of a schema change says which tool sent it.
+// The suite's fixtures include DDL, and a row that cannot say what wrote it is
+// a row somebody has to guess about later.
+const client = new pg.Client({ ...config, application_name: "zion verify-all" });
 
 try {
   await client.connect();

@@ -15142,3 +15142,99 @@ function bodies in `public` contain no `truncate`, `setval`, `create trigger`,
 
 It is in `../zion-schema-snapshots/2026-12-22-grants-triage.md`, with every row
 in the `.csv` beside it.
+
+
+## 22 December 2026, evening — the practice records its schema changes
+
+Item 6 of the December queue: `log_statement` is `ddl` on this project, so every
+DDL statement reaches the Postgres log with the user and the client address, and
+**the log holds seven days**. Measured rather than looked up: a 24-hour slice of
+14 December returns 0 rows and one of 16 December returns 1,683.
+
+### What was in the window, captured before it goes
+
+The only record anywhere of the two bare statements of 16:29 Mountain on 17
+December is that log, and it rotates away on 24 December. 0462's ledger records
+migration files by content hash and those were not files; `definition_history`
+records function bodies and those were a column default and a trigger. Both of
+those answer *which file* and *which body*; neither answers *what ran*.
+
+It is now written down, in
+`../zion-schema-snapshots/2026-12-22-the-ddl-record-of-17-december.md`, and the
+metadata answers the question that has been open since 17 December. Ten DDL
+statements in the twenty-four hours, and the four of 23:29:07.126 to
+23:29:08.703 UTC each arrived **on its own backend** — four process ids, four
+session ids, each session starting in the same second as its statement, from
+consecutive source ports on one host. That is a client that connects once per
+statement, which is what `scripts/run-sql.mjs` does. Not a `psql` session, not
+the management API, nothing holding a session open. **The statements came
+through this repository's own SQL runner, from the machine the working clone is
+on**, and the two bare `ALTER TABLE`s were sent the same way as the two
+migration files either side of them. Client addresses are deliberately left out
+of that file: there was one, it is the practice's own network, and it is in the
+log until it rotates if it is ever wanted.
+
+### The forward half
+
+0467 adds `public.schema_changes` and two event triggers — one on
+`ddl_command_end`, one on `sql_drop`, neither with a `when tag in (…)`, because
+an audit that names the commands it cares about misses the command nobody
+thought of. It records the tag, the object, the statement text, who connected,
+who it ran as, the database, the client address, the application name, the
+backend and the transaction. Append-only by trigger, the owner included;
+`revoke all` on the table, on its identity sequence and on all three of its
+functions, read back from the catalogue; 0120's three system-account policies
+carried in the same file rather than in a second one.
+
+**`application_name` was the half the log could never answer** — there is no
+`%a` in `log_line_prefix` and that prefix is Supabase's to set. 0467's column
+for it came out null on the first dry run, because nothing in this repository
+had ever set one, and a column that is always null answers nothing.
+`run-sql.mjs` now reports `zion run-sql <file>` and `verify-all.mjs` reports
+`zion verify-all`.
+
+Three things the dry run found, each of them worth more than the thing it was
+checking:
+
+- **`apply_system_read_only` was called before the event triggers**, so the
+  three `CREATE POLICY` statements ran unrecorded and the record's coverage of a
+  change to who can see what was never proved. The call moved below the
+  triggers. A change to who can see what is the DDL this exists for above all
+  others.
+- **`check-invoice-numbers` failed the file** — correctly. The probe used a
+  column called `number`, and that check reads every migration since 0323 for
+  `alter column number set default` on any table. The probe's column is now
+  `invoice_no`: the shape being proved is `ALTER TABLE … SET DEFAULT` and the
+  column's name is not part of it.
+- **But the header quotes the real statement**, which that check also read, and
+  the answer there was not to stop quoting it. A commented-out ALTER gives
+  nothing a default. `check-invoice-numbers` now strips comments before
+  matching — and was shown to still fail on a real statement and to pass a
+  commented one. A check that reads prose as SQL gets worked around by whoever
+  hits it next, which is how a check stops being trusted.
+
+0467 was **rolled back and re-applied** to make those changes, rather than
+edited in place: the ledger's key is the content hash, so editing an applied
+file leaves the file claiming one hash and the ledger holding another. The
+rollback had been authored first and proved in the dry run, which is what made
+that cheap.
+
+`verify_the_practice_records_its_schema_changes.sql` asks the catalogue which
+functions touch the record rather than naming them — the lesson 0464 taught —
+and then puts the fault back: it runs the two shapes of 16:29 on 17 December,
+plus a policy, a revoke and a drop, and asserts each is recorded with who sent
+it and through what. Four faults were put back against it and each was caught,
+and disabling the `ddl_command_end` recorder tripped the behavioural assertions
+as well as the registration one, which is the half that matters.
+
+The suite ran 201 of 201.
+
+### The one deliberate weakness, stated
+
+The handler swallows its own errors and raises a warning rather than refusing
+the DDL. A silent gap in an audit is bad; a `CREATE TABLE` refused during a
+Supabase platform operation, a restore or a branch creation is worse, and this
+trigger fires on every DDL statement in the database including theirs. The
+audit yields to the practice staying up, and says so in the log when it does —
+which is itself a log that rotates. It is the honest trade-off rather than a
+good one.
