@@ -113,6 +113,7 @@ begin
     raise notice 'ok  three things wrong at once is one line, and it is the most pressing of them';
   end if;
 
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
   -- The alert is found by the link it opens: the key carried the
   -- authorization's id in its second field until the four client categories
@@ -150,6 +151,7 @@ begin
   if v_urgency <> 1 or v_text not like 'No hours left%' then
     failures := failures || format('FAILED: out of hours did not come first (%s, urgency %s)', v_text, v_urgency);
   end if;
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
   select roles into v_roles from public.notifications
    where dedupe_key like 'authorization:' || v_auth || ':%' and resolved_at is null;
@@ -167,6 +169,7 @@ begin
           public.practice_today() - 60, public.practice_today() + 7,
           public.practice_today() - 10, true)
   returning id into v_ph;
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
   if exists (select 1 from public.notifications
               where dedupe_key like 'authorization:' || v_ph || ':%' and resolved_at is null) then

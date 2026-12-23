@@ -15322,3 +15322,61 @@ cannot pass. Three faults were put back and each was caught, including a
 brand-new gate written the wrong way, which is the case it exists for.
 
 The suite ran 202 of 202.
+
+
+## 22 December 2026, late — the fixture sweep
+
+Fix the instrument before pointing it at 171 functions. A suite that can
+certify a hole is a suite whose green is not evidence.
+
+**The answer is two. The two already found were a pair of mistakes, not a
+habit.** Of 202 verify scripts and 110 caller-gated functions, fifteen call
+sites hold no seat and every one of them is legitimate: eleven call
+`generate_notifications`, whose guard is `if auth.uid() is not null and ...` and
+which therefore admits a caller with no identity on purpose, because the nightly
+sweep has none; and four sit inside a block asserting that the refusal happens.
+
+What that cost was four faults in the sweep itself, each of which would have
+produced a confident wrong number, and three of which were only visible because
+the two known examples were used as a control:
+
+- **The outer `begin`.** A verify script's body is `do $$ ... begin`, counted as
+  an exception block, so all 106 call sites came back inside one — a number that
+  does not change whatever the scripts do, which is the signature of a question
+  asked beside the rule rather than at it.
+- **Multi-line `set_config`.** Fifteen scripts take their seat as
+  `perform set_config('request.jwt.claims',` with the value on the next line. A
+  line-wise read saw the call and not the value, so every call after it looked
+  unseated: 60 "success-expecting unseated calls" in a suite that is green.
+- **String literals.** `has_function_privilege('authenticated',
+  'public.add_authorization(uuid, ...)', 'execute')` names a function and calls
+  nothing. `verify_access_grants` came back with ten unseated calls on one line,
+  all of them privilege assertions.
+- **Block comments with apostrophes.** The house style is long `/* */` comments
+  written in English, so they contain "the practice's baseline". The scanner met
+  that apostrophe, decided a string literal had begun, and swallowed every line
+  to the next one — so line numbers and the seat state carried past any such
+  comment were both wrong. `verify_money_baseline` was reported as an unseated
+  call at line 154 when the call is at 146 and the line above it takes the seat.
+
+And one the control found rather than the code: **the pattern is not "connected
+as postgres".** `verify_billing_unlocked` was passing through the hole as
+`service_role`, which never has an `auth.uid()`, so `current_staff_role()` was
+null for it exactly as for nobody at all. The first sweep caught
+`verify_one_door` and missed it — one of two known examples, which would have
+turned an undercount into a report. `service_role` is now part of what "no seat"
+means, except for the six functions that name `auth.role()` or
+`filing_caller_role()` and so mean to admit it.
+
+`check-verify-seats` holds it, in `prebuild`. It works out which functions gate
+on the caller from the migrations' own text, because prebuild runs inside the
+deployment and has no credentials — the last migration to define each function
+wins, since almost everything here is `create or replace`. It agrees site for
+site with the catalogue-reading sweep, which is two instruments written
+independently reaching the same fifteen.
+
+The declaration is `-- unseated: <why>` beside the call, not an exemption on the
+file and not a list kept in the check: the reason sits where whoever changes the
+call will read it. Three faults were put back — a declaration removed, a
+declaration with no reason after the colon, and the body-reading broken so the
+floor fires — and each was caught.

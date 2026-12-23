@@ -126,6 +126,7 @@ begin
 
   -- And the end of the chain, not only the middle of it. A gate that answers
   -- false is worth nothing if the function that calls it still writes.
+  -- unseated: asserting the refusal, which is the point of this call
   begin
     perform public.add_authorization(
       '00000000-0000-0000-0000-000000000000'::uuid, 'ZZ-VERIFY', 'Job Coaching', 'Hourly', 1);

@@ -222,6 +222,7 @@ begin
   -- it was testing the hole, and calling it "the door works".
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true);
+  -- unseated: asserting the refusal, which is the point of this call
   begin
     perform public.add_authorization(
       v_client, 'V0000971', 'Job Development', 'Flat Fee', 560);

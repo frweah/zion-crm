@@ -409,6 +409,7 @@ begin
   -- And with no seat at all it refuses, which is the half 0468 restored.
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true);
+  -- unseated: asserting the refusal, which is the point of this call
   begin
     perform public.bulk_close(array[v_a3], 'ZZ no seat');
     failures := failures || 'FAILED: bulk_close accepted a caller with no seat'::text;

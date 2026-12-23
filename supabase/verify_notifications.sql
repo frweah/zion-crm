@@ -107,6 +107,7 @@ declare
   procedure_check text;
 
   function_missing boolean;
+-- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
 begin
   n_open := public.generate_notifications();
   raise notice 'generate_notifications() returned % open notification(s)', n_open;
@@ -243,6 +244,7 @@ begin
   select count(*), min(created_at) into before_count, first_seen
     from public.notifications where text like '%ZZ-EXHAUSTED%';
 
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   select count(*), min(created_at) into after_count, still_seen
@@ -259,6 +261,7 @@ begin
   -- Close the task; its alert should clear on the next run.
   update public.tasks set status = 'Done', done_at = current_date
    where title = 'ZZ overdue task';
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   if exists (select 1 from public.notifications
@@ -281,6 +284,7 @@ begin
   values (v_staff, true)
   on conflict (staff_id) do update set delivers_services = true;
 
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   if not exists (
@@ -306,6 +310,7 @@ begin
   -- A card recorded clears it.
   insert into public.staff_credentials (staff_id, type_key, issued_on, expires_on, verified_at)
   values (v_staff, 'cpr', public.practice_today(), public.practice_today() + 400, now());
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   if exists (
@@ -321,6 +326,7 @@ begin
   -- into the other is still readable afterwards.
   update public.staff_credentials set expires_on = public.practice_today() + 30
    where staff_id = v_staff and type_key = 'cpr';
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   if not exists (
@@ -344,6 +350,7 @@ begin
   update public.staff_credentials
      set issued_on = public.practice_today() - 800, expires_on = public.practice_today() - 1
    where staff_id = v_staff and type_key = 'cpr';
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
 
   if exists (
@@ -437,6 +444,7 @@ begin
 
   -- The name pg_cron and the app call dates from the practice's today. For a
   -- card more than sixty days from expiry, nothing about it should be open.
+  -- unseated: the recalculation admits a caller with no auth.uid() on purpose - `if auth.uid() is not null and ...` - because the nightly sweep has none
   perform public.generate_notifications();
   if v_expires > public.practice_today() + 60 and exists (
        select 1 from public.notifications

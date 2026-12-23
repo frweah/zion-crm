@@ -31,6 +31,7 @@ begin
   end if;
 
   -- ── nobody unauthenticated can write one ───────────────────
+  -- unseated: asserting the refusal, which is the point of this call
   begin
     perform public.set_contractor_tin(v_rei, '123-45-6789', 'SSN');
     failures := failures || 'FAILED: a TIN was recorded with no signed-in Admin'::text;
