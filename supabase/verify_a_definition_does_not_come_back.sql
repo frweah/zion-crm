@@ -61,11 +61,44 @@ begin
     failures := failures || 'FAILED: a signed-in seat holds a privilege on the definition ledger'::text;
   end if;
 
-  if has_function_privilege('anon', 'public.definition_hash(oid)', 'EXECUTE')
-     or has_function_privilege('authenticated', 'public.definition_hash(oid)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.a_definition_does_not_come_back()', 'EXECUTE')
-     or has_function_privilege('authenticated', 'public.a_definition_does_not_come_back()', 'EXECUTE') then
-    failures := failures || 'FAILED: a signed-in seat can call one of the guard''s own functions'::text;
+  -- Asked of the catalogue rather than of a list of two function names, which
+  -- is why this changed on 22 December 2026. 0464 defines three functions and
+  -- revoked two, and this assertion named the two - so it was green while
+  -- `definition_history_is_forward_only` stayed executable by every seat, and
+  -- the sentence it printed said "neither new function". A fourth function
+  -- added next month would have had the same free pass. The rule is that
+  -- nothing which touches the ledger is callable by a seat, and the catalogue
+  -- knows which functions those are.
+  select count(*) into v_n
+    from pg_proc pr
+    join pg_namespace ns on ns.oid = pr.pronamespace and ns.nspname = 'public'
+   where (pr.prosrc ~ 'definition_history' or pr.prosrc ~ 'definition_hash'
+          or pr.proname ~ '^(definition_|a_definition_)')
+     and (has_function_privilege('anon', pr.oid, 'EXECUTE')
+          or has_function_privilege('authenticated', pr.oid, 'EXECUTE'));
+  if v_n > 0 then
+    failures := failures || format('FAILED: %s function(s) that touch the definition ledger are callable by a seat', v_n)::text;
+  end if;
+  -- The control, because a count of zero is only evidence if it can be more.
+  select count(*) into v_n
+    from pg_proc pr
+    join pg_namespace ns on ns.oid = pr.pronamespace and ns.nspname = 'public'
+   where pr.prosrc ~ 'definition_history' or pr.prosrc ~ 'definition_hash'
+      or pr.proname ~ '^(definition_|a_definition_)';
+  if v_n < 3 then
+    failures := failures || format('FAILED: only %s function(s) of the ledger found - the search is not reading bodies', v_n)::text;
+  end if;
+
+  -- A table's identity sequence is its own object and `revoke all on table`
+  -- does not reach it. 0464 left this one holding USAGE, SELECT and UPDATE for
+  -- both seats; 0466 closed it. Seventeen older sequences in this schema are
+  -- open for the same reason and are a separate question, under review.
+  select count(*) into v_n
+    from (values ('USAGE'), ('SELECT'), ('UPDATE')) as p(priv)
+   cross join (values ('anon'), ('authenticated')) as r(who)
+   where has_sequence_privilege(r.who, 'public.definition_history_id_seq', p.priv);
+  if v_n > 0 then
+    failures := failures || format('FAILED: a seat holds %s privilege(s) on the ledger''s identity sequence', v_n)::text;
   end if;
 
   -- ── the guard is registered and on ────────────────────────────

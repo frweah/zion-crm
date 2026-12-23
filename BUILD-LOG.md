@@ -15056,3 +15056,89 @@ application of 0464 and a forward migration is the only route left. The rule
 every other assertion in it green over a guard with nothing to refuse. Three
 faults were put back and each was caught: the event trigger disabled, 0323's
 recorded body deleted, and a seat given the ledger to read.
+
+## 22 December 2026, afternoon — the grants rule, and what 0464 left open
+
+The rule for a new object in `public` changed from *"an explicit revoke naming
+the privileges it must not have"* to **`revoke all`, then the grants the object
+needs** (owner, 22 December). The old wording was satisfied by 0451's revoke,
+which named three privileges out of seven and left `read_rate_samples` holding
+TRUNCATE, TRIGGER, REFERENCES and MAINTAIN three days later. A list of
+privilege names is a list that goes stale.
+
+`scripts/check-new-object-grants.mjs` reads the migration's text in `prebuild`,
+from 0466 on — judging the 465 files before it would have had the check turned
+off within the hour, and what those files left behind is a separate question
+under review. It strips `--` and `/* */` comments and dollar-quoted bodies, so
+a revoke written inside a function body or a comment does not count as one; it
+computes an identity sequence's name from the table and column rather than
+guessing at it; and it fails a revoke that lists privileges as readily as one
+that is missing.
+
+**Seven faults were put back as fixture migrations before it was trusted, and
+they earned it immediately: the first run had the wrong capture group and
+passed all seven.** With that fixed it fails a file that never revokes, one
+that revokes a list, one whose revoke is inside a block comment, one that
+revokes from PUBLIC only, a function the file defines and never names, and a
+table's identity sequence — and passes a correctly shaped file.
+
+### What 0464 left open
+
+The two fixtures in that list which are not hypothetical came from 0464 — the
+migration written the night before to enforce the December rules. Found while
+triaging the grants no file asks for, a day after applying it, with its own
+verify script green on both:
+
+- **`definition_history_id_seq`** held USAGE, SELECT and UPDATE for `anon` and
+  `authenticated`. `revoke all on table` does not reach the sequence behind an
+  identity column — it is its own object with its own default privilege. 0464
+  revoked everything on the table and read the table's privileges back from the
+  catalogue, and both of those were right, and the sequence was never named.
+  Seventeen older sequences in this schema stand open for the same reason.
+- **`definition_history_is_forward_only()`** was executable by every seat. 0464
+  defines three functions and revokes two. The verify script asserted that
+  *"neither new function"* was callable, which was true of the two whoever wrote
+  it had in mind.
+
+Neither exposed anything: the column is `generated always as identity`, so
+Postgres performs the `nextval` itself and nothing needed the USAGE, and a
+trigger function called directly raises *"can only be called as a trigger"*.
+0466 closes both with `revoke all` and reads the result back from the catalogue.
+Its dry run was generated from the migration **and its rollback**, so what was
+proved was the two files: the state before, the migration, and that the
+rollback restores all six grants and removes the ledger row.
+
+The verify script was amended to stop naming functions. It now asks the
+catalogue which functions touch the ledger — by body, so a rename does not hide
+one — and asserts that none is callable by a seat, with a control that fails if
+the search finds fewer than three. It also asks about the identity sequence.
+Three faults were put back and each was caught, and the third was caught by a
+different assertion than the one aimed at it: renaming the function out of the
+name search left it findable by its body, which is the behaviour that was
+wanted.
+
+The suite ran 200 of 200 after 0466.
+
+### The 675 grants nobody asked for, triaged
+
+Review only; nothing was revoked. The ruling's discriminator — *a grant without
+a permissive policy grants nothing* — is right, and the 675 turned out to be the
+wrong set to ask it of: **none of them is a privilege row security is in the
+path of.** They are MAINTAIN, REFERENCES, TRIGGER and TRUNCATE on 149 tables
+and three privileges on 17 sequences, with no table SELECT, INSERT, UPDATE or
+DELETE among them. Applied mechanically the rule would have called TRUNCATE on
+`bill_by_defaults` harmless, where the grant is the whole of the gate.
+
+What the triage found instead: **2 load-bearing** and now permanently exempt —
+USAGE on `retention_dispositions_id_seq` and `sms_consent_events_seq_seq`, whose
+columns are serial defaults rather than identity columns, so the `nextval` runs
+as the inserting role and a real seat's insert spends it; **149 inert** —
+REFERENCES, which needs ownership of a referencing table, and these roles own
+nothing in `public` and hold no CREATE on the schema; and **524 real**, none of
+which any channel reaches. That last was read rather than argued: all 611
+function bodies in `public` contain no `truncate`, `setval`, `create trigger`,
+`vacuum`, `reindex`, `cluster` or `add constraint`, against a control finding
+166 of them say `insert`.
+
+It is in `../zion-schema-snapshots/2026-12-22-grants-triage.md`, with every row
+in the `.csv` beside it.
