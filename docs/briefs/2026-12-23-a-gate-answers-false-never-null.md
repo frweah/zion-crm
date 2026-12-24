@@ -25,7 +25,7 @@ it.
   was two, and what it cost was four faults in the sweep itself.
   `check-verify-seats` holds it in `prebuild`. Commit `7c1d1417ed0e96da73ee595b91c6d9db8b219251`.
 
-- [ ] **3. The texting half, and the check widened to the shape** — three
+- [x] **3. The texting half, and the check widened to the shape** — three
   functions decide from `filing_caller_role()`, which falls through to
   `current_staff_role()` and is null for a seatless caller: `record_text_sent`,
   `record_text_failed` and `cancel_scheduled_text`. All three write; the third
@@ -34,11 +34,21 @@ it.
   same push to ask the shape — inline or through a variable, `not in`, `<>`, or
   inside a boolean expression — controlled against all three in their pre-fix
   form.
+ Commit `82398025edd76d408ef4a79b4c32fdee1b68d021`.
+- [ ] **4. The ten the widened check found** — twelve carried the shape. Nine
+  were ruled for fixing and a tenth was found by obeying the other half of that
+  ruling: the three left alone each needed an assertion proving the reading, not
+  a note recording it, and proving them falsified one. `note_staff_file_access`
+  answered true to a caller with no staff seat and wrote nothing to the access
+  log, which authorises a link to somebody's personnel file and leaves no trace
+  that anybody looked. Six of the ten put the flagged guard in the function's
+  first statement. `post_web_reply` and `note_staff_file_access` are proved by
+  being called rather than by having their guards read back.
 
-- [ ] **4. The twelve the widened check found** — awaiting a ruling. Twelve more
-  functions carry the same shape and are named in the check, printed on every
-  run, and not fixed: that was ruled to the three. Of them, `post_web_reply` is
-  client-facing. Anything not on that list fails the suite.
+  The two that stand — `offboard_staff`, which refuses first on `is_admin()`,
+  and `note_staff_personal_access`, which falls past its null comparison into
+  one — are asserted in the suite and named on every run. Anything not on that
+  list fails.
 
 - [ ] **5. `writing_as_the_database()` and who it admits** — awaiting a ruling.
   It is `current_user = 'postgres' and current_staff_id() is null` and is

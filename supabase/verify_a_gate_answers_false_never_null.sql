@@ -20,6 +20,10 @@ begin;
 
 do $$
 declare
+  v_seatless uuid;
+  v_admin boolean;
+  v_refused boolean;
+  v_said boolean;
   outstanding text[];
   still_open integer := 0;
   r        record;
@@ -93,24 +97,15 @@ begin
   -- `is null` / `is not null` test of the same thing. Either is deliberate;
   -- neither is an accident. Six functions deciding from `filing_caller_role()`
   -- do one or the other and are excluded by the test rather than by name.
-  -- Twelve functions carry this shape and are NOT fixed by 0469, which was
-  -- ruled to the three texting ones (owner, 23 December 2026). They are listed
-  -- here by name, printed on every run, and under review - the same course
-  -- 0466 took with the historical grants, and for the same reason: a check
-  -- that failed twelve functions on the day it landed would be turned off
-  -- within the week, and what they leave open is a separate ruling.
+  -- Two functions carry this shape and are deliberately NOT fixed: each
+  -- refuses a caller with no staff seat for a reason that does not depend on
+  -- the comparison this test flags, and section 4 below proves that rather
+  -- than asserting it in prose. 0470 fixed the other ten.
   --
-  -- The list is not an exemption. Every one of them is still found by the test
-  -- above and named below each time the suite runs, and anything NOT on this
-  -- list fails. The day one is fixed its name comes off, and the day a
-  -- thirteenth is written the suite goes red.
-  outstanding := array[
-    'assign_conversation', 'close_client', 'confirm_auto_closed_session',
-    'mark_conversation_spam', 'match_conversation', 'note_staff_file_access',
-    'note_staff_personal_access', 'offboard_staff', 'post_web_reply',
-    'referral_from_conversation', 'set_credential_requirement',
-    'team_file_withdrawal_is_the_uploaders'
-  ];
+  -- The list is not an exemption. Both are still found by the test above and
+  -- named below every run, and anything NOT on this list fails. The day one is
+  -- fixed its name comes off, and the day a third is written the suite goes red.
+  outstanding := array['offboard_staff', 'note_staff_personal_access'];
 
   for r in
     with candidate as (
@@ -224,6 +219,70 @@ begin
 
   if array_length(failures, 1) is null then
     raise notice 'ok  the three gates answer false, and add_authorization refuses';
+  end if;
+
+
+  -- ── 4. the two left alone, asserted rather than described ─────
+  --
+  -- Two functions carry the shape and are deliberately not fixed. "I read them
+  -- as benign" is not a standing this project accepts, and a comment is not a
+  -- check (owner, 23 December 2026), so each reading is proved here. A third
+  -- was left alone on the same reading and the proof falsified it:
+  -- `note_staff_file_access` answered true to a seatless caller and logged
+  -- nothing, and 0470 fixed it.
+  select u.id into v_seatless
+    from auth.users u
+   where not exists (select 1 from public.staff s where s.user_id = u.id and s.active)
+   order by u.created_at limit 1;
+
+  if v_seatless is null then
+    raise notice 'ok  no login without a staff seat exists, so the two have no caller to admit';
+  else
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims',
+                       json_build_object('sub', v_seatless, 'role', 'authenticated')::text, true);
+
+    -- `is_admin()` answers false rather than null, which is why the guards that
+    -- put it first are safe however the comparison beside it behaves.
+    v_admin := public.is_admin();
+
+    -- offboard_staff: refused by `if not is_admin()`, its first statement, so
+    -- `p_staff_id = v_me` below it is only ever reached by an Admin - who has a
+    -- staff seat by construction, making v_me not null there.
+    v_refused := false;
+    begin
+      perform public.offboard_staff(
+        (select id from public.staff order by id limit 1),
+        public.practice_today(), 'ZZ probe', null, 'ZZ probe');
+    exception
+      when insufficient_privilege then v_refused := true;
+      when others then v_refused := false;
+    end;
+
+    -- note_staff_personal_access: falls past `p_staff = current_staff_id()`,
+    -- which is null for this caller, into `if not is_admin()`, which refuses.
+    v_said := public.note_staff_personal_access((select id from public.staff order by id limit 1));
+
+    perform set_config('role', 'postgres', true);
+    perform set_config('request.jwt.claims', '', true);
+
+    if v_admin is distinct from false then
+      failures := failures || format(
+        'FAILED: is_admin() answers %s for a caller with no staff seat - every guard that '
+        || 'relies on it refusing first is now unsound', coalesce(v_admin::text, 'null'))::text;
+    end if;
+    if not v_refused then
+      failures := failures || ('FAILED: offboard_staff did not refuse a caller with no staff seat, '
+        || 'so it is not safe for the reason recorded and belongs with the others')::text;
+    end if;
+    if v_said is distinct from false then
+      failures := failures || format(
+        'FAILED: note_staff_personal_access answered %s to a caller with no staff seat',
+        coalesce(v_said::text, 'null'))::text;
+    end if;
+    if v_admin is false and v_refused and v_said is false then
+      raise notice 'ok  the two left alone refuse a caller with no staff seat, for the reasons recorded';
+    end if;
   end if;
 
   if array_length(failures, 1) is not null then

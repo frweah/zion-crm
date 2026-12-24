@@ -15438,3 +15438,59 @@ report was wrong. The column holds `'Outgoing'`, and the query asked for
 with `sent_at` recorded — which is `record_text_sent` running as the service
 role and succeeding, and far better evidence than the structural argument it
 replaced.
+
+
+## 24 December 2026, early — the ten, and the one the assertions found
+
+The ruling was nine. It is ten, and the tenth was found by obeying the half of
+the ruling that was not about fixing anything.
+
+Three functions had been left alone on the strength of a reading — "I read them
+as benign" — and the ruling asked that each reading be **proved rather than
+recorded**: a comment is not a check (owner, 23 December 2026). Writing those
+three assertions falsified one of them.
+
+`note_staff_file_access` decides with
+`if not (is_admin() or v_owner = current_staff_id())`. For a caller with no
+active row in `staff` that is `not (false or null)`, which is null, so it skips
+the refusal, skips the logging, and falls through to `return true`. **It
+authorises a link to somebody's personnel file and leaves nothing in the access
+log saying anybody looked.** Called for real before it was touched, it answered
+`t` and wrote 0 rows. It carries the fault twice; the second comparison takes
+`is distinct from`.
+
+The other two stand, and now say why in the suite instead of in prose.
+`offboard_staff` refuses on `is_admin()` in its first statement, and `is_admin()`
+answers false rather than null, so the self-offboard check below it is only ever
+reached by an Admin — who has a seat by construction. `note_staff_personal_access`
+falls past `p_staff = current_staff_id()` into `if not is_admin()`, which refuses.
+Section 4 of the verify script proves both by calling them, and the outstanding
+list is two rather than twelve.
+
+**Six of the ten put the flagged guard in the function's first statement**, so no
+earlier gate refused first. What a signed-in caller with no staff seat could do
+before this: post a reply into the website chat a member of the public is
+reading, mint a link to anybody's personnel file without the log recording it,
+confirm somebody else's auto-closed work session, withdraw anybody's team file,
+assign and match and spam-mark conversations, create a referral, close a client,
+set a credential requirement.
+
+Two of the ten are proved by **being called** rather than by having their guards
+read back — `post_web_reply` and `note_staff_file_access`, the two that reach a
+client or a personnel file. That is safe inside a migration: a stray write aborts
+the transaction and rolls back with it.
+
+**And the probe for the second one passed by not running.** It read
+`staff_files` after taking the seatless seat, where row-level security hides
+every row, so `v_file` was null, the `if` fell through, and the run looked clean.
+It reads the id as postgres before the switch now, and **raises** if there is
+nothing to ask with. A fault injection that never applied is indistinguishable
+from a check that cannot fail, which is the second time that shape has cost an
+evening here.
+
+Each function is re-emitted verbatim from `pg_get_functiondef` with one line
+changed — two for `note_staff_file_access`. `confirm_auto_closed_session` takes
+`is distinct from` rather than a coalesce onto a sentinel, because it compares
+two uuids and that is the remedy `sign_tax_form` already uses on the same
+comparison. The team-file trigger takes the coalesce around the whole
+disjunction, because `false or null` is where its null lives.
