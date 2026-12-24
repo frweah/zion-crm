@@ -15380,3 +15380,61 @@ file and not a list kept in the check: the reason sits where whoever changes the
 call will read it. Three faults were put back — a declaration removed, a
 declaration with no reason after the colon, and the body-reading broken so the
 floor fires — and each was caught.
+
+
+## 23 December 2026, evening — a gate answers false, never null: the texting half
+
+0468 fixed three gates. These three answer null by a different route and 0468
+did not touch them.
+
+`filing_caller_role()` returns `auth.role()` for the service role and otherwise
+falls through to `current_staff_role()`, which is null for a signed-in caller
+with no active row in `staff`. The guard is `if v_who not in ('service_role',
+'Admin', 'Job Search', 'Reports')`, and `null not in (...)` is null, which is
+not true — so it refuses nobody. Proved against a real seatless login before
+touching anything: the guard answered NULL and fired for no one.
+
+`record_text_sent`, `record_text_failed` and `cancel_scheduled_text`. All three
+write, all three are definer, all three are callable by any signed-in seat.
+**`cancel_scheduled_text` is the sharpest: a seatless login stopping a client's
+scheduled text is a client-facing effect, not a privilege question** (owner, 23
+December 2026). Six sibling functions decide from the same value and all six
+handle the null deliberately — three with `v_role is null or`, two with
+`coalesce(v_role, '')`, one with both — so the remedy is the one the siblings
+already use, and this was three omissions in a family that otherwise gets it
+right.
+
+**The standing check could not see it, and that is the more useful half.**
+`verify_a_gate_answers_false_never_null` asked about `current_staff_role()` in
+an `if not` shape. This is a different function, assigned to a variable, and
+compared with `not in` — a question asked near the rule rather than at it, in
+the check written the day before to stop exactly that. A narrow check is worse
+than none, because it manufactures confidence (owner, 23 December 2026).
+
+So section 2 now asks the **shape**: which functions take a value that answers
+*who* rather than *may* — `current_staff_role()`, `filing_caller_role()`,
+`current_staff_id()` — and then decide from it, inline or through a variable,
+with `not in`, `<>`, or inside a boolean expression, without holding the null
+down. Holding it down is a `coalesce` or an explicit `is null` test of the same
+thing. `is distinct from` is excluded, because it is null-safe by construction
+and is the idiom for this; a check that flagged it would be telling people to
+stop using the remedy.
+
+It was controlled the way the fixture sweep was controlled — against known
+positives, live, before the fix. It failed on all three, by name, in their
+pre-fix form, and went green on them the moment 0469 applied.
+
+**And it found twelve more.** Six of them put the flagged guard in the function's
+*first statement*, so no earlier gate refuses first. They are not fixed — that
+was ruled to the three — but they are named in the script, printed on every run
+as OUTSTANDING, and anything not on that list fails the suite. The same course
+0466 took with the historical grants, and for the same reason: a check that
+failed twelve functions on the day it landed would be turned off within the week.
+`post_web_reply` among them is client-facing and wants a ruling first.
+
+Also recorded, and corrected: the claim of "zero outbound SMS" in an earlier
+report was wrong. The column holds `'Outgoing'`, and the query asked for
+`'out'`. Six texts went out after 0468, the last at 09:55 on 23 December, each
+with `sent_at` recorded — which is `record_text_sent` running as the service
+role and succeeding, and far better evidence than the structural argument it
+replaced.

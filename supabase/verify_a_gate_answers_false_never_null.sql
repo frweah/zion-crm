@@ -20,6 +20,8 @@ begin;
 
 do $$
 declare
+  outstanding text[];
+  still_open integer := 0;
   r        record;
   v_answer boolean;
   v_found  integer := 0;
@@ -68,45 +70,126 @@ begin
     raise notice 'ok  all % gates answer true or false, never null', v_found;
   end if;
 
-  -- ── 2. and no guard compares the role directly without coalesce ──
+  -- ── 2. and no guard decides from a value that can be null ─────
   --
-  -- A gate is not the only way a function decides. add_authorization had its
-  -- own first guard - `if not (current_staff_role() in ('Admin','Billing')
-  -- or ...)` - which no amount of fixing a gate would have reached, because it
-  -- does not go through one. The shape is: the role compared, inside a `not`,
-  -- with no coalesce holding the null down.
+  -- A gate is not the only way a function decides, and `if not <gate>` is not
+  -- the only shape the fault takes. Three shapes have now been found here, and
+  -- a check that asks for one of them manufactures confidence about the other
+  -- two (owner, 23 December 2026):
   --
-  -- Four functions compare the role directly and are safe, each for its own
-  -- reason, and each is excluded by the test rather than by name: a comparison
-  -- inside a `where` or an `exists` is a filter, where null is simply not a
-  -- match, and `false and null` is false.
+  --   if not <gate>                      -- 0468's three gates
+  --   if not (<gate> or <other>)         -- add_authorization's own first guard
+  --   v := <gate>; if v not in (...)     -- the three texting functions, 0469
+  --   v := <gate>; if v <> '...'         -- the same, by comparison
+  --
+  -- So this asks the SHAPE: which functions take a value that is null for a
+  -- caller with no active row in `staff`, and then decide from it without
+  -- holding that null down. The nullable values are the ones that answer *who*
+  -- rather than *may* - `current_staff_role()`, `filing_caller_role()` and
+  -- `current_staff_id()` - whether the decision reads them inline or through a
+  -- variable.
+  --
+  -- Holding the null down is `coalesce(...)` around it, or an explicit
+  -- `is null` / `is not null` test of the same thing. Either is deliberate;
+  -- neither is an accident. Six functions deciding from `filing_caller_role()`
+  -- do one or the other and are excluded by the test rather than by name.
+  -- Twelve functions carry this shape and are NOT fixed by 0469, which was
+  -- ruled to the three texting ones (owner, 23 December 2026). They are listed
+  -- here by name, printed on every run, and under review - the same course
+  -- 0466 took with the historical grants, and for the same reason: a check
+  -- that failed twelve functions on the day it landed would be turned off
+  -- within the week, and what they leave open is a separate ruling.
+  --
+  -- The list is not an exemption. Every one of them is still found by the test
+  -- above and named below each time the suite runs, and anything NOT on this
+  -- list fails. The day one is fixed its name comes off, and the day a
+  -- thirteenth is written the suite goes red.
+  outstanding := array[
+    'assign_conversation', 'close_client', 'confirm_auto_closed_session',
+    'mark_conversation_spam', 'match_conversation', 'note_staff_file_access',
+    'note_staff_personal_access', 'offboard_staff', 'post_web_reply',
+    'referral_from_conversation', 'set_credential_requirement',
+    'team_file_withdrawal_is_the_uploaders'
+  ];
+
   for r in
-    select p.proname, p.prosrc
-      from pg_proc p
-      join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-      join pg_language l on l.oid = p.prolang
-     where p.prokind = 'f' and l.lanname <> 'internal'
-       and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-       -- `\M` and not `\b`. Postgres regular expressions are not Perl's: `\b`
-       -- is a backspace character, so `in\b` matched nothing and this whole
-       -- assertion was decoration. Found by putting the fault back - a
-       -- function with exactly this guard passed the check - which is the only
-       -- way a pattern that cannot match is ever distinguished from a database
-       -- that is clean.
-       and p.prosrc ~ 'if\s+not\s*\(?\s*(public\.)?current_staff_role\s*\(\s*\)\s*(=|<>|!=|in\M|=\s*any\M)'
-       and not p.prosrc ~ 'if\s+not\s+coalesce\s*\('
-       and not exists (select 1 from pg_depend d
-                        where d.objid = p.oid and d.classid = 'pg_proc'::regclass
-                          and d.deptype = 'e')
-     order by p.proname
+    with candidate as (
+      select p.oid, p.proname, p.prosrc
+        from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+        join pg_language l on l.oid = p.prolang
+       where p.prokind = 'f' and l.lanname <> 'internal'
+         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         and p.prosrc ~ '(current_staff_role|filing_caller_role|current_staff_id)\s*\('
+         and not exists (select 1 from pg_depend d
+                          where d.objid = p.oid and d.classid = 'pg_proc'::regclass
+                            and d.deptype = 'e')
+    ),
+    -- Which local variables the function fills from one of those values.
+    held as (
+      select c.oid,
+             coalesce(array_agg(distinct m[1]) filter (where m[1] is not null), '{}'::text[]) as vars
+        from candidate c
+        left join lateral regexp_matches(
+               c.prosrc,
+               '([a-z_][a-z0-9_]*)\s*(?:[a-z_][a-z0-9_.]*\s*)?:=\s*(?:public\.)?'
+               || '(?:current_staff_role|filing_caller_role|current_staff_id)\s*\(',
+               'gi') as m on true
+       group by c.oid
+    ),
+    -- Every line that decides, and what it decides from.
+    decides as (
+      select c.oid, c.proname, h.vars, trim(l) as line
+        from candidate c
+        join held h on h.oid = c.oid
+        cross join lateral unnest(string_to_array(c.prosrc, chr(10))) as l
+       where trim(l) ~* '^\s*(if|elsif)\y'
+         and (
+           -- read inline
+           trim(l) ~ '(public\.)?(current_staff_role|filing_caller_role|current_staff_id)\s*\('
+           -- or through one of the variables it filled from one
+           or exists (select 1 from unnest(h.vars) v
+                       where v <> '' and trim(l) ~ ('\y' || v || '\y'))
+         )
+    )
+    select d.proname, d.line
+      from decides d
+     where
+       -- the decision itself holds the null down
+       d.line !~* '\ycoalesce\s*\(' and d.line !~* '\yis\s+(not\s+)?null\y'
+       -- `is distinct from` is null-safe by construction: `x is distinct from
+       -- null` is true, so the guard fires rather than being skipped. It is the
+       -- idiom for exactly this, and a check that flagged it would be telling
+       -- people to stop using the remedy.
+       and d.line !~* '\yis\s+(not\s+)?distinct\s+from\y'
+       -- and nowhere does the function test that value for null either
+       and not exists (
+         select 1 from candidate c2
+          where c2.oid = d.oid
+            and (
+              c2.prosrc ~* 'coalesce\s*\(\s*(public\.)?(current_staff_role|filing_caller_role|current_staff_id)\s*\('
+              or exists (select 1 from unnest(d.vars) v
+                          where v <> ''
+                            and (c2.prosrc ~* ('coalesce\s*\(\s*' || v || '\y')
+                                 or c2.prosrc ~* ('\y' || v || '\s+is\s+(not\s+)?null\y')))
+            )
+       )
+     order by d.proname, d.line
   loop
-    failures := failures || format(
-      'FAILED: %s negates a bare current_staff_role() comparison - null there does not refuse, it waves through',
-      r.proname)::text;
+    if r.proname = any (outstanding) then
+      still_open := still_open + 1;
+      raise notice 'OUTSTANDING  % : %', r.proname, r.line;
+    else
+      failures := failures || format(
+        'FAILED: %s decides from a value that is null for a caller with no staff seat, '
+        || 'and does not hold the null down: %s', r.proname, r.line)::text;
+    end if;
   end loop;
 
-  if array_length(failures, 1) is null then
-    raise notice 'ok  no guard negates a bare current_staff_role() comparison';
+  raise notice 'ok  % known function(s) still carry the shape, each named above and under review',
+    still_open;
+  if still_open = 0 then
+    raise notice 'ok  the outstanding list is empty - take it out of this script';
   end if;
 
   -- ── 3. the three that were wrong, by name ─────────────────────
