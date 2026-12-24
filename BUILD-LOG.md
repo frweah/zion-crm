@@ -15494,3 +15494,60 @@ changed — two for `note_staff_file_access`. `confirm_auto_closed_session` take
 two uuids and that is the remedy `sign_tax_form` already uses on the same
 comparison. The team-file trigger takes the coalesce around the whole
 disjunction, because `false or null` is where its null lives.
+
+
+## 24 December 2026, afternoon — the database is whoever has no session
+
+`writing_as_the_database()` was `current_user = 'postgres' and
+current_staff_id() is null`, and SECURITY INVOKER. Inside a postgres-owned
+SECURITY DEFINER function `current_user` is already the owner, so the first half
+is always true there and the gate collapses to its second half: **"has no staff
+seat"**. Every guard built on it admitted any signed-in caller without an active
+row in `staff` — a deactivated staff member who still holds a login, which on 22
+December was two people.
+
+Proved before anything was touched, and it is the control the fix is measured
+against: such a login turned an authorization from `Due` to `Closed` through
+`set_authorization_status`.
+
+**The concept was wrong, not the caller** (owner, 23 December 2026). Narrowing
+`set_authorization_status` would have left the next function that reaches for
+this gate getting the same wrong answer, so the fix is in the gate.
+
+`auth.uid()` is the discriminator it wanted all along. pg_cron has no JWT at all
+and the service role has a JWT with no `sub`, so both answer null; a seatless
+signed-in caller has a `sub` and answers non-null. `current_staff_id()` could not
+tell the third from the first two, because it asks *whether there is a staff
+row* and none of those three has one. `auth.uid()` asks *whether a person is
+signed in*, which is the question a gate named for the database is trying to ask.
+
+All three callers were enumerated and all three are postgres-owned definers
+reachable by no unauthenticated seat: `set_authorization_status`, and the
+triggers `e_delivery_consent_is_theirs` and `e_delivery_consent_on_insert`. The
+two consent triggers get **stricter**, which is correct — they meant the
+database, not anybody without a staff row.
+
+### What the dry run caught, twice, before it mattered
+
+**The gate is the owner's alone.** Its ACL is `postgres=X/postgres`: `anon`,
+`authenticated` and `service_role` all hold no EXECUTE, because it only ever
+runs inside the definers that call it. Two of the three proofs had been written
+to call it directly and could not; and the grants assertion had been written the
+wrong way round, claiming `authenticated` *keeps* an EXECUTE it never had. Both
+proofs now run **end to end through `set_authorization_status`**, which is
+better evidence than reading a gate, and the assertion now says what the catalog
+says: callable by no seat.
+
+**And a probe read a table from the seat it was impersonating.** It selected the
+`Due` authorization *after* taking the seatless seat, where row-level security
+hides it, so it passed a null id and failed with "That authorization does not
+exist" — the right answer to the wrong question. It reads the id as postgres
+before the switch now. That is the second time in two days the same shape has
+cost a run: **a fixture that reads as the seat it is testing sees what that seat
+sees, which is usually nothing.**
+
+Both the service-role proof and the rollback's own check close an authorization
+for real and undo it with a sentinel exception that rolls back only that block,
+so neither a dry run nor a genuine rollback can leave a status changed by a
+probe. A refusal propagates instead of being swallowed, so the migration aborts
+rather than reporting success it did not earn.
