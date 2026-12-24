@@ -50,11 +50,20 @@ it.
   one — are asserted in the suite and named on every run. Anything not on that
   list fails.
 
-- [ ] **5. `writing_as_the_database()` and who it admits** — awaiting a ruling.
-  It is `current_user = 'postgres' and current_staff_id() is null` and is
-  SECURITY INVOKER, so inside a postgres-owned definer `current_user` is already
-  postgres and the gate collapses to "has no staff seat". Three callers, all
-  postgres-owned definers, none reachable by `anon`. Reported, unchanged.
+- [x] **5. `writing_as_the_database()` and who it admits** — **closed.** The
+  gate asked `current_staff_id() is null`, which is true of pg_cron, of the
+  service role and of a signed-in caller with no active row in `staff` alike, so
+  it admitted the third along with the first two. 0471 asks `auth.uid() is null`
+  instead: that is null for the two unattended callers and non-null for anybody
+  signed in, which is the question the gate meant to ask. The concept was fixed
+  rather than the call site, so the next function reaching for it gets the right
+  answer. All three callers were enumerated; the two `e_delivery_consent_*`
+  triggers are deliberately stricter now.
+
+  Proved by the test that found it — a seatless login moving an authorization
+  from `Due` to `Closed` — which is refused, with `Due` asserted still `Due`,
+  while the nightly close and the service role both still get through.
+  Migration `0471_the_database_is_who_has_no_session.sql`, commit `a146f22b1a290a3f4f9b207826ea73d8b02180f1`.
 
 - [ ] **6. A verify script for the unattended senders** — proving every
   unattended sender works as the service role, with a `prebuild` check that the
