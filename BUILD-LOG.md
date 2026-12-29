@@ -15763,3 +15763,83 @@ back from the catalog and count what a staff seat and two seatless callers see.
 **Nothing reads the standing list yet.** `delivery_not_recorded` exists, is
 closed to `anon`, runs as its caller and answers; no screen opens it. That is
 the part that turns the structure into behaviour and it is the next thing.
+
+## 29 December 2026 — the absence list reaches a desk
+
+`delivery_not_recorded` went in with 0472 and nothing opened it for a day.
+The owner's ruling names that for what it is: a view answering with nobody
+reading it is the same failure as a screen answering 200 and drawing nothing.
+The work is done and nobody is shown.
+
+It is on Billing's landing page now. Thirty-four authorizations, $34,230, of
+which $13,945 across 19 rows is over thirty days old — ordered so the tail leads, and only the
+aged marked, because a list showing all of them as equally wrong is ignored
+inside a week.
+
+**The row carries the door**, which is the whole of the ruling. An hourly
+authorization with nothing recorded takes hours from its own row; a flat fee
+takes its completion date. Both post to `logServiceEntry` and `updateCompletion`
+— the actions the Hours tab and the client record already use — so the three
+rules in `lib/hours-door.ts` and the triggers that refuse a future date or an
+overrun apply here without being restated. The forms open rather than sitting
+there: thirty-four rows each holding a date field is a wall, and a wall is as
+unreadable as no list.
+
+"Paid, no invoice recorded" gets no door. §10 of the Billing Simplification
+Brief removed "New invoice" — there is one door to a bill and it is entering an
+authorization — so those three rows are a question for Billing rather than a
+task, and the row says "Nothing to log" instead of naming a screen that cannot
+fix it.
+
+**A screen built to record one fact nearly deleted another.** `updateCompletion`
+writes `start_date` and `completion` in a single update, and the row's control
+was written sending the completion alone — which writes null over a start date
+somebody entered. The save succeeds, the date disappears, and nothing anywhere
+says so. The start date rides along in a hidden field now, and
+`check-delivery-list` asks that of every form posting to that action rather than
+only the one this brief added.
+
+`check-delivery-list` is in `prebuild` and `verify_the_absence_list` is in the
+suite. Between them: one caller, somebody reads it, one vocabulary held to the
+migration's own `case` arms in both directions, the row records delivery through
+the action rather than the table, a completion keeps its start date, and of the
+live view — two cases, never a row for a monthly child, SELECT alone, read as
+the caller, and on the list if and only if nothing is recorded, **asked both
+ways**, because the half that fails silently is the gap it leaves out. Every one
+had the fault put back: six against the check, six against the verify script,
+the last of those a view narrowed to drop twenty-six rows.
+
+**The check's first version failed a migration that was right.** It read five
+case arms instead of two, because a non-greedy `case[\s\S]*?end as the_case`
+starts at the *first* `case` in the file and 0472 has the economics basis case
+above this one. It walks back from the end to the `case` it closes now. The
+question asked merely near the rule, again.
+
+### What the clock on a row counts from
+
+The owner had two numbers in front of him and only one could be right: the list
+tops out at 116 days and the oldest live authorization was received 13 May,
+which is 230.
+
+Both are right, and neither is an ageing artifact. A row ages from
+`coalesce(received_on, start_date)` — the day the authorization reached the
+practice, which is the first day anybody could have acted on it. `received_on`
+is present on all 212, so the fallback never fires. `start_date` is earlier on
+143 of the 147 that have one, by **up to 592 days**: it is the authorization
+period's start, routinely backdated, so ageing from it would print the
+counselor's paperwork lag as the practice's. `service_start` is populated on 5
+of 212 and cannot be the clock at all.
+
+The 13 May authorization is **not on the list**. One entry is recorded against
+its one month, so the view calls it recorded, which is the rule working. 116 is
+the oldest thing with *nothing* recorded; 230 is the oldest live
+authorization, which has something.
+
+### Recorded, not chased
+
+`recorded` is "any entry anywhere", so a coaching parent with seven months and
+one logged drops off the list entirely. No parent is part-recorded today — the
+practice has logged almost nothing — so nothing is hidden right now. That is
+precisely the state the practice is building toward, which is why
+`verify_the_absence_list` counts them out loud rather than leaving it for the
+week hours start being logged to find.

@@ -65,8 +65,7 @@ and nothing else.
   question to live work rather than standing in for a record: nothing paid or
   closed is at risk.
 - [x] 2. The standing list of what has no delivery recorded. The view is done in
-  `7ed1087`; **no screen reads it yet**, which is the half that turns it into
-  behaviour.
+  `7ed1087`, and step 4 is the screen that reads it.
    Live authorizations
   with nothing recorded against them — no completion date where the service is a
   flat fee, no hours where it is hourly — carrying the age and the money, and
@@ -76,6 +75,17 @@ and nothing else.
   the money, saying how many of its months have nothing recorded. The list
   carries a second case of its own — **paid, with no invoice recorded** — which
   the flat-fee fallback had been hiding behind an invented figure.
+- [x] 4. The list reaches a desk, done in `9edbdb8`. It sits on Billing's landing
+  page, ordered so the tail leads, with the age and the money on the row and the
+  two cases distinguished as the view distinguishes them. Recording delivery is
+  reachable **from the row** rather than from a screen somebody remembers to
+  open: an hourly authorization takes hours there and a flat fee takes its
+  completion date, both through the actions the rest of Billing uses. "Paid, no
+  invoice recorded" gets no door, because the Billing Simplification Brief
+  removed the invoice one and the row says so rather than naming a screen that
+  cannot fix it. Built before step 3, on the ruling of 29 December 2026 that a
+  view answering with nobody reading it is the same failure as a screen
+  answering 200 and drawing nothing.
 - [ ] 3. `service_entries` becomes a view over the sessions that carry an
   authorization, with `invoice_lines` repointed. The condition: the three guards
   move first — the month routing, the hours ceiling and the service dates — each
