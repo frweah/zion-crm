@@ -26,6 +26,14 @@ import { byClient } from "@/lib/billing-board-shape";
 import { isLive } from "@/lib/billing";
 import { takesHours } from "@/lib/hours-door";
 import { readFormsOwed, owesAForm, noServiceThisMonth } from "@/lib/forms-owed";
+import {
+  readDeliveryGaps,
+  aged,
+  amountWaiting,
+  AGED_DAYS,
+  NO_INVOICE,
+} from "@/lib/delivery-not-recorded";
+import { RecordHours, RecordCompletion } from "./record-delivery";
 
 /**
  * Billing: two tabs (Billing Simplification Brief §9).
@@ -202,8 +210,13 @@ export default async function BillingPage({
    * the same whichever list it is in.
    */
   if (tab === "overview") {
-    const [{ data: overviewRows }, { data: openInvoices }, { data: paidRows }, formsOwed] =
-      await Promise.all([
+    const [
+      { data: overviewRows },
+      { data: openInvoices },
+      { data: paidRows },
+      formsOwed,
+      deliveryGaps,
+    ] = await Promise.all([
       supabase.rpc("billing_overview"),
       supabase
         .from("invoices")
@@ -231,6 +244,12 @@ export default async function BillingPage({
        * left to their children.
        */
       readFormsOwed(supabase, today()),
+      /*
+       * What has been authorized and has no delivery recorded against it, from
+       * the one module that reads `delivery_not_recorded` (0472). The view is
+       * the rule; this screen is where somebody acts on it.
+       */
+      readDeliveryGaps(supabase),
     ]);
 
     const over = (Array.isArray(overviewRows) ? overviewRows[0] : overviewRows) as
@@ -308,6 +327,138 @@ export default async function BillingPage({
               empty="Nothing delivered is waiting for an invoice."
             />
           </div>
+        </section>
+
+        {/*
+          Delivery not recorded (owner, 29 December 2026). The last step of the
+          money half of Property 1, and the one that turns it into behaviour: a
+          view answering with nobody reading it is the same failure as a screen
+          answering 200 and drawing nothing.
+
+          On Billing's landing page because this is where "what now" is already
+          asked, and the two cases land on the same desk — the hours and the
+          completion dates are Billing's and the coaches', and a seat that can
+          do neither still needs to see what the practice is carrying.
+
+          The money line underneath is not decoration. Thirty-four rows each
+          reading "no delivery recorded" is a number nobody can weigh; what it
+          comes to, and how much of it is a month old, is the argument for
+          working the list.
+
+          The row carries the door. Ruling 3 is explicit that recording
+          delivery has to be reachable from the row rather than from a screen
+          somebody remembers to open, so an hourly authorization takes hours
+          here and a flat fee takes its completion date here, both through the
+          actions the rest of Billing uses.
+        */}
+        <section className="page-section">
+          <h2 className="h2">Delivery not recorded</h2>
+          {deliveryGaps.error ? (
+            <div className="alert bad">{deliveryGaps.error}</div>
+          ) : (
+            <>
+              <div className="card" style={{ padding: 0 }}>
+                <DataTable
+                  label="authorizations with nothing recorded"
+                  sortBy
+                  pageSize={12}
+                  initialSort={{ key: "waiting", dir: "desc" }}
+                  columns={[
+                    { key: "client", label: "Client" },
+                    { key: "auth", label: "Authorization" },
+                    { key: "case", label: "Missing" },
+                    { key: "waiting", label: "Waiting", align: "right" },
+                    { key: "amount", label: "Amount", align: "right" },
+                    { key: "record", label: "Record it" },
+                  ]}
+                  rows={deliveryGaps.rows.map((g) => {
+                    const a = authNumber.get(g.authId);
+                    return {
+                      key: g.authId,
+                      text: [
+                        g.clientId ? clientName.get(g.clientId) : "",
+                        g.authNumber,
+                        g.serviceType,
+                        g.theCase,
+                      ]
+                        .filter(Boolean)
+                        .join(" "),
+                      sort: {
+                        client: g.clientId ? (clientName.get(g.clientId) ?? "") : "",
+                        auth: g.authNumber ?? "",
+                        case: g.theCase,
+                        waiting: g.daysWaiting,
+                        amount: g.amount,
+                      },
+                      cells: {
+                        client: g.clientId ? (
+                          <Link
+                            href={`/clients/${g.clientId}?tab=billing`}
+                            style={{ color: "var(--teal)", fontWeight: 600 }}
+                          >
+                            {clientName.get(g.clientId) ?? "—"}
+                          </Link>
+                        ) : (
+                          <span className="lock">—</span>
+                        ),
+                        auth: (
+                          <Link
+                            href={`/billing/authorizations/${g.authId}`}
+                            style={{ color: "var(--teal)" }}
+                          >
+                            {a ? authorizationNumberLabel(a) : (g.authNumber ?? g.serviceType)}
+                          </Link>
+                        ),
+                        case: (
+                          <>
+                            <span className={g.theCase === NO_INVOICE ? "chip bad" : "chip warn"}>
+                              {g.theCase}
+                            </span>
+                            {g.monthsUnrecorded > 0 && (
+                              <span className="lock">
+                                {" "}
+                                {g.monthsUnrecorded} of {g.months} months
+                              </span>
+                            )}
+                          </>
+                        ),
+                        waiting: (
+                          <span className={g.daysWaiting >= AGED_DAYS ? "chip bad" : undefined}>
+                            {g.daysWaiting} days
+                          </span>
+                        ),
+                        amount: money(g.amount),
+                        record:
+                          g.theCase === NO_INVOICE ? (
+                            <span className="lock">Nothing to log</span>
+                          ) : g.rateType === "Flat Fee" ? (
+                            canBill && g.completionId ? (
+                              <RecordCompletion
+                                completionId={g.completionId}
+                                startDate={g.completionStart}
+                              />
+                            ) : (
+                              <span className="lock">On the record</span>
+                            )
+                          ) : canLog ? (
+                            <RecordHours authId={g.authId} serviceType={g.serviceType} />
+                          ) : (
+                            <span className="lock">Not yours to log</span>
+                          ),
+                      },
+                    };
+                  })}
+                  empty="Nothing authorized is waiting for a delivery record."
+                />
+              </div>
+              {deliveryGaps.rows.length > 0 && (
+                <p className="lock" style={{ margin: "8px 0 0" }}>
+                  {money(amountWaiting(deliveryGaps.rows))} authorized with nothing recorded,{" "}
+                  {money(amountWaiting(aged(deliveryGaps.rows)))} of it over {AGED_DAYS} days old.
+                </p>
+              )}
+            </>
+          )}
         </section>
 
         {/*
