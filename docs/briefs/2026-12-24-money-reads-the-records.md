@@ -1,0 +1,93 @@
+# The money reads the records
+
+Property 1 of the four properties: nothing derived is stored. This is the money
+half, and the standing list that makes an absent record visible.
+
+The principle the property rests on is that **a fact is entered once and
+everything else is derived**. A number is *derived* when a record created
+tomorrow would change it, and *recorded* when it would not. Wrong in the derived
+direction and the practice loses its evidence; wrong in the stored direction and
+you rebuild a maintained copy that drifts.
+
+## Why the money half goes first
+
+Because it is finishable now and nothing in it waits on anybody's behaviour. The
+invoices and the payments are already on file and already complete; the view the
+practice reads simply does not look at them. It computes what was billed from
+the authorization's `status` and what was received from `authorizations.paid_amount`,
+and never joins `invoices` or `payments` at all.
+
+One measurement is the argument for the whole property, and it is why this is
+the right place to start: **switching `received` from the stored copy to
+`sum(payments.amount)` moves nothing.** Not one row of two hundred and eight,
+and the same total to the cent. The maintenance trigger and the deferred check
+had been keeping the copy honest, so removing it is provably
+behaviour-preserving — the number does not move, only its source does. That is
+what a correct derived column looks like, and it is the cheapest possible proof
+that the rest of the property is safe to do.
+
+`invoiced` is the opposite case and the reason this is worth doing: it moves on
+twelve authorizations, in both directions, and every move is a correction.
+
+## The ruling behind it
+
+Coaching money sits on the **parent**, not on the months. Of the parents that
+have monthly children, nine carry invoices and payments and **not one child
+carries either** — not an invoice, not a payment, not a warrant, not a paid
+amount. The months carry the routing: which month an entry belongs to.
+`authorization_amount_for` had this backwards for the life of the data, returning
+nothing for a parent on the grounds that "a coaching authorization is not a bill;
+its months are", so nine authorizations that had really been billed and really
+been paid reported nothing billed.
+
+Confirmed from the month records rather than taken on trust, with one correction
+to the structure as stated: the **per-month hours ceiling is not on the months
+either**. `total_hours` is null on every child, and the hours guard reads the
+ceiling from the root for exactly that reason. The children carry the grouping
+and nothing else.
+
+## Steps
+
+- [x] 1. `authorization_economics` reads the money records. Done in `7ed1087`,
+  with one deviation the owner accepted: the "not a bill" branch moved below the
+  records rather than being deleted, because deleting it bills 700 for 200 of
+  work the week a coaching parent's months start carrying hours. The view was
+  made the caller's first, in `7cfd254`, because the per-row call this step removes
+  was the only thing keeping a signed-in caller with no staff row out of it.
+   `received` from
+  `sum(payments.amount)`, `invoiced` from the records, `outstanding` as the
+  difference rather than a status word, and `status` out of the arithmetic. The
+  amount function is called **once with every id**, as its array parameter was
+  designed for, rather than once per row through a lateral. The four correlated
+  subqueries become grouped passes. `invoices.auth_id` gets an index in the same
+  migration: every row carries one and there is none.
+  The status gate stays on `unbilled` and `committed`, where it scopes the
+  question to live work rather than standing in for a record: nothing paid or
+  closed is at risk.
+- [x] 2. The standing list of what has no delivery recorded. The view is done in
+  `7ed1087`; **no screen reads it yet**, which is the half that turns it into
+  behaviour.
+   Live authorizations
+  with nothing recorded against them — no completion date where the service is a
+  flat fee, no hours where it is hourly — carrying the age and the money, and
+  **ordered by age so the tail leads**. Most of the list is ordinary working
+  stock a fortnight old; a handful are months old, and those are the product. A
+  monthly child does not get its own row: the row is the parent, which carries
+  the money, saying how many of its months have nothing recorded. The list
+  carries a second case of its own — **paid, with no invoice recorded** — which
+  the flat-fee fallback had been hiding behind an invented figure.
+- [ ] 3. `service_entries` becomes a view over the sessions that carry an
+  authorization, with `invoice_lines` repointed. The condition: the three guards
+  move first — the month routing, the hours ceiling and the service dates — each
+  conditional on an authorization being present and each proved firing on the
+  session insert, with the fault put back, before the view replaces the table.
+  Three things have to survive: the order the triggers fire in, the row lock the
+  hours guard takes on the root, and the exemptions. Deriving the month from the
+  date rather than routing it is approved in principle and belongs here, not in
+  the money half.
+
+## Not this work
+
+Recorded as findings and waiting: the housekeeping grants, the ungated definer
+functions, the two outstanding null-gate functions, the render loop. Warrants are
+the owner's and are not touched by any step above.
