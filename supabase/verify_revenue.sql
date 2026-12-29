@@ -17,10 +17,12 @@ declare
   v_hourly  uuid;
   v_flat    uuid;
   v_invoice uuid;
+  v_admin_uid uuid;
   r         record;
   failures  text[] := '{}';
 begin
-  select id into v_admin from public.staff where role = 'Admin' and active order by created_at limit 1;
+  select id, user_id into v_admin, v_admin_uid
+    from public.staff where role = 'Admin' and active and user_id is not null order by created_at limit 1;
   select id into v_client from public.clients order by created_at limit 1;
 
   -- ── hourly: earns by the hour, and only billable hours ─────
@@ -98,7 +100,20 @@ begin
    where t.required_for_billing and 'Job Coaching' = any (t.services);
 
   -- The month is the bill (§5), so the month is what is submitted.
+  --
+  -- And submitting raises a claim, so there is one here. This fixture used to
+  -- set the status word and expect 135 of invoiced to follow from it, which is
+  -- the exact belief Property 1 exists to remove: a number the practice can
+  -- read off a record was being produced by a word instead. The practice does
+  -- not bill that way and neither does this now.
+  --
+  -- Written rather than raised, and numbered out of the way: `raise_invoice`
+  -- takes the next number from a sequence and a rollback does not give one
+  -- back (0333 spent 138 of them).
   update public.authorizations set status = 'Due' where id = v_month;
+  insert into public.invoices (number, client_id, auth_id, amount, status, sent_to, source, submitted_by)
+  values (9000101, v_client, v_month, 135, 'Submitted', 'zz-usor@example.test', 'Backfill', v_admin)
+  returning id into v_invoice;
   update public.authorizations set status = 'Submitted', recipient = 'ZZ USOR' where id = v_month;
   select * into r from public.authorization_economics where auth_id = v_month;
   if r.invoiced <> 135 or r.outstanding <> 135 or r.unbilled <> 0 then
@@ -108,9 +123,18 @@ begin
     raise notice 'ok  submitting a month asks for the work done in it, and leaves nothing unbilled';
   end if;
 
-  update public.authorizations
-     set status = 'Paid', paid_on = public.practice_today(), paid_amount = 135
-   where id = v_month;
+  -- Through the one door the practice uses, so a payment record exists and
+  -- `received` is the sum of what arrived rather than a column somebody kept
+  -- in step by hand.
+  -- Recording a payment is Billing's or an Admin's, so this asks as one. The
+  -- seat goes back to the owner straight after: the rest of the script builds
+  -- fixtures that a seat is not allowed to build.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_admin_uid, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.record_payment(v_month, public.practice_today(), 135);
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', null, true);
   select * into r from public.authorization_economics where auth_id = v_month;
   if r.received <> 135 or r.outstanding <> 0 then
     failures := failures || format('FAILED: paid reads received %s / outstanding %s',

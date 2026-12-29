@@ -15698,3 +15698,68 @@ seatless caller still reads zero, because the join still empties it. The script
 says so in its own comment rather than leaving somebody to find out. The catalog
 assertion is the live wire, and it was the fault put back: run against the
 database before the migration, it failed naming the view.
+
+## 28 December 2026, night — the money reads the records
+
+Property 1, the money half. `authorization_economics` is what the practice
+reads for what it is owed, and it never joined `invoices` or `payments`: what
+was billed came from the authorization's `status` and what was received from
+`authorizations.paid_amount`. Both are derived figures stored as facts, which
+is the thing the property exists to remove.
+
+**`received` from the payment records moves nothing.** Not one row of 208, the
+same total to the cent. The copy was being kept honest, so replacing it is
+provably behaviour-preserving — the number does not move, only its source does.
+That is the cheapest proof of the whole property available, and it is the
+argument for the rest of it.
+
+`invoiced` from the records moves twelve authorizations, both ways, and every
+move is a correction: nine coaching parents read nothing while carrying real
+invoices, and three flat-fee authorizations read a figure the fallback invented
+for them with no invoice on file at all. Those three are now a case of their own
+on the standing list rather than a number.
+
+### One ruling was built for the data the practice is moving toward
+
+The ruling was to drop the branch that returns nothing for a coaching parent
+with monthly children. True of today's file, and false of the file being built:
+`verify_worklist_counts_once` puts four hours at 50 on a month of a parent whose
+ceiling is ten, and with the branch gone the month reads 200 and the parent
+reads its whole 500 — **seven hundred for two hundred of work.** It cannot show
+today only because no hours are logged anywhere, which is exactly the state the
+practice is leaving.
+
+So it moved rather than went: invoices, then hours, then a flat fee, and only a
+parent with months and none of those three reads nothing. The nine get their
+invoiced figure, which was the correction wanted; what stops is a parent
+claiming a ceiling its own months are drawing down. The owner accepted the
+deviation and made it a standing rule — **when a ruling is true of today's data
+and false of the data we are building toward, build for the latter and say so.**
+
+### Two fixtures were defending the old belief
+
+`verify_revenue` expected a Submitted authorization with no invoice row to read
+135 invoiced, and `verify_money_and_billing_agree` expected ten hours at 45 to
+read 450 billed with nothing on file anywhere. Both assert that a status word
+makes a money figure — the exact belief being removed — so leaving them would
+have had the suite defending it against the new truth.
+
+Both now create what the practice creates: an invoice with a number out of the
+sequence's way, and a payment through `record_payment` or with the warrant date
+the settling trigger reads `paid_on` from. `billed` and `billed_from_payment`
+keep their meaning, deliberately: redefining a column the ruling did not name is
+what caused the first failure on 24 December.
+
+### And the view stayed the caller's across the rewrite
+
+0475 is what keeps a seatless caller out of this view, and this rewrite removes
+the per-row call that used to do it by accident. Whether `create or replace
+view` carries a reloption forward is not a thing to assume, so the option is set
+again here, the rollback sets it too, and the migration's own proofs read it
+back from the catalog and count what a staff seat and two seatless callers see.
+
+205 of 205 after it.
+
+**Nothing reads the standing list yet.** `delivery_not_recorded` exists, is
+closed to `anon`, runs as its caller and answers; no screen opens it. That is
+the part that turns the structure into behaviour and it is the next thing.

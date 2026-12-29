@@ -23,9 +23,12 @@ declare
   v_client uuid; v_closed_client uuid; v_counsel uuid;
   v_plain uuid; v_parent uuid; v_child uuid; v_onclosed uuid; v_paid uuid; v_imported uuid;
   v_money integer; v_billing integer;
+  v_staff uuid;
   r record;
   failures text[] := '{}';
 begin
+  select id into v_staff from public.staff where active order by created_at limit 1;
+
   -- ── the two screens agree as things stand ─────────────────
   select count(*) into v_money from public.authorization_economics where is_open;
   select count(*) into v_billing from public.billing_worklist(public.practice_today());
@@ -111,11 +114,32 @@ begin
   insert into public.service_entries (auth_id, date, hours, notes, non_billable)
   values (v_paid, public.practice_today() - 20, 10, 'ZQ ten hours', false);
 
+  -- The claim that was raised for those hours, and the money that came back.
+  -- This fixture used to assert that a status word and a `paid_amount` column
+  -- made 450 of Billed with nothing on file anywhere - which is the belief
+  -- Property 1 exists to remove, and leaving it would have the suite defending
+  -- it. Numbered out of the way, because a rollback does not give back a
+  -- sequence value (0333 spent 138 of them).
+  insert into public.invoices (number, client_id, auth_id, amount, status, sent_to, source, submitted_by)
+  -- Submitted, not Paid: the payment below is what settles it, through the
+  -- same trigger the practice's own payments go through.
+  values (9000201, v_client, v_paid, 450, 'Submitted', 'zq-usor@example.test', 'Backfill', v_staff);
+  -- warrant_date, because that is the day the invoice is settled on: the
+  -- trigger reads paid_on from it, and an invoice brought to Paid without one
+  -- fails `invoices_paid_says_so`.
+  insert into public.payments (auth_id, amount, source, received_on, warrant_date, recorded_by, recorded_by_name)
+  values (v_paid, 450, 'By hand', public.practice_today() - 60, public.practice_today() - 60, v_staff, 'ZQ');
+
   insert into public.authorizations (client_id, number, service_type, rate_type, rate, total_hours,
                                      status, start_date, end_date, paid_amount, paid_on)
   values (v_client, 'ZQ-PAID-NOHOURS', 'Job Search', 'Hourly', 45, 10, 'Paid',
           public.practice_today() - 60, public.practice_today() - 10, 450, public.practice_today() - 60)
   returning id into v_imported;
+
+  -- Money with no claim behind it, which is what `billed_from_payment` is for.
+  -- A payment and deliberately no invoice: that is the whole of the case.
+  insert into public.payments (auth_id, amount, source, received_on, warrant_date, recorded_by, recorded_by_name)
+  values (v_imported, 450, 'By hand', public.practice_today() - 60, public.practice_today() - 60, v_staff, 'ZQ');
 
   select billed, billed_from_payment, received into r
     from public.authorization_economics where auth_id = v_paid;

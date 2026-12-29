@@ -8298,6 +8298,23 @@ export type Database = {
         };
         Relationships: [];
       };
+      delivery_not_recorded: {
+        Row: {
+          auth_id: string | null;
+          client_id: string | null;
+          auth_number: string | null;
+          service_type: string | null;
+          rate_type: string | null;
+          status: string | null;
+          the_case: string | null;
+          amount: number | null;
+          since: string | null;
+          days_waiting: number | null;
+          months: number | null;
+          months_unrecorded: number | null;
+        };
+        Relationships: [];
+      };
       documents_with_no_ending: {
         Row: {
           id: string | null;
