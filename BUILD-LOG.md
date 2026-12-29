@@ -15641,3 +15641,60 @@ catalog** in the migration's own proofs rather than assumed from its text.
 
 Applied in order, suite green between them: 0473, then 204 of 204, then 0474,
 then 204 of 204 again with the verdict current and matching the ledger.
+
+## 28 December 2026, late — the money view is the caller's
+
+`authorization_economics` is the view every money screen reads. It runs as its
+owner and grants SELECT to `authenticated`, which is what a portal client is,
+so row-level security on `authorizations` was never applied to it. Measured
+rather than argued: an owner-run view over that table hands a signed-in caller
+with no staff row **all 212 rows**.
+
+### The wall was an inner join
+
+The `billed` CTE cross-joins laterally to `authorization_amount_for`. That
+function is SECURITY INVOKER, so it reads `authorizations` under the caller's
+own rights and under the policy; for a seatless caller it returns nothing, the
+`JOIN billed b` finds no match, and the view comes out empty. Nothing in that
+sentence is about access control. It is a filter that happens to be in the way.
+
+0472 rewrites the money to come from the records and stops calling that
+function. That is when the rows appear — so the wall goes in first, because the
+hole is a property of the view as it stands and not of the rewrite.
+
+`security_invoker = true` is what `billing_position`, a view sitting directly
+on top of this one, already sets. The proofs count what four kinds of seat read,
+before and after, and a staff count that moved would have aborted the migration
+rather than been explained:
+
+```
+before: a live Admin seat 212 · a non-billing staff seat 212 · two seatless callers 0, 0
+after:  212 · 212 · 0 · 0, and billing_position and staff_capacity unchanged
+```
+
+### Two places had written the accident down as a reason
+
+`verify_portal_rls` swept every table and view for a portal client and swallowed
+a refusal — *"refused outright is as good as empty"*. That is how this passed
+for as long as it did. It now asks the catalog instead: no SELECT grant means
+the wall is the grant; a grant means the object must answer, and answer nothing.
+**A refusal from an object the seat can select from is a failure**, because
+whatever is refusing is not the thing that was meant to. Both branches had the
+fault put back — a view over a column no seat is granted, and a view handing out
+a row — and both failed.
+
+`verify_view_grants` kept a roster of the four views allowed to run as their
+owner, with the comment that they *"gate themselves in their own WHERE"*. Three
+do. `authorization_economics` gates nothing, and the suite caught the roster the
+moment the option went on. It is three now.
+
+### What the new check can and cannot fail on
+
+`verify_the_money_view_is_the_callers` asserts the option from the catalog, that
+a seat holds SELECT and nothing else, and that the view returns exactly what
+`authorizations` returns to that same seat. The behaviour half **cannot fail
+while that lateral join is still in the query** — take the option off and a
+seatless caller still reads zero, because the join still empties it. The script
+says so in its own comment rather than leaving somebody to find out. The catalog
+assertion is the live wire, and it was the fault put back: run against the
+database before the migration, it failed naming the view.

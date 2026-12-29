@@ -261,20 +261,26 @@ begin
   -- array equality in Postgres is positional: the reasons go in comments
   -- rather than in the ordering.
   if v_owner_read <> array[
-       -- These three gate themselves in their own WHERE, so the owner's
+       -- These two gate themselves in their own WHERE, so the owner's
        -- rights buy nothing: payment_waiting_for_its_warrant ends
        -- `and (select warrant_hands())`, which is Admin alone.
-       'authorization_economics',
+       --
+       -- `authorization_economics` was on this list and did not belong on it
+       -- (0475). It gates nothing in its WHERE. What kept a seatless caller
+       -- out was an inner join to `authorization_amount_for`, which reads
+       -- under the caller's own rights and so returned them no rows - an
+       -- accident of the query, written down here as a reason. It is the
+       -- caller's view now, and this roster is three.
        'authorization_record',
        -- Blanks a restricted document rather than dropping it; section 4.
        'client_documents',
        'payment_waiting_for_its_warrant'
      ]::text[] then
     failures := failures || format(
-      'FAILED: the views reading with their owner''s rights are now %s, and the four that may are client_documents, authorization_economics, authorization_record and payment_waiting_for_its_warrant — a view that lost security_invoker reads every row its base tables hold',
+      'FAILED: the views reading with their owner''s rights are now %s, and the three that may are authorization_record, client_documents and payment_waiting_for_its_warrant — a view that lost security_invoker reads every row its base tables hold',
       array_to_string(v_owner_read, ', '))::text;
   else
-    raise notice 'ok  every view bar the four that gate themselves reads as the person asking';
+    raise notice 'ok  every view bar the three that gate themselves reads as the person asking';
   end if;
 
   -- And it is reading something. A view with the option taken off has to be

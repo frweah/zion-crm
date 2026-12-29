@@ -54,6 +54,7 @@ declare
   v_doc_b     uuid;
   v_n         bigint;
   v_leaks     text[] := '{}';
+  v_accidents text[] := '{}';
   v_open      text;
   v_attempt   uuid;
   v_acct      uuid;
@@ -214,23 +215,44 @@ begin
   end if;
 
   -- Every table and view outside the portal's own reads empty.
+  --
+  -- This used to swallow a refusal - "refused outright is as good as empty" -
+  -- and that is how `authorization_economics` passed for as long as it did.
+  -- A portal client could select from it; what kept them out was an inner
+  -- join to a function that happened to return them nothing, and the moment
+  -- a rewrite stopped calling that function the rows appeared. A check that
+  -- accepts "something raised" cannot tell a wall from an accident, so it
+  -- does not accept it any more:
+  --
+  --   no SELECT grant  -> the wall is the grant, and the catalog says so.
+  --   SELECT granted   -> it must answer, and answer nothing. A refusal here
+  --                       is a failure, because whatever is doing the
+  --                       refusing is not the thing that was meant to.
   for r in
-    select c.relname
+    select c.oid, c.relname
       from pg_class c
      where c.relnamespace = 'public'::regnamespace
        and c.relkind in ('r', 'v', 'm', 'p')
        and c.relname not in ('portal_accounts', 'portal_sessions', 'portal_terms', 'portal_consents', 'portal_activity')
-     order by 1
+     order by 2
   loop
+    if not has_table_privilege('authenticated', r.oid, 'SELECT') then
+      continue;
+    end if;
     begin
       execute format('select count(*) from public.%I', r.relname) into v_n;
       if v_n > 0 then v_leaks := v_leaks || format('%s (%s)', r.relname, v_n); end if;
-    exception when insufficient_privilege then
-      null; -- refused outright is as good as empty
+    exception when others then
+      v_accidents := v_accidents || format('%s [%s]', r.relname, sqlstate);
     end;
   end loop;
   if array_length(v_leaks, 1) > 0 then
     failures := failures || format('FAILED: a portal client can read rows from: %s', array_to_string(v_leaks, ', '))::text;
+  elsif array_length(v_accidents, 1) > 0 then
+    failures := failures || format(
+      'FAILED: a portal client holds SELECT on %s and is refused anyway, so what keeps them out is not the grant and not a policy: %s',
+      case when array_length(v_accidents, 1) = 1 then 'this' else 'these' end,
+      array_to_string(v_accidents, ', '))::text;
   else
     raise notice 'ok  a portal client reads nothing from any staff table or view - no client, rate, note, form or file';
   end if;
