@@ -12,6 +12,7 @@ import { basename } from "node:path";
 import pg from "pg";
 
 import { spentLine } from "./quiet-window.mjs";
+import { raisedIn } from "./sql-error.mjs";
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
@@ -89,6 +90,11 @@ for (const file of files) {
     failed = true;
     console.error(`   FAILED  ${label}`);
     console.error(`   ${err.message}`);
+    // What raised it. A cardinality error says nothing about which function
+    // asked for one row and got two, and finding that out by hand cost four
+    // days in December 2026.
+    const who = raisedIn(err);
+    if (who) console.error(`   raised in ${who}`);
     if (err.position) console.error(`   at character ${err.position}`);
     if (err.hint) console.error(`   hint: ${err.hint}`);
     break;

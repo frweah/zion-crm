@@ -15551,3 +15551,93 @@ for real and undo it with a sentinel exception that rolls back only that block,
 so neither a dry run nor a genuine rollback can leave a status changed by a
 probe. A refusal propagates instead of being swallowed, so the migration aborts
 rather than reporting success it did not earn.
+
+## 28 December 2026, evening — a number can be on a record twice
+
+The verify suite had been recorded FAILING since the evening of 24 December,
+naming `verify_money_and_billing_agree`, `verify_portal_rls`, `verify_revenue`
+and `verify_worklist_counts_once`. All four of those are green and have been
+since half an hour after that record was written: they were red only while 0472
+was applied, 0472 was rolled back, and **nothing wrote the record a second
+time**. It was read as current for four days.
+
+The four that were actually red tonight were four others —
+`verify_portal_messages`, `verify_texting`, `verify_the_threads_board` and
+`verify_web_chat` — and they were one fault.
+
+### What was broken, and what it looked like on screen
+
+`message_inbox` asked `sms_consent_numbers` for the consent on a thread's
+number with a bare scalar subquery. That view sits on `client_numbers`, a
+three-way union of the client's own number, their extra numbers and their
+contacts' numbers, and nothing stops one number being in two of them. A contact
+was saved on 23 December carrying the client's own mobile; it did nothing until
+28 December at 14:46 Mountain, when consent was recorded and a text thread was
+opened to that number in the same transaction. From that minute the subquery
+had a row to evaluate and raised for every caller.
+
+There are four callers — the dashboard, the sidebar waiting count,
+Messages → Texts and the notification feed — and every one of them reads
+`data ?? []`. So nothing broke. **The inbox drew empty, the badge read zero and
+the dashboard said nothing was waiting, for every seat, with 56 conversations
+behind it and a message that had arrived five minutes earlier.**
+
+### Fixing the class, not the call
+
+The gate, `sms_outgoing_requires_consent`, read the same view with `limit 1` and
+no order. It never raised — it let the planner choose, so the same text could be
+filed against the client or against their sister on different days and a refusal
+could name either. Filing that as a finding would have left a known reader
+guessing behind a green check, so it went into the same migration.
+`client_threads_board` was already right: it aggregates and orders the client's
+own number first.
+
+0473 makes both readers choose, by the order the board already used — the
+client's own number row wins — with the rest of the order leaving nothing to the
+planner. What the preference settles is whose number it is, never whether it may
+be texted: `sms_consent_events` is keyed on (client, number), so every row of a
+repeated number carries the same answer. That was proved against the whole live
+file, not against the one number that broke: **0 client+number pairs whose
+consent disagrees across their rows.**
+
+### The check asks the catalog, not a list
+
+`verify_a_number_on_a_record_twice` builds the duplicate as a fixture and then
+enumerates every function whose body names `sms_consent_numbers` **from
+`pg_proc`**, asserting each answers rather than raises. A function it does not
+know how to exercise is a failure, not a pass: a fourth reader added in March is
+covered without anyone remembering to add it.
+
+Building that fixture found the root. 0330 already forbids this shape — a
+contact cannot be given the client's own number, and a number cannot be added to
+the client's own record if a contact is reached on it. **The third direction,
+changing the number on the client's own record to one a contact already has, is
+not guarded**, and is how the live file got there. The fixture is built that
+way, and says so if that route ever closes.
+
+### Four scripts raised a cardinality error and not one named the function
+
+That is what cost the four days. Postgres sends the context with the error;
+nothing read it. `scripts/sql-error.mjs` pulls the innermost named frame off
+`err.where`, skipping the script's own `do $$` block, and both `run-sql` and
+`verify-all` now print it — so the recorded detail names the function too. Put
+back as a fault: a cardinality error inside a named function reports
+`raised in zz_blame_probe`, and a plain `raise exception` in a script's own
+block reports no blame at all.
+
+### And a verdict now says which database it was about
+
+0474. `practice_health.at_migration` carries the content hash of the newest
+applied migration at the moment the verdict was written, and
+`practice_health_summary` gains `verify_stale`: if the ledger has moved on, the
+verdict is about something else and the Monday email leads with **STALE**
+rather than with the run's own result. A verdict carrying nothing — every one
+written before this column — is stale by the same rule, because nothing about
+it says which database it was about.
+
+The return type is what changes, so the function is dropped and created, and the
+privileges a drop takes with it are granted again and **read back from the
+catalog** in the migration's own proofs rather than assumed from its text.
+
+Applied in order, suite green between them: 0473, then 204 of 204, then 0474,
+then 204 of 204 again with the verdict current and matching the ledger.

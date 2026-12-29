@@ -2157,6 +2157,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      definition_history: {
+        Row: {
+          id: number;
+          object_identity: string;
+          definition_hash: string;
+          recorded_at: string;
+          source: string;
+        };
+        Insert: {
+          id: number;
+          object_identity: string;
+          definition_hash: string;
+          recorded_at?: string;
+          source: string;
+        };
+        Update: {
+          id?: number;
+          object_identity?: string;
+          definition_hash?: string;
+          recorded_at?: string;
+          source?: string;
+        };
+        Relationships: [];
+      };
       directory_changes: {
         Row: {
           id: string;
@@ -3831,6 +3855,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      migrations_applied: {
+        Row: {
+          content_hash: string;
+          name: string;
+          recorded_at: string;
+          applied_at: string | null;
+          sent_by: string | null;
+          sent_from: string | null;
+          sent_via: string | null;
+          recorded: string;
+        };
+        Insert: {
+          content_hash: string;
+          name: string;
+          recorded_at?: string;
+          applied_at?: string | null;
+          sent_by?: string | null;
+          sent_from?: string | null;
+          sent_via?: string | null;
+          recorded?: string;
+        };
+        Update: {
+          content_hash?: string;
+          name?: string;
+          recorded_at?: string;
+          applied_at?: string | null;
+          sent_by?: string | null;
+          sent_from?: string | null;
+          sent_via?: string | null;
+          recorded?: string;
+        };
+        Relationships: [];
+      };
       mileage_rates: {
         Row: {
           effective_from: string;
@@ -4912,6 +4969,7 @@ export type Database = {
           ok: boolean;
           detail: string;
           recorded_by: string;
+          at_migration: string | null;
         };
         Insert: {
           kind: string;
@@ -4919,6 +4977,7 @@ export type Database = {
           ok: boolean;
           detail?: string;
           recorded_by?: string;
+          at_migration?: string | null;
         };
         Update: {
           kind?: string;
@@ -4926,6 +4985,7 @@ export type Database = {
           ok?: boolean;
           detail?: string;
           recorded_by?: string;
+          at_migration?: string | null;
         };
         Relationships: [];
       };
@@ -5307,6 +5367,54 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      schema_changes: {
+        Row: {
+          id: number;
+          at: string;
+          command_tag: string;
+          object_type: string | null;
+          object_identity: string | null;
+          statement: string | null;
+          connected_as: string;
+          ran_as: string;
+          database_name: string;
+          client_addr: string | null;
+          application_name: string | null;
+          backend_pid: number;
+          transaction_id: string;
+        };
+        Insert: {
+          id: number;
+          at?: string;
+          command_tag: string;
+          object_type?: string | null;
+          object_identity?: string | null;
+          statement?: string | null;
+          connected_as: string;
+          ran_as: string;
+          database_name: string;
+          client_addr?: string | null;
+          application_name?: string | null;
+          backend_pid: number;
+          transaction_id: string;
+        };
+        Update: {
+          id?: number;
+          at?: string;
+          command_tag?: string;
+          object_type?: string | null;
+          object_identity?: string | null;
+          statement?: string | null;
+          connected_as?: string;
+          ran_as?: string;
+          database_name?: string;
+          client_addr?: string | null;
+          application_name?: string | null;
+          backend_pid?: number;
+          transaction_id?: string;
         };
         Relationships: [];
       };
@@ -9649,7 +9757,7 @@ export type Database = {
       };
       practice_health_summary: {
         Args: Record<string, never>;
-        Returns: { verify_at: string | null; verify_ok: boolean | null; verify_detail: string | null; backup_at: string | null; backup_ok: boolean | null; backup_detail: string | null; graph_total: number | null; graph_expiring: number | null; graph_soonest: string | null; graph_failing: number | null; stale_count: number | null; billing_over_90: number | null; billing_over_90_amount: number | null; billing_oldest: string | null; reports_due: number | null; reports_sent: number | null; reports_overdue: number | null; reports_oldest_unsent: string | null }[];
+        Returns: { verify_at: string | null; verify_ok: boolean | null; verify_detail: string | null; verify_stale: boolean | null; backup_at: string | null; backup_ok: boolean | null; backup_detail: string | null; graph_total: number | null; graph_expiring: number | null; graph_soonest: string | null; graph_failing: number | null; stale_count: number | null; billing_over_90: number | null; billing_over_90_amount: number | null; billing_oldest: string | null; reports_due: number | null; reports_sent: number | null; reports_overdue: number | null; reports_oldest_unsent: string | null }[];
       };
       practice_now: {
         Args: Record<string, never>;

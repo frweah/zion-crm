@@ -19,6 +19,7 @@ const nothing = {
   verify_at: null,
   verify_ok: null,
   verify_detail: null,
+  verify_stale: null,
   backup_at: null,
   backup_ok: null,
   backup_detail: null,
@@ -80,6 +81,28 @@ if (!/FAILING/.test(verifyLine(failing, now))) {
   fail("a failing suite is not in the subject");
 } else {
   ok("a failing suite is in the line and in the subject");
+}
+
+// ── a verdict about a database that has moved on ─────────────
+// 0474. The way this failed on 24 December 2026 was not by erroring: a verdict
+// recorded FAILING, naming four scripts, outlived the database it described by
+// four days and was read as current the whole time. A verdict that no longer
+// matches the ledger has to say so before it says anything else, whichever way
+// the run went.
+const stalePass = { ...clear, verify_stale: true };
+const staleFail = { ...clear, verify_ok: false, verify_detail: "4 of 202 failed", verify_stale: true };
+if (!/STALE/.test(verifyLine(stalePass, now))) {
+  fail("a passing verdict about a database that has moved on does not say it is stale");
+} else if (!/STALE/.test(verifyLine(staleFail, now))) {
+  fail("a failing verdict about a database that has moved on does not say it is stale");
+} else if (/^Verification suite: FAILING/.test(verifyLine(staleFail, now))) {
+  fail("a stale verdict leads with FAILING, so it still reads as an answer about this database");
+} else if (!/all clear/.test(healthEmail(clear, "2026-11-02", now).subject)) {
+  fail("the fixture this is measured against is not itself clear");
+} else if (/all clear/.test(healthEmail(stalePass, "2026-11-02", now).subject)) {
+  fail("a stale verdict still reads as all clear in the subject");
+} else {
+  ok("a verdict about a database that has moved on reads as stale, however the run went");
 }
 
 // ── all clear only when everything is ────────────────────────

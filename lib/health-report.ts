@@ -17,6 +17,7 @@ export type Health = {
   verify_at: string | null;
   verify_ok: boolean | null;
   verify_detail: string | null;
+  verify_stale: boolean | null;
   backup_at: string | null;
   backup_ok: boolean | null;
   backup_detail: string | null;
@@ -65,6 +66,18 @@ export function verifyLine(h: Health, now?: Date): string {
   const days = daysSince(h.verify_at, now);
   if (days === null) {
     return "Verification suite: never run, or the run was not recorded. Run `node --env-file=.env.local scripts/verify-all.mjs`.";
+  }
+  // A verdict about a database that has moved on (0474). It is not a fourth
+  // state - the run really did pass or fail - but it is no longer an answer
+  // about this database, and saying so first is the whole point. On 24
+  // December a FAILING verdict outlived its database by four days and named
+  // four scripts that were green the whole time.
+  if (h.verify_stale) {
+    const said = h.verify_ok === false ? "FAILING" : "passed";
+    return (
+      `Verification suite: STALE — ${said} ${ago(days)}, but a migration has gone in since, ` +
+      `so that was about a different database. Run \`node --env-file=.env.local scripts/verify-all.mjs\`.`
+    );
   }
   if (h.verify_ok === false) {
     return `Verification suite: FAILING as of ${ago(days)} — ${h.verify_detail || "no detail recorded"}.`;
@@ -145,8 +158,9 @@ export function healthEmail(h: Health, on: string, now?: Date): { subject: strin
   // One item about the suite, not two. A failing run that is also nine days
   // old is one thing to look at and reporting it twice makes the list read as
   // longer than it is.
-  if (h.verify_ok === false) needs.push("the verify suite is failing");
-  else if (verifyDays === null) needs.push("nothing has run the verify suite");
+  if (verifyDays === null) needs.push("nothing has run the verify suite");
+  else if (h.verify_stale) needs.push("the verify suite has not run since the last migration");
+  else if (h.verify_ok === false) needs.push("the verify suite is failing");
   else if (verifyDays >= 7) needs.push("the verify suite is over a week old");
   // The same three states as the suite, and the same rule: one item each.
   const backupDays = daysSince(h.backup_at, now);

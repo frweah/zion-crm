@@ -31,6 +31,7 @@ import { hostname, userInfo } from "node:os";
 import pg from "pg";
 
 import { spentLine, DB_TIME_BUDGET_MS } from "./quiet-window.mjs";
+import { saidBy } from "./sql-error.mjs";
 
 const DIR = new URL("../supabase/", import.meta.url);
 
@@ -92,7 +93,7 @@ for (const name of names) {
     console.log(` ok  ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (err) {
     spent.push({ name, ms: Date.now() - started });
-    failures.push({ name, message: (err.message ?? "").split("\n")[0] });
+    failures.push({ name, message: saidBy(err) });
     console.log(" FAILED");
     // A failed script may have left its transaction open.
     await client.query("rollback").catch(() => {});
@@ -145,12 +146,20 @@ try {
   who = "a laptop";
 }
 
+// Which database this verdict is about (0474). The hash comes from the ledger
+// in the same statement rather than being read first and sent back, so a
+// migration applied between the two cannot be missed. A verdict on 24 December
+// outlived the database it described by four days, and was read as current the
+// whole time.
 await client.query(
-  `insert into public.practice_health (kind, at, ok, detail, recorded_by)
-   values ('verify', now(), $1, $2, $3)
+  `insert into public.practice_health (kind, at, ok, detail, recorded_by, at_migration)
+   values ('verify', now(), $1, $2, $3,
+           (select m.content_hash from public.migrations_applied m
+             order by m.recorded_at desc, m.name desc limit 1))
    on conflict (kind) do update
      set at = excluded.at, ok = excluded.ok,
-         detail = excluded.detail, recorded_by = excluded.recorded_by`,
+         detail = excluded.detail, recorded_by = excluded.recorded_by,
+         at_migration = excluded.at_migration`,
   [ok, detail.slice(0, 500), who.slice(0, 120)],
 );
 await client.end();
