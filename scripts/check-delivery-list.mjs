@@ -29,12 +29,19 @@
  */
 import { readFile, readdir } from "node:fs/promises";
 import { sourceFiles, withoutComments } from "./copy-text.mjs";
+import { reporting } from "./says.mjs";
 import { DELIVERY_CASES } from "../lib/delivery-not-recorded.ts";
 import { DRAWN_BY, mustDraw } from "../lib/must-draw.ts";
 
-const problems = [];
-const ok = (m) => console.log(`  ok  ${m}`);
-const fail = (m) => problems.push(m);
+/*
+ * Said through the one helper (scripts/says.mjs), which is the first thing
+ * converted to it. Five of this check's pass lines used to be printed when a
+ * phrase was absent from the problems array - `if (!problems.some((p) =>
+ * p.includes("writes null over")))`. That is a string comparison standing in
+ * for a question: reword the failure and the pass fires anyway. Here a group
+ * passes because of its own asks, and a group that asked nothing fails.
+ */
+const say = reporting("the absence list is read");
 
 const ROOT = new URL("../", import.meta.url);
 const rel = (url) => decodeURIComponent(url.href.slice(ROOT.href.length));
@@ -76,24 +83,22 @@ for (const name of migrations) {
   }
 }
 
-console.log("\n── one caller ─────────────────────────────────────────");
-{
-  if (defines === "") fail(`no migration defines ${THE_VIEW}`);
-  else ok(`${defines} defines the view`);
+say.asks(`one caller reads ${THE_VIEW}`, (asked) => {
+  asked(`a migration defines ${THE_VIEW}`, defines !== "", `no migration defines ${THE_VIEW}`);
 
   const callers = [...source]
     .filter(([, src]) => src.includes(`"${THE_VIEW}"`))
     .map(([path]) => path);
   const strangers = callers.filter((p) => p !== THE_RULE);
-  if (strangers.length > 0) {
-    fail(`${strangers.join(", ")} read the view without going through ${THE_RULE}`);
-  } else if (!callers.includes(THE_RULE)) {
-    fail(`${THE_RULE} does not read ${THE_VIEW}`);
-  } else ok(`${THE_RULE} is the only caller`);
-}
+  asked(
+    `nothing but ${THE_RULE} reads the view`,
+    strangers.length === 0,
+    () => `${strangers.join(", ")} read it without going through ${THE_RULE}`,
+  );
+  asked(`${THE_RULE} reads it`, callers.includes(THE_RULE), `${THE_RULE} does not read ${THE_VIEW}`);
+});
 
-console.log("\n── somebody reads it ──────────────────────────────────");
-{
+say.asks("somebody reads it", (asked) => {
   /*
    * The question is not whether the module exists. It is whether a screen
    * draws what the module returns, which is the half ruling 3 is about: the
@@ -103,44 +108,44 @@ console.log("\n── somebody reads it ─────────────�
     .filter(([path, src]) => path !== THE_RULE && /readDeliveryGaps\s*\(/.test(src))
     .map(([path]) => path);
   const screens = readers.filter((p) => p.startsWith("app/"));
-  if (screens.length === 0) {
-    fail(`nothing under app/ calls readDeliveryGaps, so ${THE_VIEW} answers with nobody reading it`);
-  } else {
-    ok(`${screens.join(", ")} draws the list`);
-    for (const screen of screens) {
-      const src = source.get(screen);
-      // A read whose rows are never rendered is a read, not a list.
-      if (!/deliveryGaps\.rows/.test(src)) {
-        fail(`${screen} calls readDeliveryGaps and never draws its rows`);
-      }
-      // And a failed read must not read as all clear.
-      if (!/deliveryGaps\.error/.test(src)) {
-        fail(`${screen} draws the list without saying when the read failed`);
-      }
-    }
-    if (!problems.some((p) => p.includes("never draws its rows") || p.includes("read failed"))) {
-      ok("the rows are drawn, and a failed read says so rather than reading as empty");
-    }
+  if (
+    !asked(
+      "a screen under app/ calls readDeliveryGaps",
+      screens.length > 0,
+      `nothing under app/ calls it, so ${THE_VIEW} answers with nobody reading it`,
+    )
+  ) {
+    return;
   }
-}
+  for (const screen of screens) {
+    const src = source.get(screen);
+    // A read whose rows are never rendered is a read, not a list.
+    asked(
+      `${screen} draws the rows`,
+      /deliveryGaps\.rows/.test(src),
+      `${screen} calls readDeliveryGaps and never draws its rows`,
+    );
+    // And a failed read must not read as all clear.
+    asked(
+      `${screen} says when the read failed`,
+      /deliveryGaps\.error/.test(src),
+      `${screen} draws the list without saying when the read failed`,
+    );
+  }
+});
 
-console.log("\n── one vocabulary ─────────────────────────────────────");
-{
+say.asks("one vocabulary", (asked) => {
   for (const kase of DELIVERY_CASES) {
     const spelling = [...source]
       .filter(([path, src]) => path !== THE_RULE && src.includes(`"${kase}"`))
       .map(([path]) => path);
-    if (spelling.length > 0) {
-      fail(`${spelling.join(", ")} spell "${kase}" instead of reading it from ${THE_RULE}`);
-    }
+    asked(
+      `"${kase}" is spelled once, in ${THE_RULE}`,
+      spelling.length === 0,
+      () => `${spelling.join(", ")} spell "${kase}" instead of reading it from ${THE_RULE}`,
+    );
+    asked(`${defines} answers "${kase}"`, definition.includes(`'${kase}'`), `${defines} never answers ${kase}`);
   }
-  if (!problems.some((p) => p.includes("instead of reading it from"))) {
-    ok(`both cases are spelled once, in ${THE_RULE}`);
-  }
-
-  const missing = DELIVERY_CASES.filter((c) => !definition.includes(`'${c}'`));
-  if (missing.length > 0) fail(`${defines} never answers ${missing.join(", ")}`);
-  else ok(`${defines} answers both of them and nothing else`);
 
   /*
    * The other direction: an arm the migration answers that the module does not
@@ -159,55 +164,50 @@ console.log("\n── one vocabulary ──────────────�
   const opens = ends < 0 ? -1 : definition.slice(0, ends).toLowerCase().lastIndexOf("case");
   const theCase = ends < 0 || opens < 0 ? "" : definition.slice(opens, ends);
   const arms = [...theCase.matchAll(/then '([^']+)'|else '([^']+)'/g)].map((m) => m[1] ?? m[2]);
-  if (arms.length === 0) fail(`${defines} has no the_case arms this check can read`);
-  else {
-    const unknown = arms.filter((a) => !DELIVERY_CASES.includes(a));
-    if (unknown.length > 0) fail(`${defines} answers ${unknown.join(", ")}, which ${THE_RULE} does not know`);
-    else ok(`all ${arms.length} arms of the view's own case are in ${THE_RULE}`);
-  }
-}
+  if (!asked(`${defines} has the_case arms this check can read`, arms.length > 0)) return;
+  const unknown = arms.filter((a) => !DELIVERY_CASES.includes(a));
+  asked(
+    `all ${arms.length} arms of the view's own case are in ${THE_RULE}`,
+    unknown.length === 0,
+    () => `${defines} answers ${unknown.join(", ")}, which ${THE_RULE} does not know`,
+  );
+});
 
-console.log("\n── the row records delivery ───────────────────────────");
-{
+say.asks("the row records delivery", (asked) => {
   const doors = source.get(THE_DOORS);
-  if (!doors) {
-    fail(`${THE_DOORS} is gone, so no row can record anything`);
-  } else {
-    /*
-     * The doors are the actions the rest of Billing uses. A control writing to
-     * `service_entries` or `completions` itself would miss the three rules in
-     * `lib/hours-door.ts` and the guard on who may log.
-     */
-    for (const action of ["logServiceEntry", "updateCompletion"]) {
-      if (!doors.includes(action)) fail(`${THE_DOORS} does not post to ${action}`);
-    }
-    if (/from\(["'](service_entries|completions)["']\)/.test(doors)) {
-      fail(`${THE_DOORS} writes the table itself instead of going through the action`);
-    }
-    if (!problems.some((p) => p.startsWith(THE_DOORS))) {
-      ok("both doors post to the actions the rest of Billing uses");
-    }
-
-    const screens = [...source]
-      .filter(([path, src]) => path.startsWith("app/") && /readDeliveryGaps\s*\(/.test(src))
-      .map(([path]) => path);
-    const exported = [...doors.matchAll(/export function (\w+)/g)].map((m) => m[1]);
-    for (const screen of screens) {
-      const src = source.get(screen);
-      const drawn = exported.filter((name) => new RegExp(`<${name}\\b`).test(src));
-      if (drawn.length < exported.length) {
-        const absent = exported.filter((n) => !drawn.includes(n));
-        fail(`${screen} draws the list without ${absent.join(", ")}, so those rows have no door`);
-      }
-    }
-    if (!problems.some((p) => p.includes("so those rows have no door"))) {
-      ok(`every row's door is drawn on the list: ${exported.join(", ")}`);
-    }
+  if (!asked(`${THE_DOORS} is there`, Boolean(doors), `${THE_DOORS} is gone, so no row can record anything`)) {
+    return;
   }
-}
+  /*
+   * The doors are the actions the rest of Billing uses. A control writing to
+   * `service_entries` or `completions` itself would miss the three rules in
+   * `lib/hours-door.ts` and the guard on who may log.
+   */
+  for (const action of ["logServiceEntry", "updateCompletion"]) {
+    asked(`${THE_DOORS} posts to ${action}`, doors.includes(action));
+  }
+  asked(
+    `${THE_DOORS} goes through the action rather than the table`,
+    !/from\(["'](service_entries|completions)["']\)/.test(doors),
+    `${THE_DOORS} writes the table itself instead of going through the action`,
+  );
 
-console.log("\n── the deploy check can see it ────────────────────────");
-{
+  const screens = [...source]
+    .filter(([path, src]) => path.startsWith("app/") && /readDeliveryGaps\s*\(/.test(src))
+    .map(([path]) => path);
+  const exported = [...doors.matchAll(/export function (\w+)/g)].map((m) => m[1]);
+  for (const screen of screens) {
+    const src = source.get(screen);
+    const absent = exported.filter((name) => !new RegExp(`<${name}\\b`).test(src));
+    asked(
+      `${screen} draws every door: ${exported.join(", ")}`,
+      absent.length === 0,
+      () => `${screen} draws the list without ${absent.join(", ")}, so those rows have no door`,
+    );
+  }
+});
+
+say.asks("the deploy check can see it", (asked) => {
   /*
    * The sweep asserts what this screen drew by reading the marker off the
    * controls, so a refactor that drops `data-record` has to fail here rather
@@ -216,61 +216,68 @@ console.log("\n── the deploy check can see it ──────────
    * the opener — is `check-deploy-check`'s.
    */
   const screen = [...source].find(([path, src]) => path.startsWith("app/") && /readDeliveryGaps\s*\(/.test(src));
-  if (!screen) {
-    fail("no screen draws the list, so there is nothing for the deploy check to read");
-  } else {
-    const [path, src] = screen;
-    const registered = DRAWN_BY[Object.keys(DRAWN_BY).find((p) => DRAWN_BY[p] === path) ?? ""];
-    if (!registered) {
-      fail(`${path} draws the list and no screen in the deploy check's registry points at it`);
-    } else {
-      const wants = mustDraw(
-        Object.keys(DRAWN_BY).find((p) => DRAWN_BY[p] === path),
-        src,
-      );
-      if ("why" in wants) fail(`the deploy check cannot read what ${path} must draw: ${wants.why}`);
-      else {
-        ok(`the deploy check reads "${wants.heading}" and its empty sentence off ${path}`);
-        const doors = source.get(THE_DOORS) ?? "";
-        const marked = [...doors.matchAll(/data-record="(\w+)"/g)].map((m) => m[1]);
-        const exported = [...doors.matchAll(/export function (\w+)/g)].map((m) => m[1]);
-        if (marked.length < exported.length) {
-          fail(
-            `${THE_DOORS} exports ${exported.length} door(s) and marks ${marked.length} with ` +
-              `${wants.control}, so the deploy check cannot tell that every row has one`,
-          );
-        } else ok(`both doors carry ${wants.control}, which is what the sweep reads`);
-      }
-    }
+  if (
+    !asked(
+      "a screen draws the list",
+      Boolean(screen),
+      "no screen draws the list, so there is nothing for the deploy check to read",
+    )
+  ) {
+    return;
   }
-}
+  const [path, src] = screen;
+  const route = Object.keys(DRAWN_BY).find((p) => DRAWN_BY[p] === path);
+  if (
+    !asked(
+      `the deploy check's registry points at ${path}`,
+      Boolean(route),
+      `${path} draws the list and no screen in the registry points at it`,
+    )
+  ) {
+    return;
+  }
+  const wants = mustDraw(route, src);
+  if (!asked(`the deploy check can read what ${path} must draw`, !("why" in wants), () => wants.why)) return;
+  asked(`the heading it reads is "${wants.heading}"`, Boolean(wants.heading));
+  asked(`the empty sentence it reads is "${wants.empty}"`, Boolean(wants.empty));
 
-console.log("\n── a completion keeps its start date ──────────────────");
-{
+  const doors = source.get(THE_DOORS) ?? "";
+  const marked = [...doors.matchAll(/data-record="(\w+)"/g)].map((m) => m[1]);
+  const exported = [...doors.matchAll(/export function (\w+)/g)].map((m) => m[1]);
+  asked(
+    `every door carries ${wants.control}, which is what the sweep reads`,
+    marked.length >= exported.length,
+    `${THE_DOORS} exports ${exported.length} door(s) and marks ${marked.length} with ` +
+      `${wants.control}, so the deploy check cannot tell that every row has one`,
+  );
+});
+
+say.asks("a completion keeps its start date", (asked) => {
   /*
    * `updateCompletion` writes both dates in one update. Asked of every form
    * that posts to it, not of the one this brief added: the next control
    * written against that action has the same fault available to it.
    */
   const posters = [...source].filter(([, src]) => /useActionState\(\s*updateCompletion/.test(src));
-  if (posters.length === 0) fail("nothing posts to updateCompletion, so this check asks nothing");
+  if (
+    !asked(
+      "something posts to updateCompletion",
+      posters.length > 0,
+      "nothing posts to updateCompletion, so this group would ask nothing",
+    )
+  ) {
+    return;
+  }
   for (const [path, src] of posters) {
     for (const form of src.split("<form").slice(1)) {
       if (!form.includes('name="completion_id"')) continue;
-      if (!form.includes('name="start_date"')) {
-        fail(`${path} saves a completion without sending start_date, which writes null over the one on the row`);
-      }
+      asked(
+        `a form in ${path} sends start_date with the completion`,
+        form.includes('name="start_date"'),
+        `${path} saves a completion without sending start_date, which writes null over the one on the row`,
+      );
     }
   }
-  if (!problems.some((p) => p.includes("writes null over"))) {
-    ok(`all ${posters.length} forms that save a completion send both of its dates`);
-  }
-}
+});
 
-if (problems.length > 0) {
-  console.log("");
-  for (const p of problems) console.log(`  FAILED  ${p}`);
-  console.log(`\n${problems.length} problem(s).`);
-  process.exit(1);
-}
-console.log("\n--- THE ABSENCE LIST IS READ ---\n");
+process.exit(say.done());

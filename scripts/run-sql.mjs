@@ -71,6 +71,24 @@ try {
   process.exit(2);
 }
 
+/*
+ * The helper every verification script says its pass through
+ * (supabase/_says.sql), installed into pg_temp before the first file and
+ * outside its transaction, so a rolled-back fixture cannot take it away and
+ * nothing is left in `public`. Installed here as well as in verify-all because
+ * the suite is run through this script as often as through that one, and a
+ * helper only one runner installs is a helper that breaks depending on how you
+ * ran it. Outside the connect block on purpose: a helper that failed to
+ * install is not a database that could not be reached, and reporting it as one
+ * sends somebody to check the network.
+ */
+try {
+  await client.query(await readFile(new URL("../supabase/_says.sql", import.meta.url), "utf8"));
+} catch (err) {
+  console.error(`could not install supabase/_says.sql — ${err.message}`);
+  process.exit(2);
+}
+
 let failed = false;
 
 for (const file of files) {

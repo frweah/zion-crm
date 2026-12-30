@@ -61,6 +61,19 @@ if (!config.host || !config.password) {
 // what made THEM expensive has not changed - they walk every screen against
 // production, where the suite builds fixtures and rolls them back.
 
+/**
+ * Whether to print every word the scripts say, rather than counting them.
+ *
+ *   node --env-file=.env.local scripts/verify-all.mjs --loud
+ *
+ * The suite had never printed any of it. This client carried no notice
+ * handler, so every `raise notice` in all 206 scripts was dropped on the
+ * floor and the whole of the suite's evidence was one `ok` a script. A run
+ * that asked 2,416 questions and a run whose guards skipped them read the
+ * same. Counted by default, because 2,416 lines is not a log either.
+ */
+const LOUD = process.argv.includes("--loud");
+
 const names = (await readdir(DIR)).filter((n) => /^verify_.*\.sql$/.test(n)).sort();
 // Named, so that 0467's record of a schema change says which tool sent it.
 // The suite's fixtures include DDL, and a row that cannot say what wrote it is
@@ -75,6 +88,18 @@ try {
   process.exit(2);
 }
 
+/*
+ * The helper every script says its pass through (supabase/_says.sql), into
+ * pg_temp so it dies with this session and is not an object in `public`. It
+ * is installed before the first script and outside every script's own
+ * transaction, so a rolled-back fixture cannot take it away.
+ */
+await client.query(await readFile(new URL("_says.sql", DIR), "utf8"));
+
+/** What the script now running said, in order. */
+let said = [];
+client.on("notice", (n) => said.push((n.message ?? "").trim()));
+
 console.log(`${names.length} verification scripts against ${config.host}\n`);
 
 const failures = [];
@@ -86,14 +111,16 @@ for (const name of names) {
   const sql = await readFile(new URL(name, DIR), "utf8");
   process.stdout.write(`  ${name} `.padEnd(52, "."));
   const started = Date.now();
+  said = [];
   try {
     await client.query(sql);
-    spent.push({ name, ms: Date.now() - started });
+    spent.push({ name, ms: Date.now() - started, said: said.length });
     passed += 1;
-    console.log(` ok  ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    console.log(` ok  ${((Date.now() - started) / 1000).toFixed(1)}s  ${said.length} said`);
+    if (LOUD) for (const line of said) console.log(`        ${line}`);
   } catch (err) {
-    spent.push({ name, ms: Date.now() - started });
-    failures.push({ name, message: saidBy(err) });
+    spent.push({ name, ms: Date.now() - started, said: said.length });
+    failures.push({ name, message: saidBy(err), said });
     console.log(" FAILED");
     // A failed script may have left its transaction open.
     await client.query("rollback").catch(() => {});
@@ -104,6 +131,22 @@ console.log("");
 for (const f of failures) {
   console.error(`  FAILED  ${f.name}`);
   console.error(`          ${f.message}`);
+  // What it got through before it stopped, which is where the fault is.
+  for (const line of f.said) console.error(`          ${line}`);
+}
+
+/*
+ * A script that passed without saying anything.
+ *
+ * It is not refused, because a silent pass is still a pass and killing the
+ * run would throw away 205 good answers over one script's manners. It is
+ * named, every run, so the next one cannot be found only by somebody counting
+ * by hand - which was tried on 30 December 2026 and got five wrong answers
+ * before it got a right one.
+ */
+const mute = spent.filter((s) => s.said === 0 && !failures.some((f) => f.name === s.name));
+if (mute.length > 0) {
+  console.log(`  said nothing when it passed: ${mute.map((s) => s.name).join(", ")}`);
 }
 
 /**
@@ -130,6 +173,7 @@ const detail = [
     ? `all ${passed} scripts passed`
     : `${failures.length} of ${names.length} failed: ${failures.map((f) => f.name).join(", ")}`,
   `${(totalMs / 1000).toFixed(1)}s of database time`,
+  mute.length ? `${mute.length} passed without saying anything: ${mute.map((s) => s.name).join(", ")}` : null,
   overBudget.length
     ? `over ${DB_TIME_BUDGET_MS / 1000}s each: ${overBudget.map((s) => `${s.name} ${(s.ms / 1000).toFixed(1)}s`).join(", ")}`
     : null,

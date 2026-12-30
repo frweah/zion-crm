@@ -15995,3 +15995,65 @@ flat fee for $270 was entered at 18:07 Mountain with nothing recorded against it
 and was on the list the same evening. Stated as a measured fact rather than as a
 hope: that is the behaviour the property was for.
 
+## 30 December 2026 — one way of saying it passed
+
+Ruling 2 of 30 December: the convention is the root, so it goes first. Not for
+tidiness — because a pass line that names what was asked, emitted the same way
+everywhere, makes the next check loud by construction rather than by whoever
+writes it remembering.
+
+The argument for it was the attempt to count. Measuring what this repository's
+checks say when they pass took six tries and produced five wrong answers
+first — a backtick `ok` missed, a `--- VERIFIED ---` banner missed, the
+failure-in-the-else idiom missed, a pass paired to the wrong failure path,
+numbered step confirmations missed entirely. Every one of them was caught only
+by a file whose answer was already known. There were 82 checks each defining
+their own `ok()`, 13 saying nothing at all when they passed, and seven printing
+a pass when a *phrase* was absent from the problems array — a string comparison
+standing in for a question, which fires anyway the day somebody rewords the
+failure.
+
+`scripts/says.mjs` is the helper. A group names what it asks, the helper counts
+the asks, and three things hold that a habit did not:
+
+- **A group that asked nothing fails.** `check-retry` carried 86 failure paths
+  behind one pass line equally true of a run that asked all 86 and of a run
+  whose guard returned before asking any.
+- **A pass follows from its own asks**, never from grepping the failure list.
+- **One prefix, exported**, so the next thing that needs to count them has one
+  thing to look for.
+
+`supabase/_says.sql` is the same shape in plpgsql, installed into `pg_temp` by
+both runners — no object in `public`, no grants to get wrong, and it dies with
+the session. Every helper returns `text[]`, so a script appends it to the
+`failures` array it already keeps and its closing `raise exception` needs no
+change. `pg_temp.asked` refuses a claim that answers null, for the same reason a
+gate must answer false and never null.
+
+And the thing that was actually throwing the evidence away: **`verify-all.mjs`
+had no notice handler at all.** Every `raise notice` in all 206 scripts was
+dropped on the floor, so the whole of the suite's evidence was one `ok` a
+script, and a run that asked 2,416 questions read exactly like a run whose
+guards skipped them. It counts them now — `ok 0.1s  11 said` — prints them when
+a script fails, prints all of them under `--loud`, and **names any script that
+passed without saying a word**. That last line is how the one mute script will
+be found next time instead of by somebody counting by hand.
+
+`check-says` holds it, in `prebuild`, and ten faults were put back before it was
+trusted. **Two of the first six passed**, both for one reason: the check read
+commented-out code as live code. The handler was commented out and the source
+still contained `client.on("notice"`; the install was replaced with `select 1`
+and run-sql's comment above it still named `_says.sql`. A check that reads a
+comment as code passes exactly the change it was written to catch, and this one
+did, twice, in a single run. Both assertions now read comment-stripped source
+and ask for the thing itself — that the handler keeps what it hears, that the
+runner reads the file into the session — rather than for a mention of it.
+
+What it does not yet ask is the destination. 81 of 109 checks still define their
+own `ok()` and 13 still say nothing; a check failing 94 files today would be
+turned off today, which is what happened to the text half of
+`check-new-object-grants`. So the distance left is **printed on every build**
+and shortens with each conversion. `check-delivery-list` is the first converted:
+nine loose `ok` lines and five of them inferred from the failure list became six
+group lines over 26 asks.
+
