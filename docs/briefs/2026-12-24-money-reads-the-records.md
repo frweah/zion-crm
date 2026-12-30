@@ -86,6 +86,30 @@ and nothing else.
   cannot fix it. Built before step 3, on the ruling of 29 December 2026 that a
   view answering with nobody reading it is the same failure as a screen
   answering 200 and drawing nothing.
+- [ ] 5. A parent is recorded when its months are, not when any of them is.
+      `delivery_not_recorded` tests "an entry exists anywhere under this parent",
+      so a seven-month parent with one month logged drops off the list entirely
+      and six-sevenths of it goes invisible. The test becomes
+      `months_unrecorded > 0`, which the view already carries and the row already
+      draws as "6 of 7 months". The amount is **not** prorated: the parent's
+      amount stands as the records have it, and the count carries the
+      information.
+
+      **The migration widens the list, so today it changes nothing.** Measured
+      before writing it: zero parents are part-recorded, so zero rows appear and
+      zero drop, and the count stays where it is. The assertion earns its keep in
+      the opposite case — when recording starts in earnest the list shortens
+      toward empty, and "drew the empty sentence" becomes the half that fires.
+      That is the half nobody will be watching, which is exactly why the observer
+      was built now rather than then.
+
+      Screens it can change, named before it is applied: Billing's landing page
+      (the Delivery not recorded section, its count and its two money figures).
+      No other screen reads the view — `check-delivery-list` asserts one caller.
+      The sweep's content assertion is live as of `d860856` and will read the
+      heading and a control, or the empty sentence, on the deploy that carries
+      this.
+
 - [ ] 3. `service_entries` becomes a view over the sessions that carry an
   authorization, with `invoice_lines` repointed. The condition: the three guards
   move first — the month routing, the hours ceiling and the service dates — each

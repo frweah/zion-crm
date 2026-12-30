@@ -15926,3 +15926,72 @@ drew    Billing      /billing - delivery-not-recorded: drew "Delivery not
 
 `check-deploy-check` asserts the sweep says it, with the fault put back by
 deleting the line.
+
+## 30 December 2026 — a parent is recorded when its months are
+
+`delivery_not_recorded` asked "does an entry exist anywhere under this parent".
+A Job Coaching authorization seven months long with one month logged answered
+yes, left the list, and took six unrecorded months with it. The test is now
+`months_unrecorded > 0`, which the view already counted and nothing read, and
+which the row already draws as "6 of 7 months".
+
+The amount is **not** prorated. The parent's amount stands as the records have
+it, and the count carries the information. A prorated figure would be a number
+the records do not contain, which is the whole of what this property is against.
+
+**It changes nothing today, and that was measured before it was written.** Zero
+parents are part-recorded, so zero rows appear, zero drop, and the list stays at
+35 rows and $34,500. The dry run asserts that equality rather than hoping for
+it: a difference there is either the fault or the practice having begun to
+record, and the run says which.
+
+The clause it drops — an entry under any child counting for the parent — is
+dead as well as wrong. No parent carrying months has an entry of its own,
+because `route_entry_to_month` puts an entry on the month its date falls in.
+Checked against the live records, not reasoned from the trigger.
+
+### Which half fires, and when
+
+The migration **widens** the list, so the content assertion built the night
+before sees no change: the heading and a `data-record` control, same as
+yesterday. The assertion earns its keep in the opposite case. When recording
+starts in earnest the list shortens toward empty, and "drew the empty sentence"
+becomes the half that fires — the half nobody will be watching, which is why the
+observer went first rather than after.
+
+### Putting the fault back
+
+The migration's own green run proves nothing about a part-recorded parent,
+because there are none. So one was built in a rolled-back transaction and the
+two new assertions were asked about it **against the old view still live**:
+both failed, naming one parent with a month unrecorded and not on the list.
+The same fixture, after 0476, passes. That is the migration doing its job,
+proved by behaviour rather than by reading the file.
+
+`verify_the_absence_list` changed with the rule, in both directions. "Nothing on
+the list has a delivery record" was true of the old test and false of this one —
+a part-recorded parent belongs on the list *and* has a record — so it now asks
+whether the delivery is **fully** recorded. The silent half asks the same
+question the other way. And the part-recorded count the owner asked be spoken
+aloud now carries an assertion behind it: every one of them is on the list.
+
+### Two findings, recorded and not chased
+
+**Six of the thirty-five rows read $0**, and all six are hourly parents with
+months. `authorization_amount_for` returns 0 for them on purpose, so the
+money line under the list counts no coaching parent at all. 0476 adds more rows
+of that shape. What the right figure is — nothing, the parent's ceiling, or the
+unrecorded months' ceilings — is a money rule and the owner's to settle. The dry
+run asserts the zero rather than tolerating it.
+
+**The verify suite went from 206 of 206 to 205 of 206 with nothing changed that
+it covers.** One mailbox subscription lost its Microsoft grant overnight;
+reconnecting an account is not this work's to do.
+
+### The list caught an arrival inside a day
+
+It read 34 the evening of 29 December and 35 the following morning. A WSA Tier 1
+flat fee for $270 was entered at 18:07 Mountain with nothing recorded against it,
+and was on the list the same evening. Stated as a measured fact rather than as a
+hope: that is the behaviour the property was for.
+

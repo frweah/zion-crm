@@ -70,19 +70,27 @@ begin
     from public.delivery_not_recorded d
     join public.authorizations a on a.id = d.auth_id
    where d.the_case = 'No delivery recorded'
-     and (
-       exists (select 1 from public.service_entries e where e.auth_id = a.id)
-       or exists (select 1 from public.service_entries e
-                    join public.authorizations ch on ch.id = e.auth_id
-                   where ch.parent_id = a.id)
-       or exists (select 1 from public.completions c
-                   where c.auth_id = a.id and c.completion is not null)
-     );
+     and case
+           -- A parent carrying months is asked about its months, since 0476:
+           -- it belongs on the list while any one of them has nothing
+           -- recorded, and it is wrong only when every month is recorded.
+           when exists (select 1 from public.authorizations ch where ch.parent_id = a.id)
+             then not exists (select 1
+                                from public.authorizations ch
+                               where ch.parent_id = a.id
+                                 and not exists (select 1
+                                                   from public.service_entries e
+                                                  where e.auth_id = ch.id))
+           when a.rate_type = 'Flat Fee'
+             then exists (select 1 from public.completions c
+                           where c.auth_id = a.id and c.completion is not null)
+           else exists (select 1 from public.service_entries e where e.auth_id = a.id)
+         end;
   if n_wrong > 0 then
     failures := failures || format(
-      'FAILED: %s row(s) say no delivery is recorded and have some recorded', n_wrong)::text;
+      'FAILED: %s row(s) say no delivery is recorded and have it all recorded', n_wrong)::text;
   else
-    raise notice 'ok  nothing on the list has a delivery record against it';
+    raise notice 'ok  nothing on the list has its delivery fully recorded';
   end if;
 
   -- And the other way: a live parent with nothing recorded that the list
@@ -91,28 +99,39 @@ begin
     from public.authorizations a
    where a.parent_id is null
      and a.status in ('Authorized', 'Due', 'Submitted')
-     and not exists (select 1 from public.service_entries e where e.auth_id = a.id)
-     and not exists (select 1 from public.service_entries e
-                       join public.authorizations ch on ch.id = e.auth_id
-                      where ch.parent_id = a.id)
-     and not exists (select 1 from public.completions c
-                      where c.auth_id = a.id and c.completion is not null)
+     and case
+           when exists (select 1 from public.authorizations ch where ch.parent_id = a.id)
+             then exists (select 1
+                            from public.authorizations ch
+                           where ch.parent_id = a.id
+                             and not exists (select 1
+                                               from public.service_entries e
+                                              where e.auth_id = ch.id))
+           when a.rate_type = 'Flat Fee'
+             then not exists (select 1 from public.completions c
+                               where c.auth_id = a.id and c.completion is not null)
+           else not exists (select 1 from public.service_entries e where e.auth_id = a.id)
+         end
      and not exists (select 1 from public.delivery_not_recorded d where d.auth_id = a.id);
   if n_wrong > 0 then
     failures := failures || format(
-      'FAILED: %s live authorization(s) have nothing recorded and are not on the list', n_wrong)::text;
+      'FAILED: %s live authorization(s) have a month with nothing recorded and are not on the list',
+      n_wrong)::text;
   else
-    raise notice 'ok  every live authorization with nothing recorded is on it';
+    raise notice 'ok  every live authorization with a month unrecorded is on it';
   end if;
 
   /*
    * A parent with some months recorded and some not.
    *
-   * Not a failure and deliberately not asserted: `recorded` is "any entry
-   * anywhere", so a coaching parent with seven months and one logged drops off
-   * the list entirely. No parent is in that state today — the practice has
-   * logged almost nothing — which is exactly why it is counted out loud rather
-   * than left for the week hours start being logged to find.
+   * Counted out loud because the owner asked for it to be: "the day it reports
+   * more than zero is the day recording started, which is the good news, and
+   * the check should be the thing that notices." It reported zero on 29
+   * December, which is what let 0476 go out knowing it moved no rows.
+   *
+   * Since 0476 every one of these is ON the list rather than hidden by it,
+   * which is asserted rather than noted — the count below is the news, and the
+   * assertion after it is the rule.
    */
   select count(*) into n
     from public.authorizations a
@@ -126,9 +145,26 @@ begin
                   where ch.parent_id = a.id
                     and not exists (select 1 from public.service_entries e where e.auth_id = ch.id));
   if n > 0 then
-    raise notice 'note  % parent(s) have some months recorded and some not, and the list shows none of them', n;
+    raise notice 'note  % parent(s) have some months recorded and some not - recording has started', n;
+    select count(*) into n_wrong
+      from public.authorizations a
+     where a.parent_id is null
+       and a.status in ('Authorized', 'Due', 'Submitted')
+       and exists (select 1 from public.authorizations ch
+                     join public.service_entries e on e.auth_id = ch.id
+                    where ch.parent_id = a.id)
+       and exists (select 1 from public.authorizations ch
+                    where ch.parent_id = a.id
+                      and not exists (select 1 from public.service_entries e where e.auth_id = ch.id))
+       and not exists (select 1 from public.delivery_not_recorded d where d.auth_id = a.id);
+    if n_wrong > 0 then
+      failures := failures || format(
+        'FAILED: %s part-recorded parent(s) are not on the list, which is what 0476 was for', n_wrong)::text;
+    else
+      raise notice 'ok  every part-recorded parent is on the list, saying how many months are missing';
+    end if;
   else
-    raise notice 'ok  no parent is part-recorded, so nothing is hidden by "any entry anywhere" yet';
+    raise notice 'ok  no parent is part-recorded yet, so 0476 has no rows to show';
   end if;
 
   -- ── 4. read with the caller's rights, SELECT alone ──────
