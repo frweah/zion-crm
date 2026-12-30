@@ -399,6 +399,18 @@ console.log("");
     if ("why" in wants) bad(`what ${path} must draw cannot be read: ${wants.why}`);
   }
 
+  /*
+   * 2b. A pass says what it found.
+   *
+   * Without this the sweep's log reads the same whether the question was asked
+   * and answered or never asked at all - `ok Billing /billing` either way - so
+   * the run cannot be used as evidence of what production drew. Which is the
+   * gap this whole mechanism exists to close, one level up.
+   */
+  if (!/whatItDrew\(/.test(src)) {
+    bad("the sweep never says what a screen drew, so a passing content check is indistinguishable from one that never ran");
+  }
+
   // 2. The sweep hands the question to the opener, so the retry rule covers
   //    it. An assertion made after the opener has finished gets one look.
   if (!/for \(const p of paths\) results\.push\(await open\(p, drawCheck\(p\)\)\)/.test(src)) {
@@ -420,9 +432,9 @@ console.log("");
     }
   }
 
-  if (!problems.some((p) => p.includes("must draw") || p.includes("marks a list") || p.includes("drawCheck"))) {
+  if (!problems.some((p) => p.includes("must draw") || p.includes("marks a list") || p.includes("drawCheck") || p.includes("never says what a screen drew"))) {
     console.log(
-      `  ok  all ${registered.size} screen(s) with a marked list say what they must draw, and the opener asks it`,
+      `  ok  all ${registered.size} screen(s) with a marked list say what they must draw, the opener asks it, and a pass says what it found`,
     );
   }
 }

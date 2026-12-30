@@ -142,3 +142,21 @@ export function whatIsMissing(wants: MustDraw, body: string): string | undefined
     `"${wants.empty}", so it has rows nobody can act on or none and nothing said so`
   );
 }
+
+/**
+ * What it found, for the run to say out loud.
+ *
+ * A passing in-page assertion printed nothing, so the sweep's log read exactly
+ * the same whether the question had been asked and answered or never asked at
+ * all — `ok Billing /billing` either way. That is the gap this whole mechanism
+ * exists to close, one level up: the run could not tell what production's HTML
+ * actually said, only that it was 200. So a pass says which half satisfied it,
+ * and the log becomes evidence rather than silence.
+ */
+export function whatItDrew(wants: MustDraw, body: string): string {
+  const rows = body.includes(wants.control);
+  return (
+    `${wants.marker}: drew "${wants.heading}" and ` +
+    (rows ? `at least one ${wants.control.replace("=", "")} control` : `"${wants.empty}"`)
+  );
+}

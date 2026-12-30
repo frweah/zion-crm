@@ -28,7 +28,7 @@ import { readdir } from "node:fs/promises";
 import { reachableFor, navFor, navPath, hubBack, NAV_GROUPS } from "../lib/roles.ts";
 import { KINDS as NEXT_STEP_KINDS } from "../lib/next-steps.ts";
 import { CLIENT_TABS } from "../lib/client-tabs.ts";
-import { DRAWN_BY, mustDraw, whatIsMissing } from "../lib/must-draw.ts";
+import { DRAWN_BY, mustDraw, whatIsMissing, whatItDrew } from "../lib/must-draw.ts";
 import { retrying } from "./retry-screen.mjs";
 import { refuseIfWorkingDay } from "./quiet-window.mjs";
 
@@ -320,7 +320,13 @@ function drawCheck(path) {
   }
   const wants = mustDraw(path, source);
   if ("why" in wants) return () => wants.why;
-  return (r) => whatIsMissing(wants, r.body ?? "");
+  return (r) => {
+    const why = whatIsMissing(wants, r.body ?? "");
+    // Said on the way past, so the log shows the question was asked. Silence
+    // on a pass is what made the last run's log unreadable as evidence.
+    if (!why) console.log(`  drew    ${whose.padEnd(12)} ${path} - ${whatItDrew(wants, r.body ?? "")}`);
+    return why;
+  };
 }
 
 // ── the screens ───────────────────────────────────────────────

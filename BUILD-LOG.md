@@ -15907,3 +15907,22 @@ navigation and both may log hours and save a completion — checked against
 `reachableFor`, not assumed. If a role that may do neither is ever given the
 screen this fails, and failing is right: a seat shown thirty-four rows it cannot
 act on is a screen worth a ruling, not a check worth loosening.
+
+### And the log had to be able to say so
+
+`d28d471` went live, the sweep passed, and the line it printed was
+`ok  Billing  /billing` — which is exactly what it printed the deploy before,
+when no content was read at all. A passing in-page assertion was silent, so the
+run's log could not distinguish a question asked and answered from one never
+asked. That is the gap this whole mechanism exists to close, one level up, and
+it was in the mechanism itself.
+
+A pass now says which half satisfied it:
+
+```
+drew    Billing      /billing - delivery-not-recorded: drew "Delivery not
+        recorded" and at least one data-record control
+```
+
+`check-deploy-check` asserts the sweep says it, with the fault put back by
+deleting the line.
