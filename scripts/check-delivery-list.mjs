@@ -30,6 +30,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { sourceFiles, withoutComments } from "./copy-text.mjs";
 import { DELIVERY_CASES } from "../lib/delivery-not-recorded.ts";
+import { DRAWN_BY, mustDraw } from "../lib/must-draw.ts";
 
 const problems = [];
 const ok = (m) => console.log(`  ok  ${m}`);
@@ -201,6 +202,45 @@ console.log("\n── the row records delivery ───────────
     }
     if (!problems.some((p) => p.includes("so those rows have no door"))) {
       ok(`every row's door is drawn on the list: ${exported.join(", ")}`);
+    }
+  }
+}
+
+console.log("\n── the deploy check can see it ────────────────────────");
+{
+  /*
+   * The sweep asserts what this screen drew by reading the marker off the
+   * controls, so a refactor that drops `data-record` has to fail here rather
+   * than on the next deploy. The sweep's own half — that the marker, the
+   * heading and the empty sentence can be read, and that the question goes to
+   * the opener — is `check-deploy-check`'s.
+   */
+  const screen = [...source].find(([path, src]) => path.startsWith("app/") && /readDeliveryGaps\s*\(/.test(src));
+  if (!screen) {
+    fail("no screen draws the list, so there is nothing for the deploy check to read");
+  } else {
+    const [path, src] = screen;
+    const registered = DRAWN_BY[Object.keys(DRAWN_BY).find((p) => DRAWN_BY[p] === path) ?? ""];
+    if (!registered) {
+      fail(`${path} draws the list and no screen in the deploy check's registry points at it`);
+    } else {
+      const wants = mustDraw(
+        Object.keys(DRAWN_BY).find((p) => DRAWN_BY[p] === path),
+        src,
+      );
+      if ("why" in wants) fail(`the deploy check cannot read what ${path} must draw: ${wants.why}`);
+      else {
+        ok(`the deploy check reads "${wants.heading}" and its empty sentence off ${path}`);
+        const doors = source.get(THE_DOORS) ?? "";
+        const marked = [...doors.matchAll(/data-record="(\w+)"/g)].map((m) => m[1]);
+        const exported = [...doors.matchAll(/export function (\w+)/g)].map((m) => m[1]);
+        if (marked.length < exported.length) {
+          fail(
+            `${THE_DOORS} exports ${exported.length} door(s) and marks ${marked.length} with ` +
+              `${wants.control}, so the deploy check cannot tell that every row has one`,
+          );
+        } else ok(`both doors carry ${wants.control}, which is what the sweep reads`);
+      }
     }
   }
 }

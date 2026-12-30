@@ -45,7 +45,12 @@ export function RecordHours({
 
   if (!open && !state.ok && !state.error) {
     return (
-      <button type="button" className="btn ghost" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="btn ghost"
+        data-record="hours"
+        onClick={() => setOpen(true)}
+      >
         Log hours
       </button>
     );
@@ -123,7 +128,12 @@ export function RecordCompletion({
 
   if (!open && !state.ok && !state.error) {
     return (
-      <button type="button" className="btn ghost" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="btn ghost"
+        data-record="completion"
+        onClick={() => setOpen(true)}
+      >
         Record completion
       </button>
     );

@@ -28,6 +28,7 @@ import { readdir } from "node:fs/promises";
 import { reachableFor, navFor, navPath, hubBack, NAV_GROUPS } from "../lib/roles.ts";
 import { KINDS as NEXT_STEP_KINDS } from "../lib/next-steps.ts";
 import { CLIENT_TABS } from "../lib/client-tabs.ts";
+import { DRAWN_BY, mustDraw, whatIsMissing } from "../lib/must-draw.ts";
 import { retrying } from "./retry-screen.mjs";
 import { refuseIfWorkingDay } from "./quiet-window.mjs";
 
@@ -294,6 +295,34 @@ const retry = retrying({
 });
 const open = retry.open;
 
+/**
+ * The in-page question for a screen whose list has to have drawn something.
+ *
+ * Handed to the opener rather than asked afterwards, which is the whole of the
+ * 24 November rule: an assertion made after the opener has finished gets one
+ * look, and one look at a function that has answered every other time is how
+ * this check rolled production back a commit for nothing. The opener takes the
+ * question with it — same path, same session, same assertion, both times.
+ *
+ * The expectation is read out of the file that draws the screen, so renaming
+ * the heading cannot leave a stale sentence here. A file this cannot read is
+ * failed rather than skipped: not being able to get an answer is not the
+ * answer "nothing required".
+ */
+function drawCheck(path) {
+  const file = DRAWN_BY[path];
+  if (!file) return undefined;
+  let source;
+  try {
+    source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  } catch (e) {
+    return () => `${file} draws ${path} and could not be read to say what it must draw (${e.code ?? e.message})`;
+  }
+  const wants = mustDraw(path, source);
+  if ("why" in wants) return () => wants.why;
+  return (r) => whatIsMissing(wants, r.body ?? "");
+}
+
 // ── the screens ───────────────────────────────────────────────
 /** Every route with a page of its own, as a URL path. */
 async function routes(dir = new URL("../app/(app)/", import.meta.url), prefix = "") {
@@ -432,7 +461,7 @@ async function pass(role) {
   }
 
   const results = [];
-  for (const p of paths) results.push(await open(p));
+  for (const p of paths) results.push(await open(p, drawCheck(p)));
 
   /**
    * And whatever a hub's own cards point at.

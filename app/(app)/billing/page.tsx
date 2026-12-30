@@ -351,7 +351,16 @@ export default async function BillingPage({
           here and a flat fee takes its completion date here, both through the
           actions the rest of Billing uses.
         */}
-        <section className="page-section">
+        {/*
+          `data-list` is a marker, not copy. The deploy check reads this file
+          for what the section must draw — the heading and the empty
+          sentence — and then asserts production's HTML drew it, so renaming
+          either of those here can never leave a stale expectation in the
+          sweep. `check-delivery-list` asserts that the reading still works,
+          because a check that cannot find its anchor must fail in prebuild
+          rather than quietly stop asking.
+        */}
+        <section className="page-section" data-list="delivery-not-recorded">
           <h2 className="h2">Delivery not recorded</h2>
           {deliveryGaps.error ? (
             <div className="alert bad">{deliveryGaps.error}</div>

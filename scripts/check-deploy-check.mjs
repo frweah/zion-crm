@@ -28,6 +28,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { answers, gateOf } from "./workflow-gates.mjs";
+import { DRAWN_BY, mustDraw } from "../lib/must-draw.ts";
+import { readdir } from "node:fs/promises";
 
 const problems = [];
 const bad = (line) => problems.push(line);
@@ -349,6 +351,79 @@ if (checked === 0) {
           `report ${said.ran ? "fires" : "does not fire"} — a cancelled check that says nothing is the one outcome nobody can act on`,
       );
     }
+  }
+}
+
+/*
+ * ── what a screen must have drawn ─────────────────────────────
+ *
+ * The owner's rule of 29 December 2026: build the observer before you change
+ * the observed. No migration changes a screen's content while that screen has
+ * no assertion reading its content — and before that night the deploy check
+ * read the content of exactly one screen, the client threads board. Every
+ * other screen was opened and only its HTTP answer was looked at.
+ *
+ * Three things keep the mechanism honest, and the third is the one that would
+ * rot without a check: a marked list nobody registered is a screen that looks
+ * observed and is not.
+ */
+console.log("");
+{
+  const root = new URL("../", import.meta.url);
+  const relOf = (url) => decodeURIComponent(url.href.slice(root.href.length));
+
+  /** Every `data-list` marker in the app, and the file it is in. */
+  const marked = new Map();
+  async function walk(dir) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const at = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+      if (entry.isDirectory()) await walk(at);
+      else if (entry.name.endsWith(".tsx")) {
+        const text = readFileSync(at, "utf8");
+        for (const m of text.matchAll(/data-list="([^"]+)"/g)) marked.set(m[1], relOf(at));
+      }
+    }
+  }
+  await walk(new URL("app/", root));
+
+  // 1. Every registered screen's expectation can actually be read.
+  for (const [path, drawnBy] of Object.entries(DRAWN_BY)) {
+    let source;
+    try {
+      source = readFileSync(new URL(drawnBy, root), "utf8");
+    } catch {
+      bad(`${path} is registered as drawn by ${drawnBy}, which is not there`);
+      continue;
+    }
+    const wants = mustDraw(path, source);
+    if ("why" in wants) bad(`what ${path} must draw cannot be read: ${wants.why}`);
+  }
+
+  // 2. The sweep hands the question to the opener, so the retry rule covers
+  //    it. An assertion made after the opener has finished gets one look.
+  if (!/for \(const p of paths\) results\.push\(await open\(p, drawCheck\(p\)\)\)/.test(src)) {
+    bad("the sweep opens its screens without handing drawCheck to the opener, so a screen that drew nothing gets one look");
+  }
+
+  // 3. No marked list is left out of the registry.
+  const registered = new Set(
+    Object.entries(DRAWN_BY).map(([path]) => path),
+  );
+  const markersRegistered = new Set();
+  for (const [path, drawnBy] of Object.entries(DRAWN_BY)) {
+    const wants = mustDraw(path, readFileSync(new URL(drawnBy, root), "utf8"));
+    if (!("why" in wants)) markersRegistered.add(wants.marker);
+  }
+  for (const [marker, where] of marked) {
+    if (!markersRegistered.has(marker)) {
+      bad(`${where} marks a list "${marker}" that no screen in the registry asks about, so nothing reads whether it drew`);
+    }
+  }
+
+  if (!problems.some((p) => p.includes("must draw") || p.includes("marks a list") || p.includes("drawCheck"))) {
+    console.log(
+      `  ok  all ${registered.size} screen(s) with a marked list say what they must draw, and the opener asks it`,
+    );
   }
 }
 

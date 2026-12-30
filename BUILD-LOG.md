@@ -15843,3 +15843,67 @@ practice has logged almost nothing — so nothing is hidden right now. That is
 precisely the state the practice is building toward, which is why
 `verify_the_absence_list` counts them out loud rather than leaving it for the
 week hours start being logged to find.
+
+## 29 December 2026, later — the sweep reads the screen's content
+
+The absence list went live and the only thing that confirmed it was an HTTP
+answer. A Billing seat reached `/billing` on production and the rows reached
+the seat in the database — two true facts that do not add up to the third.
+
+The owner's rule: **build the observer before you change the observed.** No
+migration changes a screen's content while that screen has no assertion reading
+its content. Ruling 1's migration changes what this list contains, and if it had
+gone first nothing in the system could have told "correctly empty" from "broken
+and drawing nothing" — the failure that has now cost twice in eight days, the
+threads board in November and `message_inbox` on Sunday, both answering 200 and
+drawing nothing.
+
+So the mechanism, not one more special case. Before tonight the deploy check
+read the content of exactly **one** screen. A screen now marks its list
+`data-list="<name>"` and `lib/must-draw.ts` reads what it must draw **out of
+that same source file** — the heading and the empty sentence as the screen
+spells them.
+
+Reading it from the source rather than keeping a copy does two things. The
+words stay in the TSX where `check-copy` and `check-words` read them: moving a
+heading into a constant takes it out of "a title is a noun" and a button out of
+"a button names the action", which is losing a check to gain one. And a rename
+cannot leave a stale expectation behind — a sweep holding its own copy of a
+sentence is a sweep that passes the day somebody rewords the screen.
+
+The question goes **to the opener**, not after it. That is the whole of the 24
+November rule: an assertion made after the opener has finished gets one look,
+and one look is what rolled production back a commit for nothing.
+
+Both halves, as ruled: the heading always, then either a `data-record` control
+or the empty state's own words. An assertion that fired only on a list with rows
+stops being a check the day the list empties, which is the day the practice is
+working toward.
+
+### The reader read the wrong section
+
+Written as a forward search first, and two faults walked straight through it.
+Wrapping the heading in braces made it take **"Forms owed"** instead, and the
+same for the empty sentence — it found "Nothing delivered this month is waiting
+for a form." The expectation then described a different list and would have
+passed against a page where this one drew nothing. Twice in two days, on the
+same feature: the question asked merely near the rule. The heading now has to be
+the one that *opens* the marked section, and the empty sentence is bounded to
+everything before the next section's heading.
+
+### What it asks, and what was put back
+
+`check-deploy-check` gained three, each proved by injection: the marker gone,
+the heading no longer plain, the empty sentence no longer plain, the opener not
+handed the question, and a marked list no screen registers. Five faults, five
+failures. `check-delivery-list` gained two more — the registry points at the
+screen that draws the list, and both doors carry the attribute the sweep reads
+— the second proved by stripping `data-record` from one door.
+
+**What this depends on, written down rather than discovered by a red deploy:**
+it asks for a control on a list with rows, and a seat that may not act on a row
+gets none. Safe today because only Admin and Billing have `/billing` in their
+navigation and both may log hours and save a completion — checked against
+`reachableFor`, not assumed. If a role that may do neither is ever given the
+screen this fails, and failing is right: a seat shown thirty-four rows it cannot
+act on is a screen worth a ruling, not a check worth loosening.
