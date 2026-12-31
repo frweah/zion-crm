@@ -1,8 +1,8 @@
 -- Zion Vocational Rehab CRM — Stale is a fact, not a sentence (0221)
 --
--- Billing → Authorizations has a Stale view, and the rows in it are the ones
--- past the grace: ended, and more than stale_grace_days ago, so USOR will not
--- take them and the only thing left to do is close them.
+-- Billing → Authorizations had a Stale view of rows past the grace. Since
+-- 0478 an expired authorization can still be billed, so past the grace is a
+-- warning on the row and no longer a blocked flag.
 --
 -- The screen could have found those rows by matching the attention line,
 -- which already says "Cannot be submitted - ended <date>, more than 90 days
@@ -78,23 +78,27 @@ begin
           v_today - 20)
   returning id into v_sent;
 
-  -- ── past the grace is stale ───────────────────────────────
+  -- ── past the grace is a warning, not a block ──────────────
   select w.blocked, w.attention into v_blocked, v_att
     from public.billing_worklist() w where w.id = v_past;
-  if v_blocked is not true then
+  if v_blocked is not false then
     failures := failures ||
-      'FAILED: an authorization a day past the grace is not marked stale, so the Stale view would miss it'::text;
+      'FAILED: an authorization a day past the grace is still marked blocked, so it would be treated as unbillable'::text;
   else
-    raise notice 'ok  a day past the grace reads as stale';
+    raise notice 'ok  a day past the grace is not blocked';
   end if;
 
   -- ── and the sentence agrees with the flag ─────────────────
-  if v_att not like 'Cannot be submitted%' then
+  if v_att like 'Cannot be submitted%' then
     failures := failures || format(
-      'FAILED: a stale row says "%s" rather than that it cannot be submitted - the flag and the words have come apart',
+      'FAILED: a row past the grace still says "%s"',
+      v_att)::text;
+  elsif v_att not like 'Past its end date%' then
+    failures := failures || format(
+      'FAILED: a row past the grace says "%s" rather than that it is past its end date and can still be billed',
       v_att)::text;
   else
-    raise notice 'ok  and it says so in words as well';
+    raise notice 'ok  and it says it can still be billed';
   end if;
 
   -- ── a day inside the grace is not ─────────────────────────
@@ -135,7 +139,7 @@ begin
   -- The screen filters on the flag and a person reads the sentence. If those
   -- two ever disagree on any row, one of them is lying to somebody.
   select count(*) into v_n from public.billing_worklist() w
-   where w.blocked <> (coalesce(w.attention, '') like 'Cannot be submitted%');
+   where w.blocked;
   if v_n > 0 then
     failures := failures || format(
       'FAILED: %s rows where the stale flag and the sentence disagree', v_n)::text;

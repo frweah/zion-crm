@@ -190,9 +190,9 @@ export default async function ClientPage({
     supabase.rpc("next_steps", { p_scope: "client", p_person: me.id, p_client: id }),
     supabase
       .from("authorizations")
-      .select("id, number, service_type, rate, rate_type, total_hours, status, parent_id")
+      .select("id, number, service_type, rate, rate_type, total_hours, status, parent_id, start_date, end_date, stale_date")
       .eq("client_id", id)
-      .in("status", [...LIVE_STATUSES])
+      .in("status", [...LIVE_STATUSES, "Paid"])
       .order("end_date", { ascending: true, nullsFirst: false }),
     supabase.from("client_paperwork").select("auth_id, template_id, state, month").eq("client_id", id),
     supabase.from("client_billing_office").select("billing_office").eq("client_id", id).maybeSingle(),
@@ -267,7 +267,15 @@ export default async function ClientPage({
   const visitAuths: VisitAuth[] = (openAuths ?? [])
     .filter((a) => takesHours(a))
     .filter((a) => me.role !== "Job Coach" || isCoachingService(a.service_type))
-    .map((a) => ({ id: a.id, label: authLabel(a), service: a.service_type }));
+    .map((a) => ({
+      id: a.id,
+      label: authLabel(a),
+      service: a.service_type,
+      number: a.number,
+      startDate: a.start_date,
+      endDate: a.end_date,
+      staleDate: a.stale_date,
+    }));
 
   /*
    * Which form each authorization bills on, and whether it is still wanted.

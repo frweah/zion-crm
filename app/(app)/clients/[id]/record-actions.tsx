@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { addTask, type DetailState } from "./actions";
 import { logVisit, type VisitState } from "./visit-actions";
 import { codesForService, codeValue } from "@/lib/hours-door";
+import { outsidePeriodWarning } from "@/lib/outside-period";
 import { BillFlow, type BillOption } from "../../bill-flow";
 import { today } from "@/lib/constants";
 
@@ -21,7 +22,15 @@ export type { BillOption };
  * Coaching's alone. Which authorizations are offered at all is the same
  * file's `takesHours`, applied where the rows are read.
  */
-export type VisitAuth = { id: string; label: string; service: string | null };
+export type VisitAuth = {
+  id: string;
+  label: string;
+  service: string | null;
+  number?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  staleDate?: string | null;
+};
 const initialTask: DetailState = { error: null, ok: null };
 const initialVisit: VisitState = { error: null, ok: null };
 
@@ -219,8 +228,21 @@ function LogVisit({ clientId, auths }: { clientId: string; auths: VisitAuth[] })
    * one.
    */
   const [authId, setAuthId] = useState(auths[0]?.id ?? "");
+  const [on, setOn] = useState(today());
   const chosen = auths.find((a) => a.id === authId) ?? auths[0];
   const codes = codesForService(chosen?.service);
+  const outside = chosen
+    ? outsidePeriodWarning(
+        {
+          number: chosen.number,
+          service_type: chosen.service,
+          start_date: chosen.startDate,
+          end_date: chosen.endDate,
+          stale_date: chosen.staleDate,
+        },
+        on,
+      )
+    : null;
 
   useEffect(() => {
     if (state.ok) {
@@ -256,13 +278,21 @@ function LogVisit({ clientId, auths }: { clientId: string; auths: VisitAuth[] })
           <div className="row2">
             <label className="field" style={{ maxWidth: 180 }}>
               Date
-              <input name="date" type="date" defaultValue={today()} max={today()} required />
+              <input
+                name="date"
+                type="date"
+                value={on}
+                onChange={(e) => setOn(e.target.value)}
+                max={today()}
+                required
+              />
             </label>
             <label className="field" style={{ maxWidth: 140 }}>
               Hours
               <input name="hours" type="number" step="0.25" min="0.25" required autoFocus />
             </label>
           </div>
+          {outside ? <div className="alert">{outside}</div> : null}
           {codes.length > 0 && (
             <div className="row2">
               <label className="field">

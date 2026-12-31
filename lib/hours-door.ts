@@ -29,8 +29,14 @@
  */
 import { COACHING_CODES } from "./constants.ts";
 
-/** The statuses an authorization is still live in. The same list as `lib/billing.ts`. */
-const LIVE = ["Authorized", "Due", "Submitted"];
+/**
+ * Statuses hours may still be logged against.
+ *
+ * Paid is here because a payment does not finish an authorization that still
+ * has hours or money left to bill (0478). Closed stays out: that is ended
+ * without being billed, and reopening it is a separate act.
+ */
+const LOGGABLE = ["Authorized", "Due", "Submitted", "Paid"];
 
 export type LoggableAuthorization = {
   rate_type: string | null;
@@ -66,7 +72,7 @@ export function takesHours(a: LoggableAuthorization): boolean {
   return (
     (a.rate_type ?? "").trim() === "Hourly" &&
     a.parent_id === null &&
-    LIVE.includes((a.status ?? "").trim())
+    LOGGABLE.includes((a.status ?? "").trim())
   );
 }
 
@@ -89,7 +95,7 @@ export function onlyHoursAuthorizations<T>(q: {
   const chained = q.eq("rate_type", "Hourly") as unknown as {
     is(column: string, value: null): { in(column: string, values: string[]): T };
   };
-  return chained.is("parent_id", null).in("status", LIVE);
+  return chained.is("parent_id", null).in("status", LOGGABLE);
 }
 
 /**

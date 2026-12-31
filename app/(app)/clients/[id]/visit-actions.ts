@@ -9,6 +9,7 @@ import { createForm } from "./forms/actions";
 import { can } from "@/lib/roles";
 import { today, CAN_LOG_HOURS } from "@/lib/constants";
 import { needsCode, takesHours } from "@/lib/hours-door";
+import { outsidePeriodWarning } from "@/lib/outside-period";
 
 /**
  * The two things staff do to a client record most often, done on the record.
@@ -53,7 +54,7 @@ async function hoursMayGoThere(
 ): Promise<{ error: string } | { primary: string; secondary: string }> {
   const { data: auth } = await supabase
     .from("authorizations")
-    .select("rate_type, parent_id, status, service_type")
+    .select("rate_type, parent_id, status, service_type, number, start_date, end_date, stale_date")
     .eq("id", authId)
     .maybeSingle();
   if (!auth) return { error: "That authorization is not on the record any more." };
@@ -104,9 +105,24 @@ export async function logVisit(_prev: VisitState, formData: FormData): Promise<V
   });
   if (error) return { error: friendly(error.message), ok: null };
 
+  const { data: dated } = await supabase
+    .from("authorizations")
+    .select("number, service_type, start_date, end_date, stale_date")
+    .eq("id", authId)
+    .maybeSingle();
+  const warning =
+    formData.get("non_billable") === "on" || !dated
+      ? null
+      : outsidePeriodWarning(dated, str("date") || today());
+
   revalidatePath(`/clients/${clientId}`);
   revalidatePath("/billing");
-  return { error: null, ok: `${hours} hours logged against the authorization.` };
+  return {
+    error: null,
+    ok: warning
+      ? `${hours} hours logged against the authorization. ${warning}`
+      : `${hours} hours logged against the authorization.`,
+  };
 }
 
 /**

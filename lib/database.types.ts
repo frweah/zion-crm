@@ -503,6 +503,7 @@ export type Database = {
           delivered_by: string | null;
           delivered_at: string | null;
           payer_id: string | null;
+          billed_outside_period: boolean;
         };
         Insert: {
           id?: string;
@@ -556,6 +557,7 @@ export type Database = {
           delivered_by?: string | null;
           delivered_at?: string | null;
           payer_id?: string | null;
+          billed_outside_period?: boolean;
         };
         Update: {
           id?: string;
@@ -609,6 +611,7 @@ export type Database = {
           delivered_by?: string | null;
           delivered_at?: string | null;
           payer_id?: string | null;
+          billed_outside_period?: boolean;
         };
         Relationships: [];
       };
@@ -1727,6 +1730,7 @@ export type Database = {
           billed: boolean;
           created_at: string;
           updated_at: string;
+          outside_period: boolean;
         };
         Insert: {
           id?: string;
@@ -1738,6 +1742,7 @@ export type Database = {
           billed?: boolean;
           created_at?: string;
           updated_at?: string;
+          outside_period?: boolean;
         };
         Update: {
           id?: string;
@@ -1749,6 +1754,7 @@ export type Database = {
           billed?: boolean;
           created_at?: string;
           updated_at?: string;
+          outside_period?: boolean;
         };
         Relationships: [];
       };
@@ -5430,6 +5436,7 @@ export type Database = {
           secondary_code: string;
           staff_id: string | null;
           created_at: string;
+          outside_period: boolean;
         };
         Insert: {
           id?: string;
@@ -5442,6 +5449,7 @@ export type Database = {
           secondary_code?: string;
           staff_id?: string | null;
           created_at?: string;
+          outside_period?: boolean;
         };
         Update: {
           id?: string;
@@ -5454,6 +5462,7 @@ export type Database = {
           secondary_code?: string;
           staff_id?: string | null;
           created_at?: string;
+          outside_period?: boolean;
         };
         Relationships: [];
       };

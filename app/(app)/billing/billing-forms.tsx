@@ -3,6 +3,7 @@
 import { useRef, useState, useActionState } from "react";
 import type { ServiceRate } from "@/lib/rate-schedule";
 import { codeValue, codesForService } from "@/lib/hours-door";
+import { outsidePeriodWarning } from "@/lib/outside-period";
 import {
   addAuthorization,
   logServiceEntry,
@@ -28,6 +29,9 @@ export type AuthOption = {
   rate: number;
   totalHours: number | null;
   used: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  staleDate?: string | null;
 };
 
 function Message({ state }: { state: BillingState }) {
@@ -264,8 +268,21 @@ export function AddAuthorizationForm({
 export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
   const [state, action, pending] = useActionState(logServiceEntry, initial);
   const [authId, setAuthId] = useState("");
+  const [on, setOn] = useState(today());
 
   const auth = auths.find((a) => a.id === authId);
+  const outside = auth
+    ? outsidePeriodWarning(
+        {
+          number: auth.label.split(" · ")[0],
+          service_type: auth.serviceType,
+          start_date: auth.startDate,
+          end_date: auth.endDate,
+          stale_date: auth.staleDate,
+        },
+        on,
+      )
+    : null;
   const remaining = auth?.totalHours != null ? auth.totalHours - auth.used : null;
   // The same rule the client record's door reads (`lib/hours-door.ts`), so
   // the two cannot drift: they had three different answers before step 3.
@@ -294,7 +311,14 @@ export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
           </label>
           <label className="field" style={{ maxWidth: 170 }}>
             Date
-            <input name="date" type="date" max={today()} defaultValue={today()} required />
+            <input
+              name="date"
+              type="date"
+              max={today()}
+              value={on}
+              onChange={(e) => setOn(e.target.value)}
+              required
+            />
           </label>
           <label className="field" style={{ maxWidth: 110 }}>
             Hours
@@ -341,6 +365,8 @@ export function ServiceEntryForm({ auths }: { auths: AuthOption[] }) {
             {pending ? "Logging…" : "Log"}
           </button>
         </div>
+
+        {outside ? <div className="alert">{outside}</div> : null}
 
         {auth && remaining !== null && (
           <div

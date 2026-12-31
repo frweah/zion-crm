@@ -135,9 +135,9 @@ export async function buildPeriodContent(
   // A date the record does not have is an end the service does not have: a
   // quarter of the practice's authorizations have no start date, and asking
   // for the ones starting before the period quietly dropped them.
-  const auths = (authRows ?? []).filter(
-    (a) => (!a.start_date || a.start_date <= to) && (!a.end_date || a.end_date >= from),
-  );
+  // An authorization whose end date has passed can still have hours in this
+  // week. Dropping it because the period ended hid the work the report is for.
+  const auths = (authRows ?? []).filter((a) => !a.start_date || a.start_date <= to);
   const serviceOf = new Map(auths.map((a) => [a.id, a.service_type]));
 
   const { data: entries } = auths.length

@@ -16156,3 +16156,19 @@ do. So the line prints the conversion count and nothing else. A number printed
 on every build is worse than no number when it is wrong, because it gets
 quoted - and both of these were, to the owner, as the size of the work.
 
+
+## 31 December 2026 - an expired authorization can still be billed
+
+Billing staff could not log October hours on a coaching authorization that
+ended 30 September, could not open that month, and could not record the
+payment. A Life Skills authorization that had received $90 showed Paid with
+$360 still left to bill, so Record a payment hid and Log hours dropped it.
+
+The date refusals were real: `check_entry_in_dates` and the submission
+trigger. The Log hours list was never filtered by end date. It was filtered
+by status, and Paid is what a partial payment wrote. 0478 turns the date
+walls into warnings that stay on the row, lets a payment land on anything
+with a remaining balance, and sets Paid only when nothing is left to bill
+and nothing claimed is unpaid. Hour caps and the duplicate-payment refusal
+are unchanged. Dollar overpayment stays a flag on the worklist rather than a
+new refusal, because a payment that already arrived is a fact.
