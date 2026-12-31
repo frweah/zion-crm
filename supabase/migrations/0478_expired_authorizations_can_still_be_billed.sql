@@ -11,7 +11,7 @@
 --
 --   `check_entry_in_dates` refused a billable hour dated outside the
 --   authorization's start, end or stale date. That is the sentence billing
---   staff met on V1037991 for 2026-10-30.
+--   staff met on the October coaching hours.
 --
 --   `check_completion_dates` refused a flat-fee completion outside the same
 --   dates.
@@ -22,10 +22,10 @@
 --   were blocking, so `authorization_can_submit` agreed.
 --
 --   `record_payment` marked the authorization Paid on any payment, including
---   a partial one. V1043881 then read Paid with $360 still left to bill, the
---   Record a payment form hid because Paid is settled, and Log hours dropped
---   it because `takesHours` only offers Authorized, Due and Submitted. The
---   list was never filtered by end date.
+--   a partial one. A Life Skills authorization then read Paid with money
+--   still left to bill, the Record a payment form hid because Paid is
+--   settled, and Log hours dropped it because `takesHours` only offers
+--   Authorized, Due and Submitted. The list was never filtered by end date.
 --
 --   A coaching parent is still not a bill. Its months are. The parent refusal
 --   stays. What was missing was a way to open the October month at all.
@@ -977,6 +977,6 @@ begin
   raise notice 'ok  0478 functions: seats where they need them, anon nowhere, read from the catalog';
 end $$;
 
-select public.claim_migration('0478_expired_authorizations_can_still_be_billed.sql', '296c87152b841a8574e77b1af0299b2d388d6a610093b5724a35967d00a7fb22');
+select public.claim_migration('0478_expired_authorizations_can_still_be_billed.sql', 'de5a181f3306325640d55951232f14505a371d07a4d2f4a22790928cb87f63d2');
 
 commit;
