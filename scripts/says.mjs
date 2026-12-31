@@ -70,28 +70,49 @@ export function reporting(title) {
       problems.push(said ? `${claim} — ${said}` : claim);
       return false;
     };
-    try {
-      body(asked);
-    } catch (err) {
+    const finish = () => {
+      groups.push({ what, count, threw: false });
+      if (count === 0) {
+        /*
+         * The bug this helper was written for. A guard that returns early, a
+         * list that came back empty, a file that moved — the group runs, finds
+         * nothing to ask, and under the old idiom printed its pass anyway.
+         */
+        problems.push(`${what} — nothing was asked, so this group cannot have passed`);
+        return;
+      }
+      if (problems.length === before) {
+        console.log(`${PASS}${what} — ${count} asked`);
+      }
+    };
+    const broke = (err) => {
       // A group that threw asked less than it meant to, and saying so is the
       // point: the alternative is a stack trace where a verdict should be.
       problems.push(`${what} — the group itself failed: ${err.message}`);
       groups.push({ what, count, threw: true });
+    };
+    let returned;
+    try {
+      returned = body(asked);
+    } catch (err) {
+      broke(err);
       return;
     }
-    groups.push({ what, count, threw: false });
-    if (count === 0) {
-      /*
-       * The bug this helper was written for. A guard that returns early, a
-       * list that came back empty, a file that moved — the group runs, finds
-       * nothing to ask, and under the old idiom printed its pass anyway.
-       */
-      problems.push(`${what} — nothing was asked, so this group cannot have passed`);
-      return;
+    /*
+     * An async group - `check-retry` drives the real retry loop, which is
+     * async - is awaited, and `asks` then returns a promise the caller has to
+     * await too.
+     *
+     * A caller who forgets the await fails loudly rather than quietly, which
+     * is why this is safe: `done()` then runs before any group has finished,
+     * finds no groups at all, and says so. There is no path where a forgotten
+     * await reads as a pass.
+     */
+    if (returned && typeof returned.then === "function") {
+      return returned.then(finish, broke);
     }
-    if (problems.length === before) {
-      console.log(`${PASS}${what} — ${count} asked`);
-    }
+    finish();
+    return undefined;
   }
 
   /**

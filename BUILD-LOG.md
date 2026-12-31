@@ -16057,3 +16057,36 @@ and shortens with each conversion. `check-delivery-list` is the first converted:
 nine loose `ok` lines and five of them inferred from the failure list became six
 group lines over 26 asks.
 
+### And then the two kinds it was built for
+
+Ruling 5 was one script. `verify_phone_photo_ocr.sql` was the only one in the
+suite that said nothing at all when it passed — five assertions, no notices, so
+its whole contribution to a log was the `ok` the runner prints for anything
+that finishes. It says them through `pg_temp.asked` and `pg_temp.says` now:
+three groups, five asks. Three faults put back, including a group losing its
+only ask, which comes back as `who can read it - nothing was asked, so this
+group cannot have passed` rather than as a pass. **The suite's mute list is
+empty**, and it is the suite that will say so next time rather than somebody
+counting by hand.
+
+Ruling 4 was `check-retry`, worst by ratio: **85 failure paths behind one pass
+line**. That line read "a screen that fails is asked once more after ten
+seconds, and the run says which", and it was equally true of a run that asked
+all 85 and of a run whose first fixture came back wrong. It is **19 group lines
+over 106 asks** now — 106 rather than 85 because the loops over settled kinds
+and marked assertions run some asks several times; the mapping is exactly 1:1,
+85 `bad()` calls to 85 `asked()` calls, audited by extracting every code token
+the old conditions referenced and finding all but two of them in the new file.
+The two were a local variable that got inlined and the old `problems.length`
+tail. Four faults put back: the wait turned down, the wait read from the
+environment, `open` pointed past the wrapper, and the board's assertion moved
+out of the look. All four fail.
+
+The conversion also caught a fault in `check-says` itself, which is the point
+of converting anything. It asked whether a converted file had a binding called
+`ok` — and `check-retry` has `const ok = { ok: true, body: … }`, a fixture
+standing for a screen that opened. A correct file failed a check that was
+asking a question near the rule rather than the rule. What it asks now is
+whether the file **emits a pass line of its own**, which is the actual rule,
+and the fault was put back to watch it fail.
+

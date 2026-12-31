@@ -85,6 +85,19 @@ for (const name of (await readdir(new URL("scripts/", ROOT))).filter((n) => /^ch
 
 const say = reporting("the pass line is said one way");
 
+/** The same, for a body that has to be awaited. */
+async function capturedAsync(body) {
+  const lines = [];
+  const real = console.log;
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    const code = await body();
+    return { lines, code };
+  } finally {
+    console.log = real;
+  }
+}
+
 /** Runs a body with console.log captured, so the helper can be asked what it printed. */
 function captured(body) {
   const lines = [];
@@ -197,6 +210,82 @@ say.asks("a group that passed says what it asked and how much", (asked) => {
   );
 });
 
+await say.asks("an async group is awaited, and a forgotten await fails loudly", async (asked) => {
+  /*
+   * check-retry drives the real retry loop, which is async. A group body that
+   * returns a promise has to be awaited before its asks are counted, or a
+   * correct group reads as an empty one. This group is itself async, which is
+   * the same path under test - and if `asks` did not await, this check's own
+   * count would come out wrong.
+   */
+  const shape = await capturedAsync(async () => {
+    const probe = reporting("a probe");
+    const returned = probe.asks("an async group", async (ask) => {
+      await Promise.resolve();
+      ask("the thing holds", true);
+    });
+    const thenable = typeof returned?.then === "function";
+    await returned;
+    return thenable;
+  });
+  asked("asks() returns a promise for an async body", shape.code === true);
+
+  const run = await capturedAsync(async () => {
+    const probe = reporting("a probe");
+    await probe.asks("an async group", async (ask) => {
+      await Promise.resolve();
+      ask("the thing holds", true);
+      ask("the other thing holds", true);
+    });
+    return probe.done();
+  });
+  asked("an awaited async group passes", run.code === 0, () => `it exited ${run.code}`);
+  asked(
+    "with both of its asks counted",
+    run.lines.some((l) => l === `${PASS}an async group — 2 asked`),
+    () => `what it printed was ${JSON.stringify(run.lines)}`,
+  );
+
+  const thrown = await capturedAsync(async () => {
+    const probe = reporting("a probe");
+    await probe.asks("an async group that rejects", async () => {
+      await Promise.resolve();
+      throw new Error("the fetch failed");
+    });
+    return probe.done();
+  });
+  asked("a rejected async group fails", thrown.code === 1, () => `it exited ${thrown.code}`);
+  asked(
+    "and says the group itself failed rather than rejecting unhandled",
+    thrown.lines.some((l) => l.includes("the group itself failed: the fetch failed")),
+    () => `what it printed was ${JSON.stringify(thrown.lines)}`,
+  );
+
+  const forgotten = await capturedAsync(async () => {
+    const probe = reporting("a probe");
+    // No await, on purpose. The group's own pass line would otherwise land on
+    // the real console after the capture was released, which is how two probe
+    // lines got into this check's own output the first time it ran.
+    probe.asks("an async group nobody awaited", async (ask) => {
+      await Promise.resolve();
+      ask("the thing holds", true);
+    });
+    const code = probe.done();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return code;
+  });
+  asked(
+    "a forgotten await fails rather than passing",
+    forgotten.code === 1,
+    () => `it exited ${forgotten.code} after printing ${JSON.stringify(forgotten.lines)}`,
+  );
+  asked(
+    "and says no group asked anything",
+    forgotten.lines.some((l) => l.includes("no group asked anything at all")),
+    () => `what it printed was ${JSON.stringify(forgotten.lines)}`,
+  );
+});
+
 say.asks("both runners install the SQL half", (asked) => {
   const helper = file("supabase/_says.sql");
   asked("supabase/_says.sql defines pg_temp.asked", /create or replace function pg_temp\.asked\b/.test(helper));
@@ -241,10 +330,18 @@ say.asks("no check keeps two conventions", (asked) => {
   const converted = checks.filter(([, src]) => /from "\.\/says\.mjs"/.test(src));
   asked("at least one check reports through the helper", converted.length > 0);
   for (const [name, src] of converted) {
+    /*
+     * The question is whether the file emits a pass line of its own, not
+     * whether it has a binding called `ok`. The first version asked the
+     * latter and failed `check-retry` for `const ok = { ok: true, body: … }`,
+     * which is a fixture standing for a screen that opened — the file was
+     * correct and the check was wrong, which is this repository's most
+     * frequent mistake asked of itself.
+     */
     asked(
-      `${name} has no ok() of its own`,
-      !/^\s*const ok = /m.test(src),
-      `${name} imports says.mjs and still defines its own ok()`,
+      `${name} prints no pass line of its own`,
+      !new RegExp(String.raw`console\.(log|error)\(\s*[\`"']\s{0,2}ok[\s:]`).test(src),
+      `${name} imports says.mjs and still writes its own pass line`,
     );
     asked(
       `${name} exits through say.done()`,
@@ -259,7 +356,7 @@ say.asks("no check keeps two conventions", (asked) => {
    * conversion under ruling 4 moves this line, and a line that moves is a
    * line somebody reads.
    */
-  const ownOk = checks.filter(([, src]) => /^\s*const ok = /m.test(src)).length;
+  const ownOk = checks.filter(([, src]) => /^\s*const ok = \(/m.test(src)).length;
   const mute = checks.filter(([, src]) => !src.includes(PASS) && !src.includes("says.mjs")).length;
   console.log(
     `        ${converted.length} of ${checks.length} checks report through the helper; ` +
