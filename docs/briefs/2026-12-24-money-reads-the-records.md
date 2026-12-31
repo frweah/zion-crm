@@ -111,8 +111,7 @@ and nothing else.
       heading and a control, or the empty sentence, on the deploy that carries
       this.
 
-- [ ] 6. What the list means by amount. Migration 0477, applied; the commit
-      that carries it is named here once it is resolved.
+- [x] 6. What the list means by amount. Done in `52039d9`, migration 0477.
       Six hourly Job Coaching parents read **$0** on the list.
       `authorization_amount_for` answers 0 for a parent whose months carry its
       delivery — correct in a total, where counting the parent and its children
