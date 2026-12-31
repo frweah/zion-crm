@@ -4,11 +4,12 @@
 --
 --   A new flat-fee authorization has a completion to record.
 --
---   A completion outside the authorization's dates, before the work
---   started, or in the future is refused.
+--   A completion in the future, or before the work started, is refused.
+--   A completion outside the authorization's dates is recorded, and the row
+--   says it sat outside them (0478).
 --
---   Billable hours outside the authorization's dates are refused; the same
---   hours marked non-billable are not.
+--   Billable hours outside the authorization's dates are logged, and the
+--   row says so; non-billable hours are not marked.
 --
 --   A flat-fee invoice cannot be sent until a completion is recorded, and
 --   can be once it is.
@@ -70,24 +71,32 @@ begin
     failures := failures || 'FAILED: a completion in the future was recorded'::text;
   exception when check_violation then null;
   end;
-  begin
-    update public.completions set completion = public.practice_today() - 60 where auth_id = v_flat;
-    failures := failures || 'FAILED: a completion before the authorization began was recorded'::text;
-  exception when check_violation then null;
-  end;
+  update public.completions
+     set start_date = public.practice_today() - 70,
+         completion = public.practice_today() - 60
+   where auth_id = v_flat;
+  if not (select outside_period from public.completions where auth_id = v_flat) then
+    failures := failures || 'FAILED: a completion before the authorization began was not marked as outside the period'::text;
+  end if;
 
   -- ── hours inside the dates ────────────────────────────────
-  begin
-    insert into public.service_entries (auth_id, date, hours, notes, non_billable, primary_code, secondary_code)
-    values (v_hourly, public.practice_today() - 50, 2, 'ZZ before the dates', false, '', '');
-    failures := failures || 'FAILED: billable hours before the authorization began were logged'::text;
-  exception when check_violation then null;
-  end;
+  insert into public.service_entries (auth_id, date, hours, notes, non_billable, primary_code, secondary_code)
+  values (v_hourly, public.practice_today() - 50, 2, 'ZZ before the dates', false, '', '');
+  if not exists (
+    select 1 from public.service_entries e
+     join public.authorizations ch on ch.id = e.auth_id
+    where (ch.id = v_hourly or ch.parent_id = v_hourly)
+      and e.date = public.practice_today() - 50
+      and e.outside_period
+      and not e.non_billable
+  ) then
+    failures := failures || 'FAILED: billable hours before the authorization began were not logged, or were not marked as outside the period'::text;
+  end if;
   insert into public.service_entries (auth_id, date, hours, notes, non_billable, primary_code, secondary_code)
   values (v_hourly, public.practice_today() - 50, 2, 'ZZ before the dates, not billed', true, '', '');
   insert into public.service_entries (auth_id, date, hours, notes, non_billable, primary_code, secondary_code)
   values (v_hourly, public.practice_today() - 5, 2, 'ZZ inside the dates', false, '', '');
-  raise notice 'ok  completions and billable hours outside the dates are refused; non-billable hours are not';
+  raise notice 'ok  billable hours and completions outside the dates are kept, and the row says so';
 
   -- ── a flat fee is finished when its completion says so ─────
   --

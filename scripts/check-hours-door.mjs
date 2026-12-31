@@ -31,6 +31,8 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { takesHours } from "../lib/hours-door.ts";
+import { dateOutsidePeriod, outsidePeriodWarning } from "../lib/outside-period.ts";
 
 let bad = 0;
 const fail = (what, why) => {
@@ -343,6 +345,41 @@ console.log("\n── and the note does not promise USOR reads it ────�
   const promising = FILES.filter((p) => /USOR should read/.test(read(p))).map((p) => p.replace(/\\/g, "/"));
   if (promising.length === 0) ok("no field asks for words USOR will read");
   else fail("no field asks for words USOR will read", `${promising.join(", ")} still promises it`);
+}
+
+console.log("\n── expired and paid authorizations still take hours ──");
+{
+  const hourly = { rate_type: "Hourly", parent_id: null, service_type: "Job Coaching" };
+  if (!takesHours({ ...hourly, status: "Authorized" })) {
+    fail("an authorized hourly parent takes hours", "takesHours refused a live coaching authorization");
+  } else ok("an authorized hourly parent takes hours");
+  if (!takesHours({ ...hourly, status: "Paid" })) {
+    fail("a paid hourly parent still takes hours", "Paid hid an authorization that may still have hours left to bill");
+  } else ok("a paid hourly parent still takes hours");
+  if (takesHours({ ...hourly, status: "Closed" })) {
+    fail("a closed authorization does not take hours", "Closed was offered");
+  } else ok("a closed authorization does not take hours");
+  if (takesHours({ ...hourly, status: "Authorized", parent_id: "month" })) {
+    fail("a coaching month is not offered", "the month was offered as well as the parent");
+  } else ok("a coaching month is not offered");
+
+  const coach = {
+    number: "ZQ-EXP-COACH",
+    service_type: "Job Coaching",
+    start_date: "2026-08-07",
+    end_date: "2026-09-30",
+    stale_date: "2026-09-30",
+  };
+  if (!dateOutsidePeriod(coach, "2026-10-30")) {
+    fail("30 October sits outside a period that ended 30 September", "the warning would not fire");
+  } else ok("30 October sits outside a period that ended 30 September");
+  const said = outsidePeriodWarning(coach, "2026-10-30") ?? "";
+  if (!said.includes("can still be logged and billed")) {
+    fail("the warning says the hours can still be logged", said || "no warning");
+  } else ok("the warning says the hours can still be logged and billed");
+  if (dateOutsidePeriod(coach, "2026-09-15")) {
+    fail("a day inside the period is not outside it", "15 September was called outside");
+  } else ok("a day inside the period is not outside it");
 }
 
 console.log(bad === 0 ? "\n--- HOURS DOOR VERIFIED ---\n" : `\n--- ${bad} FAULTS IN THE HOURS DOOR ---\n`);

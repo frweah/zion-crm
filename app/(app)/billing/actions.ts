@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentStaff } from "@/lib/session";
 import { CAN_LOG_HOURS, today } from "@/lib/constants";
 import { needsCode, takesHours } from "@/lib/hours-door";
+import { outsidePeriodWarning } from "@/lib/outside-period";
 
 export type BillingState = { error: string | null; ok: string | null };
 
@@ -133,7 +134,7 @@ export async function logServiceEntry(
    */
   const { data: auth } = await supabase
     .from("authorizations")
-    .select("rate_type, parent_id, status, service_type")
+    .select("rate_type, parent_id, status, service_type, number, start_date, end_date, stale_date")
     .eq("id", authId)
     .maybeSingle();
   if (!auth) return { error: "That authorization is not on the record any more.", ok: null };
@@ -165,7 +166,12 @@ export async function logServiceEntry(
   if (error) return { error: friendly(error), ok: null };
 
   revalidatePath("/billing");
-  return { error: null, ok: `${hours} hours logged.` };
+  const warning =
+    formData.get("non_billable") === "on" ? null : outsidePeriodWarning(auth, str("date"));
+  return {
+    error: null,
+    ok: warning ? `${hours} hours logged. ${warning}` : `${hours} hours logged.`,
+  };
 }
 
 export async function updateCompletion(

@@ -111,7 +111,7 @@ export function ServiceDates({
       <input type="hidden" name="auth_id" value={authId} />
       <h3 className="h2">When the work happened</h3>
       <p className="lock">
-        Not when it was authorized. Dates outside the authorized period stop a submission.
+        Not when it was authorized. Dates outside the authorized period are recorded and can still be billed.
       </p>
       <div className="grid">
         <label className="field">
@@ -373,7 +373,7 @@ export function RecordPayment({
       <h3 className="h2">Record a payment</h3>
       <p className="lock">
         {priced
-          ? "Sets this one authorization to Paid. Not the client, not its other authorizations."
+          ? "Records what arrived. Paid only when nothing is left to bill."
           : "This authorization comes to nothing yet, so the amount has to be typed. Put the rate and hours on the record and it will price itself."}
       </p>
       <div className="grid">

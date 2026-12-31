@@ -255,13 +255,15 @@ export function ClientAuthorizations({
                 ? {
                     do: (
                       <span className="record-actions">
-                        {r.status === "Paid" ? (
+                        {Number(r.left_to_bill ?? 0) > 0 || Number(r.owed ?? 0) > 0 || r.status !== "Paid" ? (
+                          r.status === "Closed" && Number(r.left_to_bill ?? 0) <= 0 && Number(r.owed ?? 0) <= 0 ? null : (
+                            <Pick row={r} which="pay" open={open} setOpen={setOpen}>
+                              Record payment
+                            </Pick>
+                          )
+                        ) : (
                           <Pick row={r} which="date" open={open} setOpen={setOpen}>
                             Correct the date
-                          </Pick>
-                        ) : r.status === "Closed" ? null : (
-                          <Pick row={r} which="pay" open={open} setOpen={setOpen}>
-                            Record payment
                           </Pick>
                         )}
                         {r.status === "Closed" ? (

@@ -2,11 +2,10 @@
 --
 --   node --env-file=.env.local scripts/run-sql.mjs supabase/verify_hours_stop_at_the_stale_date.sql
 --
--- Asks the rule of the database rather than of the migration, and asks it
--- four ways: a date inside the window goes in, a date past the stale date is
--- refused, the same date goes in as non-billable, and a date past the end
--- date is still refused by the sentence it always was. Everything is built and
--- rolled back.
+-- Asks the rule of the database rather than of the migration. Since 0478 a
+-- date past the stale date or the end date is logged and marked, not refused.
+-- Non-billable hours still go in. Hour caps are unchanged. Everything is
+-- built and rolled back.
 --
 -- The window is in the past because `check_entry_hours` refuses a service
 -- date that has not happened yet, in the practice's own time zone - which
@@ -58,19 +57,25 @@ begin
     failures := failures || E'\n  an entry inside the window was refused: ' || sqlerrm;
   end;
 
-  -- 2. past the stale date, billable
+  -- 2. past the stale date, billable: logged, and the row says so
   begin
     insert into public.service_entries (auth_id, date, hours, primary_code)
-    values (v_auth, date '2026-10-20', 2, '5');
-    failures := failures || E'\n  an entry after the stale date was allowed';
+    values (v_auth, date '2026-10-20', 2, '5')
+    returning id into v_id;
+    if v_id is null then
+      failures := failures || E'\n  an entry after the stale date was not written';
+    elsif not exists (
+      select 1 from public.service_entries e
+       where e.id = v_id and e.outside_period
+    ) and not exists (
+      select 1 from public.service_entries e
+       join public.authorizations ch on ch.id = e.auth_id
+      where ch.parent_id = v_auth and e.date = date '2026-10-20' and e.outside_period
+    ) then
+      failures := failures || E'\n  an entry after the stale date was written and not marked as outside the period';
+    end if;
   exception when others then
-    said := sqlerrm;
-    if said not like '%went stale%' then
-      failures := failures || E'\n  it was refused, but not by the stale rule: ' || said;
-    end if;
-    if said not like '%new authorization%' then
-      failures := failures || E'\n  the refusal does not say what to do about it: ' || said;
-    end if;
+    failures := failures || E'\n  an entry after the stale date was refused: ' || sqlerrm;
   end;
 
   -- 3. the same date, not billable
@@ -85,16 +90,16 @@ begin
     failures := failures || E'\n  a non-billable entry after the stale date was refused: ' || sqlerrm;
   end;
 
-  -- 4. past the end date as well, which is the older sentence
+  -- 4. past the end date as well: logged, and marked
   begin
     insert into public.service_entries (auth_id, date, hours, primary_code)
-    values (v_auth, date '2026-11-05', 2, '5');
-    failures := failures || E'\n  an entry after the end date was allowed';
-  exception when others then
-    said := sqlerrm;
-    if said not like '%outside it%' and said not like '%went stale%' then
-      failures := failures || E'\n  it was refused by neither date rule: ' || said;
+    values (v_auth, date '2026-11-05', 2, '5')
+    returning id into v_id;
+    if v_id is null then
+      failures := failures || E'\n  an entry after the end date was not written';
     end if;
+  exception when others then
+    failures := failures || E'\n  an entry after the end date was refused: ' || sqlerrm;
   end;
 
   -- 5. and an authorization with no stale date is judged by its end date alone
@@ -119,7 +124,7 @@ begin
   if failures <> '' then
     raise exception 'verify_hours_stop_at_the_stale_date: %', failures;
   end if;
-  raise notice 'ok  billable hours stop at the stale date, and non-billable ones do not';
+  raise notice 'ok  billable hours past the stale date are logged and marked, and non-billable ones still go in';
 end $$;
 
 rollback;

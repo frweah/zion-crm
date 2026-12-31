@@ -11,8 +11,9 @@
 --   says nothing stands in the way the trigger allows it. This is the whole
 --   point of the two reading one set of tests.
 --
---   Exactly three lines refuse: the work inside the authorized period, the
---   hours within what was authorized, and still being inside the grace.
+--   Exactly one line refuses a submission on its own: the hours within what
+--   was authorized. Dates outside the period and past the grace still report,
+--   and no longer stop (0478).
 --
 --   The USOR forms line is computed either way and refuses only when an Admin
 --   has turned that on. Off, a missing form is shown and the submission goes
@@ -107,10 +108,10 @@ begin
   select string_agg(g.line, ' / ' order by g.line) into v_blockers
     from public.authorization_gate(v_flat) g where g.blocking;
   if v_blockers is distinct from
-     'Hours within what was authorized / Still submittable / Work inside the authorized period' then
+     'Hours within what was authorized' then
     failures := failures || format('FAILED: the refusing lines are now %s', v_blockers);
   else
-    raise notice 'ok  three lines refuse a submission and the rest only report';
+    raise notice 'ok  hours refuse a submission and the date lines only report';
   end if;
 
   -- ── the signed authorization comes from the attachments ────
@@ -203,19 +204,24 @@ begin
   update public.authorizations set status = 'Due' where id = v_flat;
 
   -- ── the checklist and the trigger agree ────────────────────
-  -- Work outside the authorized period: the checklist refuses and so does
-  -- the trigger, with the same reason.
+  -- Work outside the authorized period: the checklist reports it and the
+  -- submission still goes (0478).
   update public.authorizations
      set service_start = public.practice_today() - 100 where id = v_flat;
-  if public.authorization_can_submit(v_flat) then
-    failures := failures || 'FAILED: work starting before the authorization was said to be submittable'::text;
+  if (select g.passed from public.authorization_gate(v_flat) g
+       where g.line = 'Work inside the authorized period') then
+    failures := failures || 'FAILED: work starting before the authorization was said to sit inside the period'::text;
+  end if;
+  if not public.authorization_can_submit(v_flat) then
+    failures := failures || 'FAILED: work starting before the authorization was said to be unsubmittable'::text;
   end if;
   begin
     update public.authorizations set status = 'Submitted' where id = v_flat;
-    failures := failures || 'FAILED: work starting before the authorization was submitted'::text;
+    raise notice 'ok  dates outside the period warn and the submission still goes';
   exception when others then
-    raise notice 'ok  the checklist and the trigger refuse the same submission';
+    failures := failures || format('FAILED: work starting before the authorization was refused: %s', sqlerrm)::text;
   end;
+  update public.authorizations set status = 'Due' where id = v_flat;
   update public.authorizations
      set service_start = public.practice_today() - 50 where id = v_flat;
 
@@ -233,13 +239,17 @@ begin
   select g.passed into v_passed from public.authorization_gate(v_flat) g
    where g.line = 'Still submittable';
   if v_passed then
-    failures := failures || 'FAILED: an authorization past the grace is still said to be submittable'::text;
+    failures := failures || 'FAILED: an authorization past the grace was said to still be inside it'::text;
+  end if;
+  if (select g.blocking from public.authorization_gate(v_flat) g
+       where g.line = 'Still submittable') then
+    failures := failures || 'FAILED: past the grace still stops a submission'::text;
   end if;
   begin
     update public.authorizations set status = 'Submitted' where id = v_flat;
-    failures := failures || 'FAILED: an authorization past the grace was submitted'::text;
+    raise notice 'ok  past the grace, the checklist warns and the submission still goes';
   exception when others then
-    raise notice 'ok  past the grace, the checklist and the trigger both refuse';
+    failures := failures || format('FAILED: an authorization past the grace was refused: %s', sqlerrm)::text;
   end;
 
   -- ── hours within what was authorized, across the months ────

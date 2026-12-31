@@ -64,7 +64,7 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
         .order("created_at", { ascending: false }),
       supabase
         .from("service_entries")
-        .select("id, date, hours, non_billable, notes")
+        .select("id, date, hours, non_billable, notes, outside_period")
         .eq("auth_id", id)
         .order("date", { ascending: false }),
     ]);
@@ -164,7 +164,11 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
   const monthName = rec.period
     ? new Date(`${rec.period}T00:00:00`).toLocaleDateString("en-US", { timeZone: PRACTICE_TZ, month: "long", year: "numeric" })
     : null;
-  const settled = rec.status === "Paid" || rec.status === "Closed";
+  const leftToBill = Math.max(Number(billing?.authorized ?? 0) - Number(billing?.invoiced ?? 0), 0);
+  const owed = Math.max(Number(billing?.invoiced ?? 0) - Number(billing?.paid ?? 0), 0);
+  const remainingBalance = leftToBill > 0.005 || owed > 0.005;
+  const settled =
+    (rec.status === "Closed" || rec.status === "Paid") && !remainingBalance;
 
   return (
     <>
@@ -214,7 +218,7 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
               went out and has not come back. */}
           <div className="card">
             <div className="stat" style={{ fontSize: "var(--text-md)" }}>
-              {money(Math.max(Number(billing?.authorized ?? 0) - Number(billing?.invoiced ?? 0), 0))}
+              {money(leftToBill)}
               <small>
                 left to bill
                 {Number(billing?.invoices ?? 0) > 0
@@ -227,12 +231,12 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
             <div
               className="stat"
               style={
-                Number(billing?.invoiced ?? 0) - Number(billing?.paid ?? 0) > 0
+                owed > 0
                   ? { fontSize: "var(--text-md)", color: "var(--bad)" }
                   : { fontSize: "var(--text-md)" }
               }
             >
-              {money(Number(billing?.invoiced ?? 0) - Number(billing?.paid ?? 0))}
+              {money(owed)}
               <small>
                 invoiced and not paid
                 {Number(billing?.invoices_open ?? 0) > 0
@@ -395,6 +399,7 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
                       <td className="lock">{e.date}</td>
                       <td>
                         {Number(e.hours)} h{e.non_billable ? " (not billable)" : ""}
+                        {e.outside_period ? " · outside the authorized period" : ""}
                       </td>
                       <td className="lock">{e.notes ?? ""}</td>
                     </tr>
@@ -454,7 +459,12 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
                 as sent - and this condition had not been widened with it, so
                 the one screen the rule is written on was the one screen that
                 did not offer it. */}
-            {rec.status === "Submitted" || rec.status === "Due" || rec.status === "Authorized" ? (
+            {rec.status === "Submitted" ||
+            rec.status === "Due" ||
+            rec.status === "Authorized" ||
+            rec.status === "Paid" ||
+            rec.status === "Closed" ||
+            remainingBalance ? (
               <RecordPayment
                 authId={rec.id as string}
                 amount={Number(rec.amount ?? 0)}

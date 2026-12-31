@@ -133,14 +133,14 @@ export default async function BillingPage({
     // What the hours form needs to offer, and what the log needs to name.
     supabase
       .from("authorizations")
-      .select("id, client_id, number, service_type, total_hours, carried_used, rate_type, rate, status, parent_id, period")
+      .select("id, client_id, number, service_type, total_hours, carried_used, rate_type, rate, status, parent_id, period, start_date, end_date, stale_date")
       .order("number"),
     supabase.from("clients").select("id, name, status, agency_id").order("name"),
     // The month on screen, that page of it. Never the whole table.
     tab === "hours"
       ? supabase
           .from("service_entries")
-          .select("id, auth_id, date, hours, non_billable, notes, primary_code, secondary_code, staff_id")
+          .select("id, auth_id, date, hours, non_billable, notes, primary_code, secondary_code, staff_id, outside_period")
           .gte("date", monthStart)
           .lt("date", monthEnd)
           .order("date", { ascending: false })
@@ -693,6 +693,9 @@ export default async function BillingPage({
       rate: Number(a.rate),
       totalHours: a.total_hours == null ? null : Number(a.total_hours),
       used: usedByAuth.get(a.id) ?? 0,
+      startDate: a.start_date,
+      endDate: a.end_date,
+      staleDate: a.stale_date,
     });
 
     const logRows: DataRow[] = [...entries]
@@ -719,6 +722,11 @@ export default async function BillingPage({
                 {e.non_billable && (
                   <span className="chip" style={{ marginLeft: 6 }}>
                     non-billable
+                  </span>
+                )}
+                {e.outside_period && (
+                  <span className="chip warn" style={{ marginLeft: 6 }}>
+                    outside the authorized period
                   </span>
                 )}
               </>

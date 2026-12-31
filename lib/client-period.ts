@@ -148,8 +148,9 @@ export async function servicesInWindow(
   const services: PeriodService[] = [];
   for (const a of authRows ?? []) {
     const opens = !a.start_date || day(a.start_date) <= toDay;
-    const closes = !a.end_date || day(a.end_date) >= fromDay;
-    if (!opens || !closes) continue;
+    // End date no longer drops a service from the period: expired work can
+    // still be delivered and billed, and the weekly report has to see it.
+    if (!opens) continue;
     if (services.some((s) => s.service === a.service_type)) continue;
     services.push({
       service: a.service_type,
