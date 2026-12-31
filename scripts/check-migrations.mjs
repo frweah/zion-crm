@@ -34,6 +34,9 @@ import { readdir, readFile } from "node:fs/promises";
 
 import { hashOf, CLAIM, FORWARD_ONLY_FROM } from "./migration-hash.mjs";
 
+/* A SQL comment is `--`, not `//`, so copy-text's JavaScript stripper reads none of it. */
+const withoutSqlComments = (sql) => sql.replace(/^\s*--.*$/gm, "");
+
 const problems = [];
 const bad = (line) => problems.push(line);
 const dir = new URL("../supabase/migrations/", import.meta.url);
@@ -252,6 +255,45 @@ if (asked === 0) {
   );
 }
 
+/*
+ * A rollback has to roll something back.
+ *
+ * The forward plan asks for a rollback migration authored before the migration
+ * it undoes, and `rollback_0476` was - and ended with a bare `rollback;`. It
+ * restored the view, built fixtures to prove the restore, and then threw the
+ * whole transaction away: a file named for undoing 0476 that undid nothing,
+ * and said `rolled back: a parent with one month of two recorded is invisible
+ * again` as it finished. The notice is the expensive half. Somebody reaching
+ * for that file is reaching for it because production is wrong, and it would
+ * have told them the thing was fixed.
+ *
+ * The shape that works is a savepoint: restore, `savepoint rehearsal`, prove it
+ * against fixtures, `rollback to savepoint rehearsal`, `commit`. The fixtures
+ * go and the restore stays. So the rule is that the file's LAST transaction
+ * word is `commit` - a `rollback to savepoint` in the middle is the rehearsal
+ * being discarded and is exactly right, which is why this reads the last one
+ * rather than searching for the word anywhere.
+ */
+const rollbacks = (await readdir(new URL("../supabase/", import.meta.url))).filter((f) =>
+  /^rollback_\d+.*\.sql$/.test(f),
+);
+let undoes = 0;
+for (const name of rollbacks) {
+  const sql = withoutSqlComments(await readFile(new URL(`../supabase/${name}`, import.meta.url), "utf8"));
+  const words = [...sql.matchAll(/^\s*(commit|rollback(?:\s+to\s+savepoint\s+\w+)?)\s*;/gim)].map((m) =>
+    m[1].toLowerCase().replace(/\s+/g, " "),
+  );
+  const last = words.at(-1) ?? "(none)";
+  if (last !== "commit") {
+    bad(
+      `${name} ends with "${last};", so running it would undo its own restore - ` +
+        `discard a rehearsal with "rollback to savepoint", then commit`,
+    );
+  } else {
+    undoes += 1;
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   console.error(`\n  FAILED  ${problems.length} problem(s) with how a migration meets the live code`);
@@ -263,3 +305,4 @@ console.log(
 console.log(
   `  ok  all ${claimed} migration(s) from ${FORWARD_ONLY_FROM} claim themselves by name, and each hash was recomputed`,
 );
+console.log(`  ok  all ${undoes} rollback file(s) commit the restore they make`);

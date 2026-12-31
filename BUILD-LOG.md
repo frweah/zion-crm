@@ -16090,3 +16090,69 @@ asking a question near the rule rather than the rule. What it asks now is
 whether the file **emits a pass line of its own**, which is the actual rule,
 and the fault was put back to watch it fail.
 
+## 30 December 2026 - what the list means by amount, and three silences
+
+Six rows on the absence list read **$0**. Each is an hourly Job Coaching
+parent whose delivery is carried by its months, and `authorization_amount_for`
+answers 0 for exactly that shape - on purpose, so a parent and its children are
+never counted twice in one total. On this list they cannot be: every row is a
+parent, a month has never appeared, and the months are carried as two counts
+beside the row. The 0 was not a safeguard there, it was a wrong number on a
+screen somebody reads to find money nobody has billed for, wrong in the
+direction that hides work.
+
+Measured before it was written: all six parents carry their own rate **and**
+their own hours - 180 hours between them - and all twelve of their month rows
+carry a rate and no hours at all. So the amount is the parent's own authorized
+figure, with a second branch for the records the practice has not made yet, and
+nothing prorated. **The six total $8,100 and the money line goes $34,500 to
+$42,600. The row count does not move.** 0477 puts it in the view rather than the
+function, because four other functions and two other views read that function
+and in a total its 0 is right. The dry run said 42600.00 across 35 rows and was
+rolled back; the apply said the same.
+
+The verify script asks it of the records: for every parent on the list carrying
+months, is its amount what its own records say? The fault was put back without
+touching the live view - the old formula was built in `pg_temp`, which needs no
+lock on a list the practice was reading at half past six - and the assertion
+caught all six.
+
+**The deploy watcher now tells its silences apart** (owner, ruling 4). One
+message covered three situations: nothing started, the run exists and had not
+finished, and GitHub has never heard of this sha. All three printed "no check
+run for it appeared in time" and all three exited 3. Twice on 30 December it
+printed that line directly after printing `checks in_progress/running` about
+the same commit - and we were using that answer to decide whether to push. Four
+states now, four messages, four exit codes, and a running run is told it is
+**not a verdict**. `check-deploy-waiter` drives the real script against a
+stubbed GitHub and site for each one; five faults were put back, the original
+one-size message among them, and all five fail.
+
+Two things fell out of building it. The watcher slept a full twenty seconds
+past its own deadline whatever was left - harmless at twenty-five minutes, and
+the reason each fixture took twenty seconds to reach an answer it had already
+decided; the check runs in 2.7 seconds now. And `check-checks` refused the new
+check until it was in `prebuild`, which is the rule working rather than being
+remembered.
+
+**A rollback that rolled nothing back.** `rollback_0476` ended with a bare
+`rollback;`: it restored the view, built fixtures to prove the restore, and
+threw the whole transaction away - a file named for undoing 0476 that undid
+nothing, and printed `rolled back: ...` on its way out. The notice is the
+expensive half, because somebody reaching for that file is reaching for it
+because production is wrong. It uses a savepoint now: restore, rehearse,
+discard the rehearsal, commit. And the check is at the action rather than at
+this instance - `check-migrations` reads the last transaction word of all 30
+rollback files and fails one that ends by undoing its own restore.
+
+**And two numbers printed on every build were wrong.** The first said "13 say
+nothing at all when they pass"; measured by running all 109, every one of them
+speaks - the 13 came from looking for one prefix when they print their pass in
+another shape. The second named the file with the most failure paths behind one
+reporter, and named `check-nav`: 74 paths and 33 pass lines, a ratio of 2.2 and
+the best-behaved large check here. What is worth printing is the ratio, and the
+ratio needs the pass lines counted by running each check, which prebuild cannot
+do. So the line prints the conversion count and nothing else. A number printed
+on every build is worse than no number when it is wrong, because it gets
+quoted - and both of these were, to the owner, as the size of the work.
+

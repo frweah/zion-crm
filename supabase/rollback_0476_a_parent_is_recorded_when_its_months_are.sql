@@ -106,6 +106,16 @@ commit;
 -- view was replaced; only this says what it now answers.
 begin;
 
+-- The rehearsal, and only the rehearsal, is thrown away.
+--
+-- This file ended `rollback;` when it was written, which discarded the restore
+-- above along with the fixtures below and left a file named "rollback_0476"
+-- that rolls nothing back - and says `rolled back:` on its way out, which is
+-- the half that would have cost an evening. A savepoint taken here undoes the
+-- fixtures and nothing before them, so the proof runs against the restored
+-- view and the restore is what commits.
+savepoint rehearsal;
+
 do $proof$
 declare
   v_client uuid;
@@ -150,4 +160,6 @@ begin
   raise notice 'rolled back: a parent with one month of two recorded is invisible again';
 end $proof$;
 
-rollback;
+rollback to savepoint rehearsal;
+
+commit;

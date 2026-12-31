@@ -86,7 +86,8 @@ and nothing else.
   cannot fix it. Built before step 3, on the ruling of 29 December 2026 that a
   view answering with nobody reading it is the same failure as a screen
   answering 200 and drawing nothing.
-- [ ] 5. A parent is recorded when its months are, not when any of them is.
+- [x] 5. A parent is recorded when its months are, not when any of them is. Done
+      in `79ffc85`, applied as 0477's predecessor 0476.
       `delivery_not_recorded` tests "an entry exists anywhere under this parent",
       so a seven-month parent with one month logged drops off the list entirely
       and six-sevenths of it goes invisible. The test becomes
@@ -109,6 +110,28 @@ and nothing else.
       The sweep's content assertion is live as of `d860856` and will read the
       heading and a control, or the empty sentence, on the deploy that carries
       this.
+
+- [ ] 6. What the list means by amount. Migration 0477, applied; the commit
+      that carries it is named here once it is resolved.
+      Six hourly Job Coaching parents read **$0** on the list.
+      `authorization_amount_for` answers 0 for a parent whose months carry its
+      delivery — correct in a total, where counting the parent and its children
+      both would double the money, and wrong here, because a month has never
+      appeared on this list. The amount is the parent's own authorized figure
+      where it carries its own hours, and the sum of the unrecorded months'
+      ceilings where it does not. Nothing prorated. **The six total $8,100 and
+      the money line goes $34,500 → $42,600; the row count does not move.** The
+      owner checked the records himself before ruling. The fix is in the view,
+      not the function: four other functions and two other views read it.
+
+      **Recorded, not chased (owner, 30 December 2026):** those twelve month
+      rows carry **no hours and no money** — they are pure delivery containers.
+      Anything that assumes a month has a ceiling of its own must not assume it
+      for these six.
+
+      Screens it can change, named before it was applied: Billing's landing page
+      (Delivery not recorded — its two money figures; the count is unchanged).
+      No other screen reads the view.
 
 - [ ] 3. `service_entries` becomes a view over the sessions that carry an
   authorization, with `invoice_lines` repointed. The condition: the three guards

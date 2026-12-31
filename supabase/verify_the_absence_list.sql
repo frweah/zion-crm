@@ -23,6 +23,8 @@ begin;
 
 do $$
 declare
+  n_months int := 0;
+  r        record;
   v_inv    text;
   v_priv   text;
   v_held   text[] := '{}';
@@ -197,6 +199,56 @@ begin
     failures := failures || format(
       'FAILED: a seat holds %s on the list, and should hold SELECT alone',
       array_to_string(v_held, ', '))::text;
+  end if;
+
+  /*
+   * What the list means by amount (0477).
+   *
+   * An hourly parent whose months carry its delivery read $0 here, because
+   * `authorization_amount_for` answers 0 for that shape to keep a parent and
+   * its children out of one total. No month has ever appeared on this list, so
+   * there was no double count to avoid and six real authorizations - $8,100 of
+   * work nobody has billed for - sat on a money screen reading nothing.
+   *
+   * Asked of the records rather than of the view's text: for every such parent
+   * on the list, is its amount the figure its own records carry? And the
+   * question is asked the other way too, because a zero is the fault this
+   * exists for and a list with no such parents on it would pass an assertion
+   * that only checked the ones it found.
+   */
+  for r in
+    select l.auth_id,
+           l.amount,
+           case
+             when coalesce(a.total_hours, 0) > 0 then round(coalesce(a.rate, 0) * a.total_hours, 2)
+             else coalesce((select round(sum(coalesce(ch.rate, a.rate, 0) * coalesce(ch.total_hours, 0)), 2)
+                              from public.authorizations ch
+                             where ch.parent_id = a.id
+                               and not exists (select 1
+                                                 from public.service_entries e
+                                                where e.auth_id = ch.id)), 0)
+           end as from_the_records
+      from public.delivery_not_recorded l
+      join public.authorizations a on a.id = l.auth_id
+     where l.months > 0
+       and a.rate_type is distinct from 'Flat Fee'
+       and not exists (select 1 from public.invoices i where i.auth_id = a.id)
+       and not exists (select 1 from public.service_entries e where e.auth_id = a.id)
+  loop
+    n_months := n_months + 1;
+    if r.amount is distinct from r.from_the_records then
+      failures := failures || format(
+        'FAILED: a parent carrying months is on the list for %s, and its own records say %s',
+        r.amount, r.from_the_records)::text;
+    end if;
+    if r.amount = 0 and r.from_the_records > 0 then
+      failures := failures || 'FAILED: a parent whose records carry a figure is on the list for nothing'::text;
+    end if;
+  end loop;
+  if n_months = 0 then
+    raise notice 'note  no parent carrying months is on the list today, so its amount was not tested';
+  else
+    raise notice 'ok  all % parent(s) carrying months are on the list for what their own records say', n_months;
   end if;
 
   if array_length(failures, 1) > 0 then

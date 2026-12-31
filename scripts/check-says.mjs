@@ -350,18 +350,30 @@ say.asks("no check keeps two conventions", (asked) => {
     );
   }
   /*
-   * How far there is to go, printed rather than asserted. 82 of the 108 checks
-   * still define their own ok() and 13 say nothing at all when they pass; a
-   * check failing all of those today would be turned off today. Each
-   * conversion under ruling 4 moves this line, and a line that moves is a
-   * line somebody reads.
+   * The conversion count, printed rather than asserted - and nothing else.
+   *
+   * Converting every check is explicitly not the work (owner, 30 December
+   * 2026, ruling 5): the defect is silence and many-assertions-behind-one-line,
+   * not non-uniformity, and a check that prints a line per assertion group is
+   * not broken for defining its own `ok()`.
+   *
+   * Two numbers were tried here and both were wrong, which is why only this one
+   * is left. The first said "13 say nothing at all when they pass" - false,
+   * from looking for one prefix, `  ok  `, when thirteen checks print their
+   * pass in another shape, `check-the-sorting: ok (17 shapes, ...)`. Run, all
+   * 109 speak. The second named the file with the most failure paths behind one
+   * reporter, and named `check-nav`: 74 paths, and 33 pass lines, a ratio of
+   * 2.2 and the best-behaved large check in the repository. The number that
+   * would be worth printing is the ratio, and the ratio needs the pass lines
+   * counted by RUNNING each check, which prebuild cannot do. A static count of
+   * them disagrees with the real one on five of the 109.
+   *
+   * So the threshold is measured by hand, when it is asked for, and recorded
+   * where a measurement belongs. A number printed on every build is worse than
+   * no number when it is wrong, because it gets quoted - and both of these
+   * were, to the owner, as the size of the work.
    */
-  const ownOk = checks.filter(([, src]) => /^\s*const ok = \(/m.test(src)).length;
-  const mute = checks.filter(([, src]) => !src.includes(PASS) && !src.includes("says.mjs")).length;
-  console.log(
-    `        ${converted.length} of ${checks.length} checks report through the helper; ` +
-      `${ownOk} still define their own ok(), ${mute} say nothing at all when they pass`,
-  );
+  console.log(`        ${converted.length} of ${checks.length} checks report through the helper`);
 });
 
 process.exit(say.done());

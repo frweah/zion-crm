@@ -39,7 +39,19 @@ if (!BEFORE_PUSH && !sha) {
 
 const SITE = process.env.SMOKE_BASE_URL ?? "https://crm.zionvocrehab.com";
 const REPO = process.env.ZION_REPO ?? "frweah/zion-crm";
-const DEADLINE = Date.now() + 1000 * 60 * 25;
+/*
+ * How long the watch waits. Twenty-five minutes, because that is longer than
+ * the deploy check takes and shorter than an evening.
+ *
+ * ZION_WATCH_SECONDS shortens it, and exists for check-deploy-waiter, which
+ * drives this script through each of its four silences and would otherwise
+ * wait twenty-five minutes four times over to see how it gives up. It cannot
+ * manufacture a pass: a shorter watch can only reach one of the silences
+ * sooner, and every one of those exits non-zero and tells the caller to wait
+ * again. Nothing about a green run goes through it.
+ */
+const WATCH_SECONDS = Number(process.env.ZION_WATCH_SECONDS) || 60 * 25;
+const DEADLINE = Date.now() + 1000 * WATCH_SECONDS;
 
 /**
  * A token if there is one, and sixty requests an hour if there is not.
@@ -190,6 +202,33 @@ async function run() {
   }
 }
 
+/**
+ * Does GitHub know this commit at all?
+ *
+ * Asked once, at the end, and only when no run was found - because the two are
+ * indistinguishable until you ask. The deployments and the workflow-runs APIs
+ * both answer a sha they have never heard of with an empty list rather than an
+ * error, so a hash typed from memory reads exactly like a commit whose checks
+ * genuinely have not started. On the night of 30 November three were typed in
+ * one run and one of them sent this watcher after a commit that does not
+ * exist; it would have waited the full thirty-five minutes and reported
+ * nothing wrong.
+ *
+ * Returns true if GitHub has the commit, false if it does not, and null if the
+ * question could not be put - which is a third answer and is said as one,
+ * never collapsed into "no".
+ */
+async function githubKnows() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/commits/${sha}`, { headers });
+    if (res.status === 404 || res.status === 422) return false;
+    if (!res.ok) return null;
+    return true;
+  } catch {
+    return null;
+  }
+}
+
 let serving = null;
 let asked = 0;
 let r = null;
@@ -220,15 +259,59 @@ while (Date.now() < DEADLINE) {
     console.error(`  FAILED  ${sha} is live and its checks ${r.conclusion}: ${r.html_url}`);
     process.exit(1);
   }
-  await sleep(SITE_EVERY_MS);
+  /*
+   * Never sleep past the deadline. The loop used to sleep a full twenty
+   * seconds whatever was left, so a watch always ran up to twenty seconds
+   * longer than it said it would - harmless at twenty-five minutes, and the
+   * thing that made the fixtures in check-deploy-waiter take twenty seconds
+   * each to reach an answer they had already decided.
+   */
+  await sleep(Math.max(0, Math.min(SITE_EVERY_MS, DEADLINE - Date.now())));
 }
 
+/*
+ * What the watch could not finish saying - and WHICH of the things it could not
+ * finish (owner, 30 December 2026, ruling 4).
+ *
+ * One message used to cover three different situations: no run exists, the run
+ * exists and had not finished, and GitHub has never heard of this sha. All
+ * three printed "no check run for it appeared in time" and all three exited 3,
+ * and the third is a typed hash while the second is very likely a pass still
+ * being counted. Twice on 30 December this watcher said a run had never
+ * appeared on the line directly after saying "checks in_progress/running" about
+ * it - the run was there, it was running, and the summary denied it. We were
+ * using that summary to decide whether to push: a green misread as a red rolls
+ * production back for nothing, which is the most expensive thing in the deploy
+ * check.
+ *
+ *   3  the commit is live and nothing has started checking it
+ *   4  the commit is live and its checks had not finished - not a verdict
+ *   5  GitHub does not have this commit, so nothing will ever check it
+ *   6  the commit is live and the checks could not be read at all
+ *
+ * 4 is deliberately not an error about the commit. Nothing is wrong with it;
+ * the watch simply ran out of patience before the run did, and the next thing
+ * to do is wait again rather than investigate.
+ */
 if (sameCommit(serving, sha)) {
-  console.error(
-    r?.unknown
-      ? `  UNKNOWN  ${sha} is live; ${r.unknown}, so its checks were never read`
-      : `  UNKNOWN  ${sha} is live, and no check run for it appeared in time`,
-  );
+  if (r?.unknown) {
+    console.error(`  UNREAD  ${sha} is live; ${r.unknown}, so its checks were never read`);
+    console.error(`          Nothing is known about them either way. Ask again once that lifts.`);
+    process.exit(6);
+  }
+  if (r && r.status !== "completed") {
+    console.error(`  RUNNING  ${sha} is live and its checks had not finished: ${r.status}/${r.conclusion ?? "running"}`);
+    console.error(`           ${r.html_url}`);
+    console.error(`           This is not a verdict. Watch it again: node scripts/wait-for-deploy.mjs ${sha}`);
+    process.exit(4);
+  }
+  if ((await githubKnows()) === false) {
+    console.error(`  NO SUCH COMMIT  GitHub does not have ${sha}, so no check will ever run on it`);
+    console.error(`                  Resolve the hash rather than typing it: git rev-parse HEAD`);
+    process.exit(5);
+  }
+  console.error(`  NOT STARTED  ${sha} is live, and nothing has started checking it`);
+  console.error(`               The commit exists and the deploy landed; no workflow run was created.`);
   process.exit(3);
 }
 console.error(`  FAILED  ${sha} did not go live in time (serving ${serving ?? "unknown"})`);
